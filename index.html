@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>roodle - Gassirunden mit deinem Hund</title>
+<meta name="description" content="roodle: Gassirunden für dich und deinen Hund, in 84 deutschen Städten, mit Karte, auch ohne Netz. Kein Konto, kein Tracking.">
+<meta property="og:title" content="roodle - Gassirunden mit deinem Hund">
+<meta property="og:description" content="501 Gassirunden in 84 deutschen Städten, mit Karte, auch ohne Netz. Kein Konto, kein Tracking.">
+<meta property="og:image" content="https://roodle-app.de/assets/logo.png">
+<link rel="icon" href="assets/logo.png" type="image/png">
+<style>
+  @font-face{ font-family:"Nunito"; font-weight:800; font-display:swap; src:url("assets/nunito-800-latin.woff2") format("woff2"); }
+  :root{ --sun:#FFD56B; --sky:#B7D6F2; --meadow:#BFD6B5; --meadow-deep:#8FB380; --cream:#FFF6E1; --ink:#2F2F2F; --ink2:#6B675C; --edge:#EBE4D2; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--cream); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif; line-height:1.55; }
+  .disp{ font-family:"Nunito",-apple-system,BlinkMacSystemFont,sans-serif; font-weight:800; letter-spacing:-0.01em; }
+  header{ display:flex; align-items:center; gap:10px; padding:18px 20px; max-width:720px; margin:0 auto; }
+  header img{ width:34px; height:auto; }
+  header .wortmarke{ font-size:1.45rem; text-transform:lowercase; }
+  main{ max-width:720px; margin:0 auto; padding:0 20px 40px; }
+  .hero{ text-align:center; padding:26px 0 10px; }
+  .hero img{ width:200px; height:auto; display:block; margin:0 auto 8px; }
+  .hero h1{ font-size:3.2rem; margin:0; text-transform:lowercase; }
+  .claim{ font-size:0.95rem; letter-spacing:0.34em; text-transform:uppercase; margin:6px 0 16px; }
+  .claim .punkt{ color:var(--meadow-deep); }
+  .hero p{ max-width:460px; margin:0 auto; font-size:1.06rem; }
+  .knoepfe{ display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin:24px 0 10px; }
+  .knopf{ display:inline-flex; align-items:center; justify-content:center; min-height:52px; padding:0 24px; border-radius:999px; font-weight:700; font-size:1.02rem; text-decoration:none; color:var(--ink); border:1px solid var(--edge); background:#fff; }
+  .knopf.sun{ background:var(--sun); border-color:var(--sun); }
+  .knopf.sky{ background:var(--sky); border-color:var(--sky); }
+  .knopf.wartet{ color:var(--ink2); background:#fff; border-style:dashed; pointer-events:none; }
+  .karten{ display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin:28px 0; }
+  .karte{ background:#fff; border:1px solid var(--edge); border-radius:22px; padding:18px; }
+  .karte h2{ font-size:1.1rem; margin:0 0 6px; }
+  .karte p{ margin:0; font-size:0.95rem; color:var(--ink2); }
+  .ehrlich{ background:var(--sky); border-radius:22px; padding:18px 20px; margin:10px 0 28px; }
+  .ehrlich p{ margin:0; }
+  footer{ border-top:1px solid var(--edge); padding:22px 20px 40px; max-width:720px; margin:0 auto; font-size:0.9rem; color:var(--ink2); }
+  footer h2{ font-size:0.8rem; letter-spacing:0.08em; text-transform:uppercase; margin:0 0 6px; color:var(--ink2); }
+  footer address{ font-style:normal; margin:0 0 14px; color:var(--ink); }
+  footer a{ color:var(--ink); }
+  footer .zeile{ display:flex; flex-wrap:wrap; gap:16px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="assets/logo.png" alt="">
+  <span class="disp wortmarke">roodle</span>
+</header>
+<main>
+  <section class="hero">
+    <img src="assets/logo.png" alt="Zwei Hunde formen ein Herz">
+    <h1 class="disp">roodle</h1>
+    <p class="claim disp">Find your pack<span class="punkt">.</span></p>
+    <p>Gassirunden für dich und deinen Hund. 501 Runden in 84 deutschen Städten, jede auf einer eingebauten Karte, die auch im Funkloch funktioniert. Kein Konto, kein Server, kein Tracking.</p>
+    <div class="knoepfe" id="knoepfe">
+      <a class="knopf sun" data-link="appstore" href="#">Im App Store laden</a>
+      <a class="knopf sky" data-link="instagram" href="#">Auf Instagram</a>
+    </div>
+  </section>
+
+  <section class="karten">
+    <div class="karte">
+      <h2 class="disp">Nie wieder dieselbe Runde</h2>
+      <p>Zu jeder Runde steht, was zählt: Wasser, Schatten, Freilauf, Untergrund, Länge. Ein Vorschlag für heute passt sich Viertel, Uhrzeit und Temperament eures Hundes an.</p>
+    </div>
+    <div class="karte">
+      <h2 class="disp">Was roodle nicht weiß, sagt es auch nicht</h2>
+      <p>Ortshinweise stehen nur dort, wo sie belegt sind. Bei den meisten Runden steht kein Hinweis. Das ist Absicht.</p>
+    </div>
+    <div class="karte">
+      <h2 class="disp">Deine Daten bleiben deine</h2>
+      <p>Alles bleibt auf deinem Gerät. Kein GPS, keine Aufzeichnung eures Weges, keine Werbung. Die Karte ist eingebaut.</p>
+    </div>
+  </section>
+
+  <section class="ehrlich">
+    <p><strong>Ehrlich gesagt:</strong> In Version 1.0 geht es um die Gassirunden. Nachbarn mit Hund finden und Hundetreffen planen kommen in einer späteren Version, mit echten Menschen. roodle zeigt dir niemanden, den es nicht gibt.</p>
+  </section>
+</main>
+<footer>
+  <h2>Anbieter</h2>
+  <address id="anbieter">{{VORNAME NACHNAME}}<br>{{STRASSE HAUSNUMMER}}<br>{{PLZ ORT}}<br>E-Mail: {{KONTAKT-ADRESSE}}</address>
+  <div class="zeile">
+    <a href="datenschutz/">Datenschutzerklärung</a>
+    <span>Kartendaten © OpenStreetMap-Mitwirkende (ODbL)</span>
+  </div>
+</footer>
+<script>
+  // Die zwei Links trägt scripts/release-daten.mjs ein (--appstore, --instagram). Solange einer fehlt, sagt der Knopf das, statt ins Leere zu führen.
+  const LINKS = { appstore: "", instagram: "" };
+  const TEXT_WARTET = { appstore: "Bald im App Store", instagram: "Instagram folgt" };
+  for (const a of document.querySelectorAll("[data-link]")) {
+    const ziel = LINKS[a.dataset.link];
+    if (ziel) { a.href = ziel; a.rel = "noopener"; a.target = "_blank"; }
+    else { a.classList.add("wartet"); a.textContent = TEXT_WARTET[a.dataset.link]; a.removeAttribute("href"); a.setAttribute("aria-disabled", "true"); }
+  }
+</script>
+</body>
+</html>
