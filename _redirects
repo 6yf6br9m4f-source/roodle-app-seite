@@ -1,0 +1,10 @@
+# Netlify (Felix, 18.10.2026): roodle-app.info und roodle-app.online leiten auf roodle-app.de, damit es eine Adresse gibt.
+# Die www-Variante der Hauptdomain leitet Netlify selbst um. GitHub Pages ignoriert diese Datei.
+http://roodle-app.info/*        https://roodle-app.de/:splat  301!
+https://roodle-app.info/*       https://roodle-app.de/:splat  301!
+http://www.roodle-app.info/*    https://roodle-app.de/:splat  301!
+https://www.roodle-app.info/*   https://roodle-app.de/:splat  301!
+http://roodle-app.online/*      https://roodle-app.de/:splat  301!
+https://roodle-app.online/*     https://roodle-app.de/:splat  301!
+http://www.roodle-app.online/*  https://roodle-app.de/:splat  301!
+https://www.roodle-app.online/* https://roodle-app.de/:splat  301!
