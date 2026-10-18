@@ -89,7 +89,7 @@
 </footer>
 <script>
   // Die zwei Links trägt scripts/release-daten.mjs ein (--appstore, --instagram). Solange einer fehlt, sagt der Knopf das, statt ins Leere zu führen.
-  const LINKS = { appstore: "", instagram: "" };
+  const LINKS = { appstore: "", instagram: "https://www.instagram.com/roodleapp" };
   const TEXT_WARTET = { appstore: "Bald im App Store", instagram: "Instagram folgt" };
   for (const a of document.querySelectorAll("[data-link]")) {
     const ziel = LINKS[a.dataset.link];
