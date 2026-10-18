@@ -14,9 +14,16 @@
   ul{ padding-left:20px; }
   .box{ background:#fff; border:1px solid #EBE4D2; border-radius:16px; padding:16px 18px; margin:18px 0; }
   a{ color:#2F2F2F; }
+  header.marke{ max-width:640px; margin:0 auto; padding:18px 20px 0; }
+  header.marke a{ display:inline-flex; align-items:center; gap:10px; color:#2F2F2F; text-decoration:none; font-weight:800; font-size:1.45rem; text-transform:lowercase; }
+  header.marke img{ width:34px; height:auto; }
 </style>
+<link rel="icon" href="../assets/logo.png" type="image/png">
 </head>
 <body>
+<header class="marke">
+  <a href="../"><img src="../assets/logo.png" alt=""><span>roodle</span></a>
+</header>
 <main>
   <h1>Datenschutzerklärung</h1>
   <p class="k">für die iOS-App „roodle" im Apple App Store · Version 1.0 · Stand: Oktober 2026</p>
@@ -39,16 +46,26 @@
 
   <h2>2. Welche Daten die App auf deinem Gerät speichert</h2>
   <p>Die App speichert die von dir eingegebenen Profildaten - zu deinem Hund: Name, Rasse, Alter,
-  Größe, Energielevel, Spielweise, Verträglichkeit, Geschlecht, Kastrations-Status, optional eine
-  Freitext-Beschreibung und ein Foto (lokal verkleinert); zu dir: Vorname, Alter, Kurzbeschreibung,
-  deine Stadt und dein Stadtviertel, bevorzugte Gassi-Zeiten und optional ein Foto (lokal
-  verkleinert). Dazu kommen deine Nutzungszustände (der zuletzt gewählte Reiter, technische
-  Tages-Zähler ohne Funktion in dieser Version und ein etwaiger Onboarding-Entwurf), eine etwaige
-  vorgemerkte Gassirunde und deine Gassi-Rückschau: welche der eingebauten Runden du gewählt hast,
-  die Dauer in Minuten und der Zeitpunkt des Endes, die letzten 30 Einträge. Kein GPS, keine
+  Größe, Energielevel, Spielweise, Verträglichkeit, Geschlecht (Rüde oder Hündin), Kastrations-Status
+  und ein Foto (lokal verkleinert). Das Foto deines Hundes, das Geschlecht und der Kastrations-Status
+  sind Pflichtangaben im Profil. Freiwillig sind eine Freitext-Beschreibung deines Hundes und dein
+  eigenes Foto (ebenfalls lokal verkleinert; du kannst es später nachreichen). Zu dir speichert die App:
+  Vorname, Alter, Kurzbeschreibung, deine Stadt und dein Stadtviertel sowie bevorzugte Gassi-Zeiten.
+  Dazu kommen deine Nutzungszustände (der zuletzt gewählte Reiter, technische Tages-Zähler ohne
+  Funktion in dieser Version und ein etwaiger Onboarding-Entwurf), eine etwaige
+  vorgemerkte Gassirunde, eine gerade laufende Runde mit Startzeit, die Zahl deiner gegangenen Runden und deine
+  Gassi-Rückschau: welche der eingebauten Runden du gewählt hast, die Dauer in Minuten und der
+  Zeitpunkt des Endes, die letzten 30 Einträge. Trägst du in der Community unter Spontan oder Treffs
+  selbst etwas ein (Ort, Titel, Datum, Uhrzeit, eine kurze Notiz), liegt dieser Eintrag, bis zu zehn je
+  Bereich, nur auf deinem Gerät; er verfällt von selbst, wenn die Zeit vorbei ist, und du kannst ihn
+  jederzeit löschen. Andere sehen ihn nicht, die App sendet ihn nirgendwohin. Wechselst du die Stadt, legt die App den Stand der
+  früheren Stadt beiseite, damit er beim Zurückwechseln wieder da ist. Weitere Felder für spätere
+  Versionen (zum Beispiel für Matches und Chats) liegen leer im Speicher. Kein GPS, keine
   Koordinaten, kein zurückgelegter Weg; die angezeigte Strecke ist aus der Zeit geschätzt und als
   Schätzung gekennzeichnet.</p>
-  <p>Alles davon liegt im lokalen Speicher deines Geräts (localStorage der App). Diese Daten
+  <p>Technisch sind das zwei Einträge im lokalen Speicher (localStorage): <b>roodle-app</b> für Profil
+  und Zustände und <b>roodle-app-entwurf</b> für den Entwurf, solange das Profil noch nicht
+  gespeichert ist. Die Fotos liegen als Bilddaten im ersten Eintrag. Diese Daten
   verlassen dein Gerät nicht und sind für uns zu keinem Zeitpunkt einsehbar. Unter
   Profil → „Meine Daten exportieren" siehst du jederzeit alles auf einen Blick. Ein Geräte-Backup
   über iCloud oder deinen Computer kann diese Daten einschließen; dafür gelten die Regeln deines
@@ -57,12 +74,20 @@
   <h2>3. Was die App nicht tut</h2>
   <ul>
     <li>Kein Konto, keine Anmeldung, kein Server von uns.</li>
-    <li>Keine Internetverbindung aus der App heraus, mit zwei Ausnahmen: der Link zu dieser Seite
-    (Abschnitt 5) und der Link „Für meine Stadt vormerken“ zur Seite roodle-app.de. Beide öffnen sich
-    nur auf deinen Tipp im Browser; die App selbst sendet nichts. Für die Web-Version unter
-    app.roodle-app.de gilt das ebenso, nur lädt dein Browser dort die App und die Karten deiner Stadt
-    von unserem Webserver (Abschnitt 5).</li>
-    <li>Keine Standortabfrage, kein GPS, keine Bewegungsaufzeichnung.</li>
+    <li>Keine Internetverbindung aus der App heraus. Die App holt ihre eigenen Dateien (Karten, Runden,
+    Städteliste, Schrift) aus dem Gerät, nicht aus dem Netz. Es öffnen sich nur Links, und nur auf
+    deinen Tipp im Browser: der Link zu dieser Seite (Abschnitt 5), der Link „Für meine Stadt
+    vormerken“ zur Seite roodle-app.de und, sobald dort Einträge stehen, die Webseiten der Hundeschulen
+    Tierheime und Tierärzte unter „Anlaufstellen“. Für diese fremden Seiten gelten deren eigene
+    Datenschutzerklärungen. Die App selbst sendet nichts. Für die Web-Version unter app.roodle-app.de gilt das
+    ebenso, nur lädt dein Browser dort die App und die Karten deiner Stadt von unserem Webserver
+    (Abschnitt 5).</li>
+    <li>Der Knopf „Feedback geben“ im Profil öffnet einen Mail-Entwurf an hello@roodle-app.de. Betreff
+    und Fußzeile nennen nur die App-Version und grob „iPhone“ oder „iPad“, keine Profildaten. Gesendet
+    wird erst, wenn du in deiner Mail-App auf Senden tippst; die App sendet und speichert dabei nichts.</li>
+    <li>Keine Standortabfrage, kein GPS, keine Bewegungsaufzeichnung. Vor dem Start einer Gassirunde
+    sagt dir die App das noch einmal und rät, unterwegs in anderen Apps den Standort nicht von der
+    Haustür aus zu teilen.</li>
     <li>Keine Analyse-, Werbe- oder Tracking-Dienste, keine Software von Dritten, die Daten sammelt.</li>
     <li>Keine anderen Nutzer, keine Chats, keine Beispiel-Profile: In dieser Version zeigt roodle
     keine anderen Personen oder Hunde, weder echte noch erfundene. Die Bereiche Entdecken, Matches,
@@ -70,7 +95,9 @@
     mit echten Menschen dazu, wird diese Erklärung vorher ergänzt.</li>
   </ul>
   <p>Die Karten in der App bestehen aus Daten von OpenStreetMap, die fest in die App eingebaut sind
-  (Lizenz ODbL, © OpenStreetMap-Mitwirkende). Sie werden nicht nachgeladen.</p>
+  (Lizenz ODbL, © OpenStreetMap-Mitwirkende). Sie werden nicht aus dem Netz nachgeladen. Auch die
+  „Runde der Woche“ wählt die App auf deinem Gerät aus dem Datum und den eingebauten Runden aus; dabei
+  wird nichts gesendet und nichts gespeichert.</p>
 
   <h2>4. Apple App Store</h2>
   <p>Du lädst roodle über den App Store der Apple Inc. (für Nutzer in Europa: Apple Distribution
@@ -110,7 +137,8 @@
   <h2>7. Rechtsgrundlagen</h2>
   <p>Soweit die Verarbeitung auf deinem Gerät überhaupt eine Verarbeitung personenbezogener Daten im
   Sinne der DSGVO ist, dient sie ausschließlich der Bereitstellung der App-Funktionen, die du selbst
-  nutzt (Art. 6 Abs. 1 lit. b DSGVO). Die Bereitstellung dieser Seite über GitHub Pages beruht auf
+  nutzt (Art. 6 Abs. 1 lit. b DSGVO). Die Bereitstellung dieser Seite über Netlify (und einer älteren
+  Fassung über GitHub Pages) beruht auf
   unserem berechtigten Interesse, die gesetzlich vorgeschriebene Datenschutzerklärung öffentlich
   erreichbar zu machen (Art. 6 Abs. 1 lit. f DSGVO). Die Warteliste auf roodle-app.de beruht auf deiner
   Einwilligung (Art. 6 Abs. 1 lit. a DSGVO, Abschnitt 11).</p>

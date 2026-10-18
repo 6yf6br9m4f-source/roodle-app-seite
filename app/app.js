@@ -723,10 +723,10 @@ if (typeof S.stadt !== "string" || !STAEDTE[S.stadt]) S.stadt = STADT_STANDARD;
 // Deshalb liegt alles Stadtgebundene in S.proStadt[stadt]. Beim Wechsel wird der
 // alte Stand beiseitegelegt statt gelöscht - wer zurückwechselt, findet ihn wieder.
 const STADT_GEBUNDEN = ["matches", "gesehen", "beendet", "rsvp", "gassi", "gassiGesamt",
-  "gassiLog", "gassiPlan", "chatEntwurf", "spontanBis"];
+  "gassiLog", "gassiPlan", "chatEntwurf", "spontanBis", "eigeneSpontan", "eigeneTreffs"];
 const LEER_JE_STADT = () => ({ matches: {}, gesehen: [], beendet: [], rsvp: [],
   gassi: { route: null, seit: null }, gassiGesamt: 0, gassiLog: [], gassiPlan: null,
-  chatEntwurf: {}, spontanBis: null });
+  chatEntwurf: {}, spontanBis: null, eigeneSpontan: [], eigeneTreffs: [] });
 if (!S.proStadt || typeof S.proStadt !== "object" || Array.isArray(S.proStadt)) S.proStadt = {};
 /** Den aktuellen Stand beiseitelegen und den der Zielstadt hervorholen. */
 function stadtWechseln(neu) {
@@ -918,6 +918,62 @@ function spontanAktiv() {
   }
   return true;
 }
+
+// ---------- Eigene Einträge ----------
+// Felix, 18.10.2026: Unter Spontan und Treffs soll man selbst etwas eintragen können. Ohne Server und Konto
+// liegt so ein Eintrag nur auf diesem Gerät, im bestehenden Speicherschlüssel (S.eigeneSpontan,
+// S.eigeneTreffs, je Stadt). Die App sendet nichts, und kein Text darf vermuten lassen, andere sähen ihn.
+// Alles Zeitabhängige verfällt beim LESEN: ein Spontan-Eintrag 60 Minuten nach seiner Uhrzeit, ein Treff
+// zwei Stunden nach seinem Beginn. Kaputte Einträge aus einem fremden Stand werden verworfen.
+const EIGEN_MAX = 10;
+const EIGEN_TREFF_DAUER_MIN = 120;
+const EIGEN_KEY = { spontan: "eigeneSpontan", treffs: "eigeneTreffs" };
+const EIGEN_HINWEIS = `Nur auf diesem Gerät. Andere sehen das erst in einer späteren Version, wenn es echte Nachbarn gibt. ${MARKE} sendet nichts.`;
+const eigenText = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
+const tagISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// Beginn eines Treffs in Ortszeit, oder NaN. Ein Datum, das es nicht gibt (31.02.), zählt als kaputt.
+function treffBeginn(datum, zeit) {
+  if (typeof datum !== "string" || typeof zeit !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(datum) || !/^\d{2}:\d{2}$/.test(zeit)) return NaN;
+  const d = new Date(`${datum}T${zeit}:00`);
+  return Number.isFinite(d.getTime()) && tagISO(d) === datum ? d.getTime() : NaN;
+}
+function eigenSauber(art, e) {
+  if (!e || typeof e !== "object" || Array.isArray(e)) return null;
+  const id = eigenText(e.id, 40), ort = eigenText(e.ort, 60), notiz = eigenText(e.notiz, 140);
+  if (!id || !ort) return null;
+  const jetzt = Date.now();
+  if (art === "spontan") {
+    const um = Date.parse(e.um), bis = Date.parse(e.bis);
+    if (!Number.isFinite(um) || !Number.isFinite(bis) || bis <= jetzt || bis > jetzt + 24 * 3600000) return null;
+    return { id, ort, notiz, um: new Date(um).toISOString(), bis: new Date(bis).toISOString() };
+  }
+  const titel = eigenText(e.titel, 50), beginn = treffBeginn(e.datum, e.zeit);
+  if (!titel || !Number.isFinite(beginn) || beginn + EIGEN_TREFF_DAUER_MIN * 60000 <= jetzt) return null;
+  return { id, titel, ort, notiz, datum: e.datum, zeit: e.zeit };
+}
+// Die gültigen Einträge einer Art, älteste Zeit zuerst. Abgelaufenes und Kaputtes wird dabei gelöscht.
+function eigeneEintraege(art) {
+  const key = EIGEN_KEY[art];
+  const roh = Array.isArray(S[key]) ? S[key] : [];
+  const sauber = roh.map((e) => eigenSauber(art, e)).filter(Boolean).slice(0, EIGEN_MAX)
+    .sort((a, b) => (art === "spontan" ? Date.parse(a.um) - Date.parse(b.um) : treffBeginn(a.datum, a.zeit) - treffBeginn(b.datum, b.zeit)));
+  // Ein Wert, der kein Array ist (fremder Stand), wird mitgeheilt; ein fehlender nicht (kein Schreiben beim ersten Start).
+  const geaendert = sauber.length !== roh.length || (S[key] !== undefined && !Array.isArray(S[key]));
+  S[key] = sauber;
+  if (geaendert) sichern();
+  return sauber;
+}
+const uhrDe = (ms) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+function eigenWann(art, e) {
+  if (art === "spontan") {
+    const um = Date.parse(e.um), bis = Date.parse(e.bis);
+    return um > Date.now() ? `Heute um ${uhrDe(um)} Uhr`
+      : `Jetzt, noch ${Math.max(1, Math.ceil((bis - Date.now()) / 60000))} Min`;
+  }
+  const d = new Date(treffBeginn(e.datum, e.zeit));
+  return `${d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })} um ${uhrDe(d.getTime())} Uhr`;
+}
+eigeneEintraege("spontan"); eigeneEintraege("treffs");
 
 // ---------- Daten ----------
 let HUNDE = [];
@@ -3896,7 +3952,7 @@ function gassiSektion() {
       ${eigene ? "" : `<button type="button" class="btn btn-ghost" data-woche-auf style="width:100%;margin-top:10px;min-height:44px">Auf der Karte zeigen</button>`}
     </div>` : "";
   const s = el(`<section style="margin-bottom:13px"><h2 class="caps">Gassirunden</h2>
-    <p class="disp" style="margin:2px 0 8px;font-size:1.1875rem">${GEGENUEBER ? "Nie wieder allein Gassi gehen." : "Nie wieder dieselbe Runde."}</p>
+    <p class="disp" style="margin:2px 0 8px;font-size:1.1875rem">${GEGENUEBER ? "Nie wieder allein Gassi gehen." : "Nicht immer dieselbe Runde."}</p>
     <div class="card karte-karte">
       <div class="karte-feld">
         <div class="karte-clip">${svg || kartePlatz}</div>
@@ -4560,11 +4616,14 @@ function zeigeCommunity() {
     if (REITER_LEER) reiterLeerUmhuellen(m);
     karteMessen();
     if (gemeinschaftTicker) { clearInterval(gemeinschaftTicker); gemeinschaftTicker = null; }
-    const standVorher = { stunde, plan: !!S.gassiPlan };
+    const standVorher = { stunde, plan: !!S.gassiPlan, eigene: eigeneSignatur() };
     gemeinschaftTicker = setInterval(() => {
       if (S.tab !== "community") { clearInterval(gemeinschaftTicker); gemeinschaftTicker = null; return; }
       const planWeg = gassiPlanRaeumen();
-      if (new Date().getHours() !== standVorher.stunde || planWeg) zeigeCommunity();
+      // Ein abgelaufener eigener Eintrag verschwindet von selbst; die Minutenangabe wird nur nachgezogen.
+      const eigeneWeg = eigeneSignatur() !== standVorher.eigene;
+      if (new Date().getHours() !== standVorher.stunde || planWeg || eigeneWeg) zeigeCommunity();
+      else eigeneWannNachziehen();
     }, 10000);
     return;
   }
@@ -4637,6 +4696,8 @@ function zeigeCommunity() {
       : `<p class="klein" style="border-top:1px solid var(--edge);margin:12px 0 0;padding-top:11px;font-style:italic">Gerade ist kein Beispiel-Profil unterwegs${nacht ? " - die schlafen um diese Uhrzeit" : ""}. Wer draußen wirklich mit Hund läuft, weiß ${MARKE} nicht: kein Konto, kein Server, noch keine echten Nachbarn. Das kommt in einer späteren Version.</p>`) : ""}
   </section>`);
   felder.spontan.appendChild(sp);
+  felder.spontan.appendChild(eigeneSektion("spontan"));
+  felder.treffs.appendChild(eigeneSektion("treffs"));
   sp.querySelector("#spontan").onclick = () => {
     const an = !spontanAktiv();
     S.spontanBis = an ? new Date(Date.now() + SPONTAN_MINUTEN * 60000).toISOString() : null;
@@ -4667,6 +4728,7 @@ function zeigeCommunity() {
   if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());
   felder.schulen.appendChild(schulenSektion());
   felder.schulen.appendChild(tierheimeSektion());
+  felder.schulen.appendChild(tieraerzteSektion());
   if (felder.ratgeber) felder.ratgeber.appendChild(ratgeberSektion());
   karteMessen();
 
@@ -4781,6 +4843,119 @@ function zeigeLeer(art) {
   m.innerHTML = "";
   m.appendChild(leererReiter(art));
 }
+// ---------- Eigene Einträge: Anzeige und Eingabe ----------
+// Über dem Leerzustand von Spontan und Treffs: ein Knopf „Eintragen“, der Hinweis, dass der Eintrag nur auf
+// diesem Gerät liegt, und die eigene Liste mit Löschen. Der Leerzustand darunter bleibt stehen.
+function eigeneSektion(art) {
+  const spontan = art === "spontan";
+  const liste = eigeneEintraege(art);
+  const sek = el(`<section data-eigen="${art}" style="margin-bottom:13px">
+    <button type="button" class="btn btn-sun" data-eintragen="${art}" style="width:100%">Eintragen</button>
+    <p class="klein" data-eigen-hinweis style="margin:8px 0 0">${EIGEN_HINWEIS}</p>
+    ${liste.length ? `<h2 class="caps" style="margin:14px 0 0">${spontan ? "Dein Spontan-Eintrag" : "Deine Treffs"}</h2>
+    <div data-eigen-liste style="margin-top:7px">${liste.map((e) => `<article class="card" data-eigen-eintrag="${esc(e.id)}" style="padding:14px;margin-bottom:9px">
+      <p class="disp" style="margin:0;font-size:1rem">${esc(spontan ? e.ort : e.titel)}</p>
+      <p class="klein" style="margin:2px 0 0;font-size:0.7188rem"><span data-eigen-wann="${esc(e.id)}">${esc(eigenWann(art, e))}</span>${spontan ? "" : ` · ${esc(e.ort)}`}</p>
+      ${e.notiz ? `<p style="margin:5px 0 0">${esc(e.notiz)}</p>` : ""}
+      <button type="button" class="chip" data-eigen-weg="${esc(e.id)}" style="margin-top:9px"
+        aria-label="Löschen: ${esc(spontan ? e.ort : e.titel)}, ${esc(eigenWann(art, e))}">Löschen</button>
+    </article>`).join("")}</div>` : ""}
+  </section>`);
+  sek.querySelector("[data-eintragen]").onclick = () => {
+    if (eigeneEintraege(art).length >= EIGEN_MAX) {
+      statusBand(`Mehr als ${EIGEN_MAX} Einträge gehen nicht. Lösch zuerst einen.`);
+      return;
+    }
+    eigenBlatt(art);
+  };
+  sek.querySelectorAll("[data-eigen-weg]").forEach((b) => {
+    b.onclick = () => {
+      S[EIGEN_KEY[art]] = eigeneEintraege(art).filter((e) => e.id !== b.dataset.eigenWeg);
+      sichern(); zeigeCommunity();
+      fokusNach(`[data-eintragen="${art}"]`, "Eintrag gelöscht.");
+    };
+  });
+  return sek;
+}
+// Die Zeichen der Einträge, die der Ticker vergleicht: ändert sich die Liste (Verfall), wird neu gezeichnet.
+const eigeneSignatur = () => ["spontan", "treffs"].map((a) => eigeneEintraege(a).map((e) => e.id).join(",")).join("|");
+// Eine Minute weiter: nur die Zeitangabe in der Zeile nachziehen, ohne die Seite neu zu bauen.
+function eigeneWannNachziehen() {
+  for (const art of ["spontan", "treffs"]) {
+    for (const e of S[EIGEN_KEY[art]] || []) {
+      const z = document.querySelector(`[data-eigen-wann="${CSS.escape(e.id)}"]`);
+      const neu = eigenWann(art, e);
+      if (z && z.textContent !== neu) z.textContent = neu;
+    }
+  }
+}
+function eigenBlatt(art) {
+  const spontan = art === "spontan";
+  const name = spontan ? "Spontan eintragen" : "Treff eintragen";
+  const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="${name}" data-eigen-blatt="${art}">
+    <p class="disp" style="font-size:1.1875rem;margin:0 0 6px">${name}</p>
+    <p class="klein" style="margin:0 0 14px">${EIGEN_HINWEIS}</p>
+    ${spontan ? "" : `<div class="feld"><label for="e-titel">Titel <span class="pflicht">*</span></label>
+      <input id="e-titel" maxlength="50" placeholder="z. B. Spielrunde am Weiher"></div>`}
+    <div class="feld"><label for="e-ort">Ort <span class="pflicht">*</span></label>
+      <input id="e-ort" maxlength="60" placeholder="${spontan ? "z. B. Wiese am Fluss" : "z. B. Hundewiese im Park"}"></div>
+    ${spontan
+      ? `<div class="feld"><label for="e-zeit">Uhrzeit heute <span class="optional">(leer heißt jetzt)</span></label>
+      <input id="e-zeit" type="time"></div>`
+      : `<div class="feld"><label for="e-datum">Datum <span class="pflicht">*</span></label>
+      <input id="e-datum" type="date" min="${heuteISO()}"></div>
+    <div class="feld"><label for="e-zeit">Uhrzeit <span class="pflicht">*</span></label>
+      <input id="e-zeit" type="time"></div>`}
+    <div class="feld"><label for="e-notiz">Kurze Notiz <span class="optional">(freiwillig)</span></label>
+      <input id="e-notiz" maxlength="140" placeholder="z. B. Bälle sind dabei"></div>
+    <p class="fehler" id="f-fehler" role="alert" style="display:none"></p>
+    <div class="aktionen">
+      <button type="button" class="btn btn-ghost" id="e-nein">Abbrechen</button>
+      <button type="button" class="btn btn-sun" id="e-ja">Eintragen</button>
+    </div></div></div>`);
+  document.body.appendChild(o); dialogFokus(o);
+  const zu = () => o.remove();
+  o.querySelector("#e-nein").onclick = zu;
+  o.addEventListener("click", (e) => { if (e.target === o) zu(); });
+  escFalle(o, zu);
+  const blatt = o.querySelector(".sheet");
+  blatt.addEventListener("input", (e) => fehlerRaeumen(e.target));
+  o.querySelector("#e-ja").onclick = () => {
+    const wert = (id) => o.querySelector(id).value;
+    const ort = eigenText(wert("#e-ort"), 60), notiz = eigenText(wert("#e-notiz"), 140), zeit = wert("#e-zeit");
+    const probleme = [];
+    let neu = null;
+    if (spontan) {
+      if (!ort) probleme.push(["#e-ort", "Ort"]);
+      let um = Date.now();
+      if (zeit) {
+        const [h, mi] = zeit.split(":").map(Number);
+        const d = new Date(); d.setHours(h, mi, 0, 0); um = d.getTime();
+      }
+      const bis = um + SPONTAN_MINUTEN * 60000;
+      if (zeit && bis <= Date.now()) probleme.push(["#e-zeit", "Die Uhrzeit ist schon vorbei. Trag eine ein, die noch kommt, oder lass das Feld leer für jetzt.", "passt"]);
+      if (!probleme.length) neu = { ort, notiz, um: new Date(um).toISOString(), bis: new Date(bis).toISOString() };
+    } else {
+      const titel = eigenText(wert("#e-titel"), 50), datum = wert("#e-datum");
+      if (!titel) probleme.push(["#e-titel", "Titel"]);
+      if (!ort) probleme.push(["#e-ort", "Ort"]);
+      if (!datum) probleme.push(["#e-datum", "Datum"]);
+      if (!zeit) probleme.push(["#e-zeit", "Uhrzeit"]);
+      const beginn = treffBeginn(datum, zeit);
+      if (datum && zeit && !Number.isFinite(beginn)) probleme.push(["#e-datum", "Das Datum ist nicht gültig.", "passt"]);
+      else if (Number.isFinite(beginn) && beginn + EIGEN_TREFF_DAUER_MIN * 60000 <= Date.now()) probleme.push(["#e-datum", "Der Treff liegt in der Vergangenheit. Wähl einen Zeitpunkt, der noch kommt.", "passt"]);
+      else if (Number.isFinite(beginn) && beginn > Date.now() + 366 * 24 * 3600000) probleme.push(["#e-datum", "Mehr als ein Jahr im Voraus geht nicht.", "passt"]);
+      if (!probleme.length) neu = { titel, ort, notiz, datum, zeit };
+    }
+    if (probleme.length) { fehlerZeigen(blatt, probleme); return; }
+    const liste = eigeneEintraege(art);
+    if (liste.length >= EIGEN_MAX) { zu(); statusBand(`Mehr als ${EIGEN_MAX} Einträge gehen nicht. Lösch zuerst einen.`); return; }
+    neu.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    S[EIGEN_KEY[art]] = [...liste, neu];
+    sichern(); zu(); zeigeCommunity();
+    fokusNach(`[data-eintragen="${art}"]`, "Eingetragen. Der Eintrag liegt nur auf diesem Gerät.");
+  };
+}
 // Packt die fertige Rundenseite in das Feld „Runden“ und stellt Spontan und Treffs daneben.
 function reiterLeerUmhuellen(m) {
   const NAMEN = { runden: "Runden", spontan: "Spontan", treffs: "Treffs", dogwalker: "Dogwalker", schulen: "Anlaufstellen", ratgeber: "Ratgeber" };
@@ -4793,11 +4968,14 @@ function reiterLeerUmhuellen(m) {
     treffs: el(`<div class="reiterfeld" role="tabpanel" id="feld-treffs" aria-labelledby="reiter-treffs"></div>`),
   };
   while (m.firstChild) felder.runden.appendChild(m.firstChild);
+  felder.spontan.appendChild(eigeneSektion("spontan"));
   felder.spontan.appendChild(leererReiter("spontan"));
+  felder.treffs.appendChild(eigeneSektion("treffs"));
   felder.treffs.appendChild(leererReiter("treffs"));
   if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());
   felder.schulen.appendChild(schulenSektion());
   felder.schulen.appendChild(tierheimeSektion());
+  felder.schulen.appendChild(tieraerzteSektion());
   felder.ratgeber.appendChild(ratgeberSektion());
   const leiste = el(`<div class="reiter"${DOGWALKER ? " data-viele" : ""} role="tablist" aria-label="Community-Bereiche">` +
     C_REITER.map((r) => `<button type="button" role="tab" id="reiter-${r}" data-reiter="${r}" aria-controls="feld-${r}"
@@ -5065,6 +5243,37 @@ function tierheimeSektion() {
     <a class="btn btn-sun" href="${esc(t.web)}" target="_blank" rel="noopener" data-tierheim-web aria-label="Webseite öffnen: ${esc(t.name)}"
       style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:9px;text-decoration:none;box-sizing:border-box">Webseite öffnen</a>
     <p class="klein" style="margin:7px 0 0">Quelle: ${esc(t.quelle)} · geprüft am ${esc(datumDe(t.geprueft))}</p>
+  </article>`));
+  return sek;
+}
+
+// ---------- Tierärzte ----------
+// Steht im Reiter „Anlaufstellen“ unter den Tierheimen (Felix, 18.10.2026). Gleiche Regeln wie dort: feste, von
+// Hand geprüfte Einträge in assets/tieraerzte.js (Name, Stadt, Webseite, Quelle, Prüfdatum), ein Eintrag ohne
+// eines der Felder bleibt unsichtbar. Nur ein Verzeichnis: keine Bewertung, keine Rangfolge, keine Zahl, keine
+// Telefonnummer, keine Öffnungszeiten, kein Notdienst-Versprechen; ein Tipp öffnet die Webseite im Browser.
+const tieraerzteListe = () => {
+  const d = (typeof window !== "undefined" && window.TIERAERZTE) || {};
+  return (Array.isArray(d.eintraege) ? d.eintraege : [])
+    .filter((v) => schuleGueltig(v) && v.stadt === S.stadt)
+    .sort((p, q) => p.name.localeCompare(q.name, "de"));
+};
+function tieraerzteSektion() {
+  const liste = tieraerzteListe();
+  const kopf = `<h2 class="caps">Tierärzte in ${esc(stadtName())}</h2>
+    <p class="klein" style="margin:3px 0 0">Ein Verzeichnis, kein Urteil: ${MARKE} bewertet keine Praxis und gibt keine medizinischen Auskünfte.</p>`;
+  if (!liste.length) return el(`<section data-tieraerzte style="margin-bottom:13px">${kopf}
+    <div class="card" data-tieraerzte-leer style="padding:14px;margin-top:9px">
+      <p class="disp" style="margin:0;font-size:1rem">Noch keine Tierärzte eingetragen.</p>
+      <p class="klein" style="margin:5px 0 0">Für ${esc(stadtName())} ist noch keine Praxis von Hand geprüft. ${MARKE} trägt nur ein, was geprüft ist, und erfindet nichts.</p></div></section>`);
+  const sek = el(`<section data-tieraerzte style="margin-bottom:13px">${kopf}<div style="margin-top:9px"></div></section>`);
+  const box = sek.querySelector("div");
+  for (const v of liste) box.appendChild(el(`<article class="card" data-tierarzt style="padding:14px;margin-bottom:9px">
+    <p class="disp" style="margin:0;font-size:1rem">${esc(v.name)}</p>
+    <p class="klein" style="margin:2px 0 0;font-size:0.7188rem">${esc(stadtName())}${v.ort ? " · " + esc(v.ort) : ""}</p>
+    <a class="btn btn-sun" href="${esc(v.web)}" target="_blank" rel="noopener" data-tierarzt-web aria-label="Webseite öffnen: ${esc(v.name)}"
+      style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:9px;text-decoration:none;box-sizing:border-box">Webseite öffnen</a>
+    <p class="klein" style="margin:7px 0 0">Quelle: ${esc(v.quelle)} · geprüft am ${esc(datumDe(v.geprueft))}</p>
   </article>`));
   return sek;
 }
