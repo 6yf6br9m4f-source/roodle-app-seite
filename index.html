@@ -34,6 +34,8 @@
   .knopf{ display:inline-flex; align-items:center; justify-content:center; min-height:52px; padding:0 24px; border-radius:999px; font-weight:700; font-size:1.02rem; text-decoration:none; color:var(--ink); border:1px solid var(--edge); background:#fff; }
   .knopf.sun{ background:var(--sun); border-color:var(--sun); }
   .knopf.sky{ background:var(--sky); border-color:var(--sky); }
+  .knopf.wiese{ background:var(--meadow); border-color:var(--meadow); }
+  .hero p.klein{ font-size:0.88rem; color:var(--ink2); margin-top:10px; }
   .knopf.wartet{ color:var(--ink2); background:#fff; border-style:dashed; pointer-events:none; }
   /* Die drei Mehrwerte als kleine Kästchen (Felix, 18.10.2026): kompakt, je eine Akzentfarbe der Marke oben. */
   .karten{ display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:24px 0; }
@@ -71,7 +73,9 @@
     <div class="knoepfe" id="knoepfe">
       <a class="knopf sun" data-link="appstore" href="#">Im App Store laden</a>
       <a class="knopf sky" data-link="instagram" href="#">Auf Instagram</a>
+      <a class="knopf wiese" href="https://app.roodle-app.de/">Im Browser öffnen</a>
     </div>
+    <p class="klein">Im Browser ohne Konto und ohne Anmeldung; was du eingibst, bleibt in deinem Browser.</p>
   </section>
 
   <section class="karten">

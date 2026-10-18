@@ -1,0 +1,5544 @@
+/* Roodle App - eigenständige lokale App.
+ *
+ * Grundsätze, geerbt aus dem Dashboard-Projekt (MINDSET + HUMANE-TECH):
+ * - Ehrlich: alle Gegenüber sind gekennzeichnete Beispiel-Profile. Die App behauptet
+ *   nie, jemand Echtes sei da. Match-Verhalten ist deterministisch (Passung >= 55).
+ * - Human: Tages-Kontingent 25 Wischer (Mitternacht ORTSZEIT, nie UTC), Sessions
+ *   dürfen enden, keine Streaks, keine Scham.
+ * - Lokal: alles bleibt auf dem Gerät (localStorage). Kein Netz, kein Tracking.
+ * - Fairness: Geschlecht, Foto und Rasse fließen NIE in die Passung ein.
+ *
+ * WEGWEISER (13.09.2026) - die Datei ist lang, aber sortiert. Wer etwas sucht,
+ * springt an die Marke, statt zu lesen. Zeilennummern wandern, die Marken nicht:
+ *
+ *   Konstanten .............. Marke, Tageslimit, Auswahllisten
+ *   Stadt ................... Register, Stadtwahl, Ortssuche, Nachbarstadt
+ *   Gassirunden ............. Münchens kuratierte Routen, Geometrie, Tempo, Rückschau
+ *   Zustand ................. localStorage, Schema-Heilung, Tages-Rollover
+ *   Was zu EINER Stadt gehört  Nachladen je Stadt, Umschalten
+ *   Daten ................... Karte und Runden holen (die einzigen zwei fetch)
+ *   Passung ................. neun Dimensionen, 132 Punkte - Fairness-Gesetz
+ *   Werkzeug ................ Dialoge, Fokus, Ansagen, kleine Helfer
+ *   Onboarding .............. Willkommen, Hund, Halter (die längste Funktion)
+ *   Entdecken ............... Deck, Wischen, Gruß, Match
+ *   Chats ................... Beispiel-Dialog bis zum verabredeten Spieltreff
+ *   Gassirunden-Sektion ..... die Karte im Community-Tab
+ *   Die Karte anfassen ...... Zoom, Schieben, Beschriftung, Maßstab
+ *   Matches / Community / Profil
+ *   Rahmen .................. Tab-Router, Seitentitel, Neuaufbau
+ *
+ * Zum Suchen: `grep -n '^// ----------' www/app.js` zeigt alle Marken mit Zeile.
+ * ACHTUNG beim Umbauen: die Sabotage-Probe (scripts/waechter-probe.mjs) verankert
+ * sich an EXAKTEN Codezeilen dieser Datei. Wer Zeilen verschiebt, muss die Anker
+ * nachziehen - sonst findet die Probe ihre Sabotage nicht mehr und meldet blinde
+ * Wächter, wo keine sind. Deshalb wird diese Datei bewusst NICHT in Module zerlegt.
+ */
+"use strict";
+
+// ---------- Konstanten ----------
+const MARKE = "roodle"; // Brand-Sheet: Wortmarke IMMER lowercase, auch im Fließtext
+const TAGES_WISCHER = 25;
+const SPONTAN_MINUTEN = 60;
+const GROESSEN = [["klein","Klein (< 10 kg)"],["mittel","Mittel (10-25 kg)"],["gross","Groß (25-40 kg)"],["sehr_gross","Sehr groß (> 40 kg)"]];
+const ENERGIEN = [["niedrig","Ruhig"],["mittel","Mittel"],["hoch","Viel Energie"]];
+const SPIEL = [["apportieren","Apportieren"],["nachjagen","Nachjagen"],["zerren","Zerrspiele"],["raufen","Raufen"],["schnueffeln","Schnüffeln"],["solo","Lieber solo"]];
+const VERTRAEGLICH = [["andere_hunde","Mag andere Hunde"],["kinder","Kinderfreundlich"],["katzen","Verträgt Katzen"],["menschen","Mag neue Menschen"],["freilauf","Zuverlässig im Freilauf"],["vorsichtig","Braucht Zeit zum Warmwerden"],["aehnliche_groesse","Mag ähnlich große Hunde"]];
+const ZEITEN = [["frueh","Früh (vor 8)"],["vormittag","Vormittags"],["mittag","Mittags"],["nachmittag","Nachmittags"],["abend","Abends"],["flexibel","Flexibel"]];
+const TAGE = [["mo","Mo"],["di","Di"],["mi","Mi"],["do","Do"],["fr","Fr"],["sa","Sa"],["so","So"]];
+const HUND_GESCHLECHT =[["ruede","Rüde"],["huendin","Hündin"]];
+const KASTRIERT = [["ja","Ja"],["nein","Nein"]];
+// Felix, 17.10.2026, vor der Einreichung: „keine Bots“. Version 1.0 hat keine Gegenüber: keine
+// Beispiel-Profile, keine automatischen Antworten, keine Beispiel-Treffs. Sichtbar sind nur die
+// Reiter Runden und Profil. Entdecken, Matches, Chats, Spontan und Treffs bleiben im Code und kommen
+// mit echten Nachbarn zurück (dann GEGENUEBER = true und die Daten je Stadt wieder erzeugen).
+const GEGENUEBER = false;
+// Laura/Felix, 18.10.2026: Dogwalker ohne Hund. Ein Mensch kann sich ohne Hund als Dogwalker eintragen,
+// Hundebesitzer tragen in der Community ein, wann sie jemanden brauchen, und Chats trennt Playmatches von
+// Dogwalkern. Ohne Server und ohne echte Nachbarn gibt es niemanden zu zeigen: alles hängt am Schalter des
+// Gegenübers und ist in Version 1.0 unsichtbar. Keine Beispiel-Dogwalker, keine Bewertungen.
+const DOGWALKER = GEGENUEBER;
+// Felix, 18.10.2026: „keine Bots, aber unbedingt die Funktionen da lassen“. REITER_LEER zeigt Entdecken,
+// Matches, Chats und in der Community Spontan und Treffs wieder in der Leiste, aber ehrlich leer: ohne
+// Profil, Foto, Antwort oder Zähler, mit einem Satz, was dort später steht, und einem Link zur Vormerkung
+// auf roodle-app.de. Ein-Zeilen-Rückbau, falls Apple die leeren Bereiche beanstandet: auf false stellen.
+const REITER_LEER = true;
+// Ratgeber (Felix, 18.10.2026 abends: „das ratgeber kategorie in community raus nehmen - aber behalten, nur nicht in live app - hier soll ein
+// KI-Hunde-Chat eingefügt werden perspektivisch“). Der Code und assets/ratgeber.js bleiben vollständig; mit true kehrt der Reiter zurück.
+const RATGEBER_SICHTBAR = false;
+const VORMERK_URL = `https://${MARKE}-app.de/#vormerken`; // die Landingpage in site/, Abschnitt „vormerken“
+const TABS = GEGENUEBER ? ["entdecken", "matches", "chats", "community", "profil"]
+  : REITER_LEER ? ["community", "entdecken", "matches", "chats", "profil"] : ["community", "profil"];
+const START_TAB = TABS[0];
+// Support-Kontakt (§7 der Investoren-Vorgabe): Adresse hängt an der Rechtsträger-
+// Entscheidung (#12). Leer = die Über-Zeile sagt ehrlich, dass sie zum Release kommt.
+const SUPPORT_KONTAKT = "hello@roodle-app.de";
+// Datenschutz-Seite (Pflichtlink, Guideline 5.1.1). Leer = die Über-Zeile sagt ehrlich, dass sie
+// zum Release kommt. scripts/release-check.mjs ist rot, solange eine der beiden Konstanten leer ist.
+const DATENSCHUTZ_URL = "https://roodle-app.de/datenschutz/";
+// Feedback aus dem Profil: ein Mail-Entwurf an SUPPORT_KONTAKT, sonst nichts. Die App sendet und
+// speichert nichts; Betreff und Vorlage tragen nur Version und grobes Gerät, keine Profildaten.
+const APP_VERSION = "1.0";
+function feedbackMailto() {
+  const geraet = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : "anderes Gerät";
+  const text = `Hallo,\n\nmein Feedback zu ${MARKE}:\n\n\n\n---\nApp-Version ${APP_VERSION}, ${geraet}`;
+  return `mailto:${SUPPORT_KONTAKT}?subject=${encodeURIComponent(`Feedback zu ${MARKE} ${APP_VERSION}`)}&body=${encodeURIComponent(text)}`;
+}
+// ---------- Stadt ----------
+// Die App war auf München gebaut: Viertel, Zonen und die Luftlinien-Tabelle
+// standen als Konstanten hier. Sie kommen jetzt aus dem Register
+// (assets/staedte.js) - damit eine zweite Stadt eine EINTRAGUNG ist und kein
+// Umbau. Der Schlüssel der Stadt liegt im Zustand (S.stadt); Stände von vor
+// diesem Umbau kennen ihn nicht und bekommen München, weil sie darin angelegt
+// wurden - ein bestehendes Profil darf durch den Umbau nichts verlieren.
+const STAEDTE = (typeof window !== "undefined" && window.STAEDTE) || {};
+const STADT_STANDARD = "muenchen";
+const stadtKeys = () => Object.keys(STAEDTE);
+const stadtDaten = (key) => STAEDTE[key] || STAEDTE[STADT_STANDARD] || { name: "", viertel: [], zone: {}, viertelXY: {} };
+// Beim ersten Render steht S noch nicht - dann gilt der Standard.
+const stadtJetzt = () => stadtDaten((typeof S !== "undefined" && S && S.stadt) || STADT_STANDARD);
+const stadtName = () => stadtJetzt().name;
+// Wie viele Städte wirklich Runden haben. Der Leerzustand sagte bis zum
+// Deutschland-Umbau „bisher liegen sie für München vor" - das stimmte, solange
+// es nur München gab, und wurde mit dem 84-Städte-Bau still zur Falschaussage.
+// Eine gezählte Zahl kann nicht veralten.
+const stadtMitRunden = () => Object.values(STAEDTE).filter((s) => s && s.runden > 0).length;
+const VIERTEL_VON = (key) => stadtDaten(key).viertel;
+// Welche Städte als Chips gezeigt werden. Bei über 80 Städten (und dem Ziel „ganz
+// Deutschland") ist eine vollständige Chip-Wand keine Auswahl mehr, sondern eine
+// Suchaufgabe ohne Suchfeld. Deshalb: die gewählte Stadt steht immer vorn, dahinter
+// die größten - und wer tippt, filtert. Die Reihenfolge im Register ist nach
+// Einwohnern sortiert, also genügt sie als Rangfolge.
+const STADT_CHIPS = 8;
+// In BEIDE Richtungen normalisieren: „Moenchengladbach" fand nichts, und die App
+// antwortete, es gebe die Stadt nicht (Zielnutzer-Fund Ralf, 25.08.). Wer keine
+// Umlaute tippt, sucht genauso richtig wie wer welche tippt. Die Orts-Tabelle in
+// assets/orte.js ist mit DERSELBEN Funktion gebaut - sonst findet sie nicht, was
+// das Suchfeld findet.
+// Satzzeichen und Leerraum fallen WEG. Sie fielen bisher nur in der Orts-Tabelle
+// weg, nicht in der Stadtnamen-Suche - deshalb sagte die App zu „Bergisch-Gladbach"
+// mit Bindestrich „Keine Stadt gefunden", obwohl die Stadt im Register steht.
+// Betroffen waren genau die Städte mit den längsten Namen, bei denen man am
+// ehesten abkürzt (Zielnutzer-Fund Anke, 30.08.).
+const stadtNorm = (x) => String(x).toLowerCase()
+  .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+  .replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u").replace(/ss/g, "s")
+  .replace(/[^a-z0-9]/g, "");
+// Wer in Siegen wohnt, tippt „Siegen" und bekam: „Keine Stadt gefunden." Wahr,
+// aber eine Sackgasse. Die Tabelle kennt jeden deutschen Ort ab 5.000 Einwohnern
+// und die nächstgelegene roodle-Stadt - gerechnete Luftlinie zwischen zwei echten
+// Koordinaten. Kein Fahrweg, und die App sagt das auch so.
+// Deutsche Aufzählung: Komma, Komma, „oder" - nicht dreimal „oder".
+function aufzaehlung(teile, wort) {
+  if (teile.length <= 1) return teile[0] || "";
+  return teile.slice(0, -1).join(", ") + ` ${wort} ` + teile[teile.length - 1];
+}
+function nachbarStadt(suche) {
+  const tab = (typeof window !== "undefined" && window.ORTE) || null;
+  if (!tab) return null;
+  const q = stadtNorm(String(suche || "").trim()).replace(/[^a-z0-9]/g, "");
+  if (!q) return null;
+  const t = tab[q];
+  if (!t) return null;
+  // Mehrdeutig: „Neustadt" gibt es zweimal, 593 km auseinander. Eine der beiden
+  // Entfernungen zu nennen wäre für die andere Hälfte schlicht gelogen.
+  // Mehrdeutig: statt einer erfundenen Entfernung die Städte, die für die
+  // gleichnamigen Orte in Frage kommen - auch das ist eine Antwort.
+  if (!t[1]) {
+    const wahl = (Array.isArray(t[2]) ? t[2] : []).filter((k) => STAEDTE[k]);
+    return wahl.length ? { ort: t[0], stadt: null, staedte: wahl } : null;
+  }
+  if (!STAEDTE[t[1]]) return null;
+  return { ort: t[0], stadt: t[1], km: t[2] };
+}
+// Wurde eine Stadt NUR über einen ihrer Stadtteile gefunden, gehört das gesagt -
+// sonst steht dort plötzlich „Siegen", weil jemand „Weidenau" getippt hat, und
+// niemand weiß warum.
+// ALLE Städte, in denen der getippte Name ein Stadtteil ist - nicht die erste.
+// „Mitte" führt roodle in elf Städten, „Nordstadt" und „Südstadt" in je sieben;
+// 36 Stadtteilnamen kommen mehrfach vor. Die App nahm die erste, die ihr über den
+// Weg lief, und sagte es im Indikativ: „Mitte gehört zu Berlin." Für die
+// Kasselerin ist das nicht ungenau, sondern falsch (Zielnutzer-Fund Anke, 30.08.).
+function stadtteilTreffer(suche) {
+  const q = stadtNorm(String(suche || "").trim());
+  if (!q) return [];
+  const alle = stadtKeys();
+  if (alle.some((k) => stadtNorm(STAEDTE[k].name).includes(q))) return [];
+  const raus = [];
+  for (const k of alle) {
+    // Der GANZE Name muss passen, nicht ein Stück: „Nord" darf nicht jedes
+    // „Nordstadt" einsammeln, sonst wird aus einer Auskunft eine Wolke.
+    const v = (STAEDTE[k].viertel || []).find((x) => stadtNorm(x) === q)
+      || (STAEDTE[k].viertel || []).find((x) => stadtNorm(x).startsWith(q));
+    if (v) raus.push({ viertel: v, stadt: k });
+  }
+  return raus;
+}
+// Was in ANDEREN Städten gespeichert liegt. Der Umzugs-Hinweis war die EINZIGE
+// Stelle, an der S.proStadt je erwähnt wurde - ein Band, das fünf Sekunden steht.
+// Wer danach auf Matches oder Chats sah, fand leere Seiten und musste glauben,
+// der Stadtwechsel habe zwei Menschen und einen verabredeten Spieltreff gelöscht
+// (Zielnutzer-Fund Mira, 30.08.). Ein Leerzustand ist nicht flüchtig.
+function anderswoGespeichert() {
+  const p = (typeof S !== "undefined" && S && S.proStadt) || {};
+  const raus = [];
+  for (const [key, stand] of Object.entries(p)) {
+    if (!STAEDTE[key] || key === S.stadt) continue;
+    const n = Object.keys((stand && stand.matches) || {}).length;
+    if (n > 0) raus.push({ stadt: STAEDTE[key].name, key, n });
+  }
+  return raus.sort((a, b) => b.n - a.n);
+}
+// Der Satz unter den Chips. Er muss vier Lagen auseinanderhalten und darf in
+// keiner davon mehr behaupten, als die App weiß.
+function stadtAntwortSatz(suche, ausViertel, nachbar) {
+  const stadtName2 = (k) => STAEDTE[k].name;
+  // Stadtteil UND Ort gleichen Namens: beides sagen. „Birlenbach" ist ein
+  // Siegener Stadtteil und ein Dorf bei Koblenz - wer tippt, meint eins von
+  // beiden, und die App weiß nicht welches.
+  // Wo Stadtteile stehen: bei mehr als dreien nur Kommas und am Ende „und N
+  // weiteren" - sonst steht zweimal „und" im selben Satz.
+  const teilStaedte = () => {
+    const namen = ausViertel.slice(0, 3).map((x) => stadtName2(x.stadt));
+    const rest = ausViertel.length - namen.length;
+    return rest > 0 ? `${namen.join(", ")} und ${rest} weiteren Städten` : aufzaehlung(namen, "und");
+  };
+  if (ausViertel.length && nachbar) {
+    const wo = ausViertel.length > 1
+      ? `${ausViertel[0].viertel} gibt es als Stadtteil in ${teilStaedte()}`
+      : `${ausViertel[0].viertel} ist ein Stadtteil von ${stadtName2(ausViertel[0].stadt)}`;
+    return nachbar.stadt
+      ? `${wo} - und es gibt einen Ort ${nachbar.ort}, dem ${stadtName2(nachbar.stadt)} am nächsten liegt (${nachbar.km} km).`
+      : `${wo} - und mehrfach als eigenen Ort in Deutschland.`;
+  }
+  if (ausViertel.length > 1)
+    return `${ausViertel[0].viertel} gibt es als Stadtteil in ${teilStaedte()}.`;
+  if (ausViertel.length === 1)
+    return `${ausViertel[0].viertel} gehört zu ${stadtName2(ausViertel[0].stadt)}.`;
+  if (nachbar && nachbar.stadt)
+    return `${nachbar.ort} kennt ${MARKE} noch nicht. Am nächsten liegt ${stadtName2(nachbar.stadt)} - ${nachbar.km} km Luftlinie.`;
+  if (nachbar)
+    return `${nachbar.ort} gibt es in Deutschland mehrfach - je nachdem liegt ${
+      aufzaehlung(nachbar.staedte.map(stadtName2), "oder")} am nächsten.`;
+  return `Keine Stadt gefunden. ${MARKE} gibt es in ${stadtKeys().length} deutschen Städten.`;
+}
+function stadtAuswahl(gewaehlt, suche) {
+  const alle = stadtKeys();
+  if (suche && suche.trim()) {
+    const q = stadtNorm(suche.trim());
+    // NUR nach Stadtnamen. Die Stadtteil-Suche und die Orts-Tabelle sind Auswege
+    // und stehen in stadtChipsNeu() - in dieser Reihenfolge: erst der Stadtname,
+    // dann der ORT (die Orts-Tabelle kennt ganz Deutschland), zuletzt der Stadtteil.
+    // Andersherum verdrängte Hamburgs Stadtteil „Neustadt" die ehrliche Antwort für
+    // die gleichnamigen Orte („gibt es mehrfach") - wer „Neustadt" tippt, meint
+    // fast immer seinen Wohnort, nicht Hamburg.
+    // Die Kappung bei 24 bleibt (eine Chip-Wand ist keine Auswahl), aber sie darf
+    // nicht STILL sein: Bei „h" standen 24 Städte da und die Rest-Zeile war leer -
+    // niemand konnte wissen, dass mehr da sind. Ein stiller Deckel ist derselbe
+    // Fehler wie eine stille Behauptung (Zielnutzer-Fund, 30.08.).
+    return alle.filter((k) => stadtNorm(STAEDTE[k].name).includes(q));
+  }
+  // Ohne Suche: die gewählte zuerst, dann auffüllen - sonst verschwindet die eigene
+  // Stadt aus der Liste, sobald sie nicht zu den größten gehört.
+  const raus = alle.includes(gewaehlt) ? [gewaehlt] : [];
+  for (const k of alle) { if (raus.length >= STADT_CHIPS) break; if (!raus.includes(k)) raus.push(k); }
+  return raus;
+}
+const SIZE_RANK = { klein:0, mittel:1, gross:2, sehr_gross:3 };
+const ENERGY_RANK = { niedrig:0, mittel:1, hoch:2 };
+const L = (liste, wert) => { const t = liste.find((x) => x[0] === wert); return t ? t[1] : wert; };
+
+// Distanz zwischen Vierteln: grobe, ehrliche Luftlinien-Tabelle (deterministisch).
+function distanzKm(a, b) {
+  const xy = stadtJetzt().viertelXY;
+  const p = xy[a], q = xy[b];
+  if (!p || !q) return null;
+  return Math.round(Math.hypot(p[0] - q[0], p[1] - q[1]) * 10) / 10;
+}
+// „ca.", weil die Zahl aus einer groben Luftlinien-Tabelle zwischen Viertel-Mitten
+// stammt - 100-Meter-Genauigkeit vorzutäuschen wäre gelogen (Flotten-Fund HOCH).
+const fmtKm = (n) => (n == null || n <= 0) ? "" : " · ca. " + String(n).replace(".", ",") + " km";
+
+// Deterministischer 32-Bit-Hash (FNV-1a) - für alles "zufällig wirkende", das
+// reproduzierbar bleiben muss (Beispiel-Pools, Gassigänger). Kein Math.random.
+const hash32 = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+
+// ---------- Gassirunden (echte Karte, Felix 16.08.: "die map zum gassigehen") ----------
+// Sieben echte Münchner Runden aus OSM-Fußwegen (aus der Wiesen-Demo übernommen,
+// dort vom Karten-Generator gegen echte Wege geprüft). [lat, lon]-Wegpunkte.
+const GASSI_MAX_MIN = 120; // Runde verfällt nach 2h on-read - kein Dauer-Tracking (HUMANE-TECH)
+// Merkmale einer Runde: das, wonach Hundeleute wirklich suchen. Als Chips gezeigt.
+const GASSI_MERKMALE = [["wasser","Wasser"],["schatten","Viel Schatten"],["freilauf","Freilauf möglich"],
+  ["huegel","Hügelig"],["ruhig","Ruhig"],["einkehr","Einkehr am Weg"],["beleuchtet","Abends beleuchtet"]];
+// Die sieben Münchner Runden: echte OSM-Geometrie, und die Ortshinweise sind
+// RECHERCHIERT (Eisbach-Strömung, Damwild am Hirschgarten, Vogelschutzzonen in
+// den Isarauen). Genau deshalb stehen sie hier und nicht im Generator: solches
+// Ortswissen lässt sich nicht ableiten, und ein plausibel klingender Satz ohne
+// Beleg wäre eine Behauptung. Eine Stadt ohne geprüfte Runden bekommt KEINE -
+// die App sagt das dann, statt fremde Runden auf einer fremden Karte zu zeigen.
+const MUENCHEN_ROUTEN = [
+  { key: "flaucher", name: "Flaucher-Schleife", viertel: "Sendling", km: 2.5, minuten: 45,
+    charakter: "Kiesbänke, flaches Wasser, Bäume - die Isar-Runde für warme Tage.",
+    merkmale: ["wasser", "schatten", "freilauf"], boden: "Kies und Naturweg",
+    hinweis: "In den Isarauen gibt es Vogelschutz- und Leinenbereiche - die Beschilderung vor Ort gilt.",
+    beste: "nachmittag",
+    punkte: [[48.10663,11.55992],[48.10627,11.56001],[48.10626,11.56007],[48.10615,11.55975],[48.10589,11.55914],[48.10567,11.55884],[48.10551,11.55863],[48.10532,11.55843],[48.10519,11.55827],[48.10502,11.55805],[48.10487,11.5579],[48.10475,11.5578],[48.10465,11.55772],[48.10461,11.55768],[48.10455,11.55762],[48.10444,11.55753],[48.10427,11.55739],[48.1041,11.55723],[48.10377,11.55697],[48.10366,11.55687],[48.10351,11.55672],[48.10345,11.55666],[48.10335,11.5565],[48.10328,11.55626],[48.10322,11.55588],[48.10312,11.55522],[48.10306,11.55482],[48.10292,11.5539],[48.10284,11.5531],[48.10264,11.55277],[48.10241,11.55243],[48.10218,11.55204],[48.10201,11.55179],[48.10095,11.55131],[48.10089,11.55127],[48.101,11.55088],[48.10102,11.55082],[48.10104,11.55063],[48.10104,11.55054],[48.10129,11.55058],[48.10143,11.55071],[48.10161,11.55077],[48.10173,11.55082],[48.10192,11.55099],[48.10195,11.55118],[48.10193,11.55129],[48.102,11.55169],[48.10201,11.55179],[48.10173,11.55276],[48.1016,11.55295],[48.101,11.55225],[48.10101,11.55166],[48.10095,11.55131],[48.10089,11.55127],[48.101,11.55088],[48.10105,11.55089],[48.1012,11.55099],[48.10137,11.55105],[48.10144,11.55108],[48.10162,11.55107],[48.10174,11.5511],[48.10179,11.55119],[48.10187,11.55126],[48.10193,11.55129],[48.10198,11.55132],[48.10202,11.55138],[48.10209,11.55152],[48.10222,11.55167],[48.1023,11.55189],[48.10234,11.55194],[48.10238,11.55197],[48.10247,11.55201],[48.10251,11.55206],[48.10254,11.55213],[48.10261,11.55226],[48.10278,11.55238],[48.10285,11.55262],[48.10287,11.55268],[48.10291,11.55279],[48.10296,11.55294],[48.10298,11.55304],[48.10303,11.55315],[48.10311,11.55325],[48.10318,11.55337],[48.10324,11.5535],[48.10332,11.55369],[48.10338,11.55378],[48.10342,11.55383],[48.10348,11.55388],[48.10355,11.55395],[48.10366,11.55413],[48.10372,11.55424],[48.10377,11.55431],[48.10384,11.55431],[48.10395,11.55442],[48.10413,11.5546],[48.10435,11.55479],[48.1045,11.55535],[48.10468,11.55552],[48.10478,11.55566],[48.10486,11.55583],[48.10492,11.55601],[48.10507,11.55616],[48.10517,11.55631],[48.10534,11.55634],[48.10541,11.55634],[48.10556,11.55633],[48.10569,11.55647],[48.10583,11.55667],[48.10586,11.55673],[48.1059,11.55677],[48.10602,11.55693],[48.10618,11.55712],[48.10629,11.55729],[48.10634,11.55737],[48.10625,11.55752],[48.10621,11.55758],[48.10609,11.5578],[48.10644,11.55854],[48.10644,11.55886],[48.10665,11.5592],[48.10661,11.55961],[48.10663,11.55992],[48.10663,11.55992]] },
+  { key: "eng-sued", name: "Englischer Garten Süd", viertel: "Schwabing", km: 2.9, minuten: 40,
+    charakter: "Weite Wiesen, alte Bäume, immer jemand unterwegs - der Klassiker.",
+    // 16.10.2026: kein Freilauf. Die Schlösserverwaltung verlangt im gesamten Park die Leine
+    // (schloesser.bayern.de, Faltblatt Englischer Garten), die Stadt nennt den Park als Ausnahme
+    // vom allgemeinen Freilauf (stadt.muenchen.de/infos/hundeverordnung.html).
+    merkmale: ["schatten", "einkehr"], boden: "Kieswege und Wiese",
+    hinweis: "Im ganzen Englischen Garten gilt Leinenpflicht. Eisbach und Schwabinger Bach führen stellenweise starke Strömung, Hunde nicht hineinlassen.",
+    beste: "vormittag",
+    punkte: [[48.16034,11.59856],[48.16013,11.59866],[48.15998,11.59866],[48.1599,11.59866],[48.15974,11.59866],[48.1596,11.5984],[48.15955,11.59831],[48.1594,11.59811],[48.15876,11.59768],[48.15847,11.59743],[48.1583,11.5974],[48.15805,11.59745],[48.15787,11.59756],[48.15769,11.59762],[48.15748,11.59757],[48.1572,11.59731],[48.15688,11.59683],[48.15656,11.59637],[48.15651,11.59625],[48.15647,11.59621],[48.15638,11.5961],[48.15626,11.5959],[48.1562,11.59575],[48.15609,11.59545],[48.15598,11.59512],[48.15593,11.59485],[48.15588,11.5946],[48.15582,11.5942],[48.15578,11.59394],[48.15573,11.59374],[48.15566,11.59353],[48.15555,11.59326],[48.15543,11.59301],[48.15526,11.59274],[48.1551,11.5925],[48.15501,11.5924],[48.15484,11.59221],[48.15467,11.59213],[48.1545,11.59208],[48.15419,11.59204],[48.15402,11.59203],[48.15381,11.59206],[48.15363,11.59201],[48.1535,11.59194],[48.15318,11.5919],[48.1529,11.59187],[48.15276,11.59186],[48.15262,11.59185],[48.15239,11.59183],[48.15209,11.59179],[48.15199,11.59178],[48.15179,11.59176],[48.15168,11.59174],[48.15162,11.59172],[48.15156,11.59171],[48.1515,11.59171],[48.15144,11.59172],[48.15133,11.59175],[48.15118,11.59184],[48.15108,11.59188],[48.15093,11.59195],[48.15087,11.59191],[48.15101,11.59176],[48.15122,11.59165],[48.15137,11.59163],[48.15156,11.59171],[48.15164,11.59154],[48.15171,11.59134],[48.15177,11.59126],[48.15194,11.59113],[48.15231,11.59086],[48.1524,11.5908],[48.15245,11.59078],[48.15268,11.59073],[48.15245,11.59078],[48.1524,11.5908],[48.15231,11.59086],[48.15194,11.59113],[48.15177,11.59126],[48.15171,11.59134],[48.15165,11.59148],[48.15164,11.59154],[48.15163,11.59162],[48.15162,11.59172],[48.15168,11.59174],[48.15173,11.59175],[48.15179,11.59176],[48.15207,11.59216],[48.15236,11.59265],[48.15244,11.59264],[48.15247,11.59282],[48.15254,11.59317],[48.15261,11.59338],[48.15265,11.59336],[48.15292,11.59327],[48.15338,11.59358],[48.15359,11.59371],[48.15388,11.59384],[48.15427,11.59402],[48.15436,11.59406],[48.15471,11.59452],[48.1549,11.59474],[48.15539,11.5953],[48.15557,11.59552],[48.1557,11.59563],[48.15589,11.5958],[48.15608,11.59589],[48.15626,11.5959],[48.15638,11.5961],[48.15647,11.59621],[48.15651,11.59625],[48.15656,11.59637],[48.15665,11.59638],[48.15683,11.59634],[48.15714,11.59624],[48.15752,11.59623],[48.15797,11.59626],[48.15819,11.59633],[48.15831,11.59639],[48.15842,11.59649],[48.15851,11.59661],[48.15866,11.59692],[48.15891,11.5974],[48.15928,11.5978],[48.15936,11.5979],[48.1594,11.598],[48.1594,11.59811],[48.15948,11.59821],[48.15955,11.59831],[48.1596,11.5984],[48.15974,11.59866],[48.1599,11.59866],[48.15998,11.59866],[48.16006,11.59867],[48.16013,11.59866],[48.16024,11.59864],[48.16034,11.59856]] },
+  { key: "hirschgarten", name: "Hirschgarten-Runde", viertel: "Neuhausen", km: 1.6, minuten: 35,
+    charakter: "Kurz, flach, gesellig - mit Wiese zum Toben und Biergarten am Rand.",
+    merkmale: ["freilauf", "einkehr", "schatten"], boden: "Wiese und feste Wege",
+    hinweis: "Am Wildgehege bitte anleinen - das Damwild sieht euren Hund lange vor euch.",
+    beste: "nachmittag",
+    punkte: [[48.14812,11.51388],[48.14779,11.51417],[48.14746,11.51448],[48.14735,11.51469],[48.14734,11.51481],[48.14736,11.5152],[48.14736,11.51549],[48.14736,11.51581],[48.14731,11.51635],[48.14727,11.5166],[48.14734,11.51672],[48.14749,11.51694],[48.1476,11.51704],[48.14776,11.51709],[48.14787,11.5171],[48.14812,11.51705],[48.1484,11.51704],[48.14867,11.51709],[48.14887,11.51713],[48.14925,11.51691],[48.14959,11.51671],[48.14998,11.51667],[48.15001,11.51565],[48.15004,11.51476],[48.15,11.51382],[48.14996,11.51325],[48.1499,11.51281],[48.1498,11.51171],[48.14919,11.51197],[48.14914,11.51198],[48.1491,11.51197],[48.14909,11.51256],[48.14919,11.51342],[48.14933,11.51419],[48.1494,11.51471],[48.14948,11.5149],[48.1498,11.51529],[48.15001,11.51565],[48.1498,11.51529],[48.14948,11.5149],[48.1494,11.51471],[48.14933,11.51419],[48.14917,11.51344],[48.14893,11.51355],[48.14887,11.51356],[48.14865,11.51361],[48.14845,11.51366],[48.14812,11.51388],[48.14812,11.51388]] },
+  { key: "westpark", name: "Westpark-Rosengarten", viertel: "Sendling", km: 2.3, minuten: 30,
+    charakter: "Auf und ab zwischen Seen und Gärten - nie zweimal derselbe Blick.",
+    merkmale: ["wasser", "huegel", "schatten"], boden: "Asphaltierte Wege und Wiese",
+    // 16.10.2026: Die Hundeverordnung der Stadt nennt „Leinenpflicht für alle Hunde: gesamter Westpark“
+    // (stadt.muenchen.de/infos/hundeverordnung.html). Vorher stand hier „streckenweise“.
+    hinweis: "Im ganzen Westpark gilt Leinenpflicht für alle Hunde.",
+    beste: "abend",
+    punkte: [[48.12278,11.51453],[48.1227,11.51477],[48.12273,11.515],[48.12276,11.51516],[48.12276,11.51533],[48.12283,11.51559],[48.12291,11.51588],[48.12294,11.5161],[48.12296,11.51632],[48.12293,11.51657],[48.12287,11.51679],[48.1229,11.51721],[48.12286,11.51752],[48.12277,11.51785],[48.12267,11.51817],[48.12256,11.5184],[48.12244,11.51865],[48.12261,11.51873],[48.12292,11.51841],[48.12324,11.51785],[48.12334,11.51742],[48.12335,11.51718],[48.12322,11.51658],[48.12321,11.51639],[48.12306,11.51561],[48.12297,11.51531],[48.12289,11.51507],[48.12285,11.51481],[48.12295,11.51469],[48.1231,11.51459],[48.12331,11.51453],[48.12346,11.51449],[48.12357,11.51435],[48.12359,11.51415],[48.12358,11.51396],[48.12353,11.51378],[48.12356,11.51354],[48.12355,11.51332],[48.12361,11.51308],[48.12368,11.5128],[48.12391,11.51228],[48.12401,11.51201],[48.12402,11.51176],[48.12401,11.51161],[48.12384,11.5114],[48.12367,11.51129],[48.12363,11.51129],[48.12336,11.51137],[48.12318,11.51132],[48.12314,11.51131],[48.1231,11.51128],[48.12303,11.51122],[48.12299,11.51119],[48.12291,11.51107],[48.12284,11.51094],[48.12277,11.51079],[48.12271,11.51051],[48.12268,11.51022],[48.12269,11.51007],[48.12263,11.50977],[48.12273,11.50966],[48.12287,11.50952],[48.12299,11.50938],[48.12302,11.50936],[48.12315,11.50933],[48.1234,11.50931],[48.12366,11.50934],[48.12386,11.50937],[48.12409,11.50929],[48.12422,11.50921],[48.1243,11.50917],[48.12444,11.50897],[48.12441,11.50915],[48.12438,11.5093],[48.12434,11.50953],[48.12431,11.50976],[48.12431,11.51009],[48.12431,11.51021],[48.12434,11.51049],[48.12437,11.51075],[48.12439,11.51106],[48.12437,11.5116],[48.12431,11.51194],[48.12428,11.51203],[48.12421,11.51227],[48.12418,11.51235],[48.1241,11.51266],[48.12406,11.51279],[48.12397,11.51296],[48.12389,11.51314],[48.12378,11.51335],[48.12372,11.5136],[48.1237,11.51385],[48.1237,11.5141],[48.12367,11.51435],[48.12351,11.51457],[48.1236,11.51467],[48.12373,11.51484],[48.12391,11.51494],[48.12382,11.51492],[48.12378,11.51489],[48.12373,11.51484],[48.12377,11.51476],[48.12383,11.51467],[48.12387,11.51456],[48.12389,11.51425],[48.12386,11.51403],[48.12383,11.51377],[48.12383,11.51341],[48.12372,11.5136],[48.1237,11.51385],[48.1237,11.514],[48.1237,11.5141],[48.1237,11.51422],[48.12362,11.51446],[48.12351,11.51457],[48.12347,11.51452],[48.12341,11.51451],[48.12331,11.51453],[48.12325,11.51444],[48.12331,11.51453],[48.1232,11.51454],[48.1231,11.51459],[48.12304,11.51452],[48.12293,11.51448],[48.12278,11.51453],[48.12278,11.51453]] },
+  // art:"strecke" - offene Polyline, KEIN Rundweg: nach den angegebenen Minuten
+  // steht man 4 km vom Start. Ohne die Kennzeichnung war „ca. 70 Min" die halbe
+  // Wahrheit (Rückkehr-Fund Kevin/Tobias).
+  { key: "isar-ufer", name: "Isarufer-Weg", art: "strecke", viertel: "Isarvorstadt", km: 4.1, minuten: 55,
+    charakter: "Die lange Strecke am Fluss - für Hunde, die erst nach einer Stunde warmlaufen.",
+    merkmale: ["wasser", "beleuchtet"], boden: "Fester Uferweg, teils Kies",
+    hinweis: "Auf Höhe der Brücken wird es eng - dort ist die Leine auch ohne Schild die bessere Idee.",
+    beste: "frueh",
+    punkte: [[48.11206,11.56082],[48.11193,11.56074],[48.11191,11.56055],[48.11201,11.56052],[48.11228,11.56052],[48.11247,11.56057],[48.11286,11.56047],[48.11296,11.56038],[48.1131,11.56023],[48.11321,11.56011],[48.11329,11.56007],[48.11343,11.56003],[48.11367,11.56002],[48.11391,11.56003],[48.11424,11.5601],[48.11447,11.56014],[48.11469,11.56015],[48.115,11.56013],[48.11508,11.56016],[48.11558,11.56033],[48.11606,11.56047],[48.11641,11.56044],[48.11673,11.56053],[48.11699,11.56068],[48.11721,11.56087],[48.11737,11.56104],[48.11748,11.56114],[48.11768,11.56138],[48.11782,11.56161],[48.11803,11.56174],[48.1183,11.56197],[48.11837,11.56204],[48.1187,11.5624],[48.11881,11.56252],[48.11906,11.56273],[48.11923,11.56288],[48.11942,11.56306],[48.11957,11.56324],[48.1197,11.56342],[48.1198,11.56359],[48.12001,11.564],[48.12024,11.56441],[48.12051,11.56484],[48.12066,11.56509],[48.12091,11.56557],[48.1212,11.56607],[48.12144,11.56652],[48.12158,11.5668],[48.12217,11.56793],[48.12263,11.56873],[48.12273,11.56892],[48.12281,11.56907],[48.12314,11.56974],[48.12327,11.57016],[48.12344,11.57063],[48.12366,11.57122],[48.12371,11.57135],[48.12374,11.57145],[48.12416,11.57224],[48.12431,11.57248],[48.12446,11.57274],[48.12573,11.57473],[48.12598,11.57493],[48.12945,11.58184],[48.13385,11.58849],[48.13674,11.59117],[48.13855,11.59385]] },
+  { key: "luitpold", name: "Luitpoldpark-Runde", viertel: "Schwabing", km: 2.6, minuten: 25,
+    charakter: "Einmal den Hügel hoch, Aussicht mitnehmen, wieder runter - kurz und wirksam.",
+    geheimtipp: true,
+    merkmale: ["huegel", "ruhig", "beleuchtet"], boden: "Feste Wege, am Hügel steiler",
+    hinweis: "Der Hügel ist ein aufgeschütteter Schuttberg - bei Nässe rutschig.",
+    beste: "abend",
+    punkte: [[48.17087,11.57052],[48.1703,11.57042],[48.1699,11.57046],[48.1698,11.57056],[48.16969,11.57065],[48.16959,11.57074],[48.16853,11.57057],[48.16773,11.57044],[48.16761,11.57042],[48.16763,11.5702],[48.16777,11.56859],[48.16793,11.56862],[48.16794,11.56853],[48.16798,11.56844],[48.16802,11.56839],[48.16809,11.56836],[48.16814,11.56837],[48.16818,11.56779],[48.16818,11.56754],[48.16817,11.56724],[48.16813,11.5671],[48.16827,11.56712],[48.16839,11.56714],[48.1686,11.56715],[48.16877,11.56714],[48.16896,11.56715],[48.1691,11.56718],[48.16922,11.56726],[48.16934,11.56732],[48.16948,11.56729],[48.16965,11.56726],[48.16983,11.56725],[48.17002,11.56727],[48.17035,11.56731],[48.17033,11.56759],[48.17032,11.56774],[48.17031,11.56799],[48.17029,11.56824],[48.17033,11.56839],[48.17045,11.56857],[48.17055,11.56864],[48.17067,11.56879],[48.17085,11.56889],[48.17097,11.56891],[48.17114,11.56891],[48.17133,11.56889],[48.17145,11.56884],[48.17163,11.56871],[48.17181,11.56856],[48.17192,11.56845],[48.17205,11.56835],[48.17222,11.5682],[48.17239,11.5681],[48.17259,11.56804],[48.17281,11.56798],[48.17291,11.56795],[48.17304,11.56794],[48.17314,11.56797],[48.17333,11.56809],[48.17339,11.56821],[48.17341,11.56834],[48.17346,11.5686],[48.17353,11.56881],[48.17366,11.56892],[48.17376,11.569],[48.17377,11.56906],[48.17379,11.56922],[48.17378,11.56955],[48.17378,11.56983],[48.17383,11.57016],[48.17392,11.57044],[48.17392,11.57067],[48.17396,11.57088],[48.17413,11.57101],[48.17418,11.57102],[48.17425,11.57106],[48.17431,11.57096],[48.17449,11.57113],[48.17466,11.57128],[48.17487,11.57146],[48.17505,11.57164],[48.17519,11.5719],[48.17503,11.57207],[48.17455,11.57217],[48.17418,11.57223],[48.1741,11.57228],[48.17401,11.57241],[48.17382,11.57233],[48.17374,11.57231],[48.1734,11.57246],[48.17332,11.57251],[48.17313,11.57257],[48.17305,11.57259],[48.17269,11.57267],[48.17256,11.5727],[48.17254,11.57286],[48.17249,11.57286],[48.17227,11.57256],[48.17235,11.57271],[48.17269,11.57267],[48.17305,11.57259],[48.17294,11.5724],[48.17279,11.5724],[48.17267,11.57239],[48.17247,11.57235],[48.17247,11.57206],[48.1722,11.57165],[48.17211,11.57163],[48.17198,11.57158],[48.17192,11.57157],[48.17183,11.57156],[48.17174,11.57155],[48.17174,11.57145],[48.17176,11.57134],[48.17179,11.57125],[48.17193,11.57111],[48.17206,11.57091],[48.17191,11.57063],[48.17176,11.57075],[48.17156,11.57075],[48.17149,11.5707],[48.17134,11.57057],[48.17114,11.57049],[48.17101,11.57049],[48.17087,11.57052]] },
+  { key: "maximilian", name: "Maximiliansanlagen", viertel: "Haidhausen", km: 2.6, minuten: 35,
+    charakter: "Schattiger Hang über der Isar - die ruhigste Runde der Liste.",
+    geheimtipp: true,
+    merkmale: ["schatten", "ruhig", "huegel"], boden: "Naturwege am Hang",
+    // 16.10.2026: Anlagenvorschrift der Schlösserverwaltung, Nr. 7 und 8: kurze Leine (höchstens 2 m), kein Baden.
+    hinweis: "Hier gilt die kurze Leine (höchstens 2 m), baden dürfen Hunde nicht. Der Hangweg ist schmal, Radler kommen schnell um die Kurve.",
+    beste: "mittag",
+    punkte: [[48.14101,11.59732],[48.14126,11.59714],[48.14125,11.59695],[48.14139,11.5968],[48.14146,11.59676],[48.14156,11.59645],[48.14156,11.59625],[48.14157,11.59619],[48.14152,11.5961],[48.14157,11.59589],[48.1417,11.59585],[48.14186,11.5959],[48.14201,11.59595],[48.14221,11.59602],[48.14242,11.5961],[48.14258,11.59617],[48.14269,11.59622],[48.14282,11.59634],[48.14298,11.59641],[48.14328,11.59655],[48.14352,11.59664],[48.14381,11.59668],[48.14435,11.59675],[48.14539,11.59705],[48.14607,11.5972],[48.14679,11.59741],[48.14758,11.59781],[48.14801,11.59813],[48.14807,11.59818],[48.14854,11.5986],[48.14863,11.59871],[48.14858,11.59866],[48.14849,11.59863],[48.14836,11.59857],[48.14819,11.59844],[48.14801,11.5983],[48.1477,11.5982],[48.14747,11.5981],[48.14719,11.59801],[48.14681,11.59787],[48.14645,11.59769],[48.14622,11.59759],[48.14572,11.59743],[48.14545,11.59732],[48.14511,11.59719],[48.14484,11.59715],[48.14461,11.59707],[48.14424,11.59695],[48.14385,11.59685],[48.14381,11.59668],[48.14385,11.59685],[48.14383,11.59694],[48.14374,11.59702],[48.14366,11.59703],[48.14348,11.59704],[48.14341,11.59701],[48.14324,11.59696],[48.14304,11.59708],[48.14298,11.59714],[48.14285,11.59721],[48.14266,11.59726],[48.14251,11.59738],[48.14232,11.59739],[48.14222,11.59733],[48.14208,11.59731],[48.14173,11.59719],[48.14155,11.59723],[48.14143,11.59739],[48.14139,11.59757],[48.14127,11.5982],[48.14147,11.59822],[48.14174,11.59811],[48.14197,11.59811],[48.14214,11.59809],[48.14242,11.59798],[48.14273,11.59803],[48.14283,11.59802],[48.14319,11.59801],[48.14337,11.59803],[48.14352,11.59808],[48.14388,11.59825],[48.14395,11.59825],[48.14413,11.59825],[48.14426,11.59803],[48.14433,11.59784],[48.1441,11.59769],[48.14375,11.59753],[48.14339,11.5974],[48.14321,11.59739],[48.1431,11.59739],[48.14298,11.59742],[48.14281,11.59752],[48.1426,11.59752],[48.14249,11.59745],[48.14232,11.59739],[48.14227,11.59734],[48.14222,11.59733],[48.14208,11.59731],[48.14173,11.59719],[48.14155,11.59723],[48.14131,11.59733],[48.14101,11.59732]] },
+];
+// Die Minuten standen als Handwerte in der Tabelle - und widersprachen sich:
+// 1,7 km in 35 Min (2,9 km/h) neben 2,3 km in 30 Min (4,6 km/h). Die längere
+// Runde dauerte kürzer. Jetzt gilt EIN Tempo für alle: 3,5 km/h - Gassi mit
+// Hund, nicht Wandern. Stehenbleiben, Schnüffeln, Leine sortieren sind drin.
+// Die Handwerte bleiben als Untergrenze, wo sie länger sind (ein Hügel kostet).
+const GASSI_TEMPO_KMH = 3.5;
+// Nur Münchens Runden stehen fest im Code - sie sind von Hand kuratiert und ihre
+// Ortshinweise recherchiert. Alle anderen Städte laden ihre generierten Runden aus
+// assets/stadt/<key>-runden.json nach. Eine Stadt, für die die OSM-Daten keine
+// geschlossene Schleife hergeben, bekommt eine leere Liste - und die Oberfläche
+// sagt das, statt die Münchner auf einer Karte zu zeigen, die woanders steht.
+const STADT_ROUTEN = { muenchen: MUENCHEN_ROUTEN };
+const gassiRouten = () => STADT_ROUTEN[(typeof S !== "undefined" && S && S.stadt) || STADT_STANDARD] || [];
+const gassiGibtEs = () => gassiRouten().length > 0;
+// Das Register weiß VOR dem Nachladen, ob eine Stadt Runden hat. Ohne diese
+// Auskunft müsste die App erst eine Datei holen, um sagen zu können, dass es hier
+// nichts gibt - und zeigte in der Zwischenzeit den falschen Zustand.
+const gassiVersprochen = () => (stadtJetzt().runden || 0) > 0;
+MUENCHEN_ROUTEN.forEach((r) => {
+  const ausStrecke = Math.round(r.km / GASSI_TEMPO_KMH * 60 / 5) * 5;
+  r.minuten = Math.max(ausStrecke, Number.isFinite(r.minuten) ? r.minuten : 0);
+});
+
+const gassiRoute = (key) => gassiRouten().find((r) => r.key === key) || null;
+
+// Runde der Woche (Laura, 16.10.2026; Felix gab frei am 18.10.): jede Kalenderwoche eine Runde, die
+// man nicht so kennt. „Nicht so bekannt“ ist eine Kennzeichnung im Datensatz (`geheimtipp: true`),
+// keine Messung: die App zählt nichts und weiß nicht, was andere kennen. Gewählt wird nur aus den
+// gekennzeichneten Runden der gewählten Stadt, der Reihe nach, Woche für Woche weiter. Kein Zufall,
+// kein Server, keine Mitteilung: dieselbe Woche ergibt auf jedem Gerät dieselbe Runde. Eine Stadt
+// ohne gekennzeichnete Runde bekommt keine Karte.
+// Wochen werden ab Montag 0 Uhr (Gerätezeit) fortlaufend gezählt, auch über den Jahreswechsel hinweg.
+// Der 01.01.1970 war ein Donnerstag, daher + 3.
+function wochenIndex(datum) {
+  const tage = Math.floor(Date.UTC(datum.getFullYear(), datum.getMonth(), datum.getDate()) / 86400000);
+  return Math.floor((tage + 3) / 7);
+}
+function rundeDerWoche(datum = new Date()) {
+  const liste = gassiRouten().filter((r) => r.geheimtipp === true);
+  return liste.length ? liste[wochenIndex(datum) % liste.length] : null;
+}
+
+// Die Kartendaten (assets/karte-daten.js → window.KARTE) sind mit 228 KB der größte
+// Brocken der App und werden NUR im Community-Tab gebraucht. Deshalb erst dann
+// nachladen: der Erstkontakt (Willkommen → Onboarding → Deck) kommt ohne sie aus.
+// Einmalig, mit gemerktem Ergebnis; ein Fehlschlag ist kein Drama - gassiSVG()
+// liefert dann null und die Sektion sagt es ehrlich.
+let kartePromise = null, karteKaputt = false;
+// Für welche Stadt window.KARTE gilt. Ohne diesen Merker zeigte ein Stadtwechsel
+// die Karte der vorigen Stadt - dieselbe Falle wie bei den Beispiel-Profilen.
+let geladeneKarte = null;
+function karteLaden() {
+  const stadt = (S && S.stadt) || STADT_STANDARD;
+  if (window.KARTE && geladeneKarte === stadt) return Promise.resolve(true);
+  if (window.KARTE && geladeneKarte !== stadt) { window.KARTE = null; kartePromise = null; karteKaputt = false; }
+  // Gescheitert bleibt gescheitert, bis jemand bewusst neu lädt. Ohne diese
+  // Zeile entstand eine stille Endlosschleife: karteLaden setzte karteKaputt
+  // zurück, der Fehler rief zeigeCommunity(), das rief karteLaden … gemessene
+  // ~2000 Anfragen pro Sekunde, die Akku und Datenvolumen verbrannten, ohne dass
+  // die Oberfläche etwas davon zeigte (Flotten-Fund HOCH, von mir gebaut).
+  if (karteKaputt) return Promise.resolve(false);
+  if (kartePromise) return kartePromise;
+  kartePromise = new Promise((fertig) => {
+    const s = document.createElement("script");
+    // München behält seinen kuratierten Stand; die generierten Städte liegen
+    // unter assets/stadt/<key>-karte.js.
+    s.src = stadt === "muenchen" ? "assets/karte-daten.js" : `assets/stadt/${stadt}-karte.js`;
+    s.onload = () => { geladeneKarte = stadt; fertig(true); };
+    // Fehlschlag MERKEN: sonst stand „Karte wird geladen …" für immer da, weil
+    // der Platzhalter am Promise hing und nur der Erfolgsfall neu rendern ließ.
+    s.onerror = () => { kartePromise = null; karteKaputt = true; fertig(false); };
+    document.head.appendChild(s);
+  });
+  return kartePromise;
+}
+
+// Die Orts-Tabelle (assets/orte.js → window.ORTE) beantwortet „meine Stadt ist
+// nicht dabei" und wird NUR im Stadt-Schritt des Onboardings gebraucht. Deshalb
+// wird sie erst dort geholt - genau wie die Karte. Solange sie fehlt, sagt die
+// App den allgemeinen Satz; sie behauptet nie eine Entfernung, die sie nicht hat.
+let ortePromise = null, orteKaputt = false;
+function orteLaden() {
+  if (window.ORTE) return Promise.resolve(true);
+  if (orteKaputt) return Promise.resolve(false);
+  if (ortePromise) return ortePromise;
+  ortePromise = new Promise((fertig) => {
+    const s = document.createElement("script");
+    s.src = "assets/orte.js";
+    s.onload = () => fertig(true);
+    s.onerror = () => { ortePromise = null; orteKaputt = true; fertig(false); };
+    document.head.appendChild(s);
+  });
+  return ortePromise;
+}
+
+// Projektion identisch zum Karten-Generator (Web-Mercator auf 320×300) - die
+// Kartendaten liegen eingebacken in assets/karte-daten.js (window.KARTE).
+function lonLatXY(lat, lon) {
+  const K = window.KARTE;
+  const mercY = (l) => Math.log(Math.tan(Math.PI / 4 + (l * Math.PI / 180) / 2));
+  const y0 = mercY(K.bbox.s), y1 = mercY(K.bbox.n);
+  return [((lon - K.bbox.w) / (K.bbox.e - K.bbox.w)) * K.size.w,
+          K.size.h - ((mercY(lat) - y0) / (y1 - y0)) * K.size.h];
+}
+// Sichtfenster um alle Runden (+Rand) - ganz München machte die Runden briefmarkengroß.
+// Mit `nur` wird auf EINE Runde gezoomt: während ihr unterwegs seid, zählt der
+// Überblick über die anderen sechs nicht, sondern wo ihr gerade seid.
+function gassiViewBox(pad = 14, nur = null) {
+  if (!nur && !gassiGibtEs()) return { x: 0, y: 0, w: 320, h: 300 };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of (nur ? [nur] : gassiRouten())) for (const [la, lo] of r.punkte) {
+    const [x, y] = lonLatXY(la, lo);
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  }
+  let w = x1 - x0 + pad * 2, h = y1 - y0 + pad * 2;
+  // Die Karte ist seit dem 04.09. winkeltreu - und damit richtet sich die Hoehe der
+  // Kachel nach der ECHTEN Form dessen, was gerahmt wird. Vorher hat die Verzerrung
+  // alles zufaellig aufs 320x300-Feld gequetscht und das verdeckt: Erfurts Runden
+  // liegen fast auf einer Nord-Sued-Linie und haetten eine 751 px hohe Kachel
+  // ergeben, Herne einen 99-px-Schlitz. Deshalb wird die Ansicht AUFGEZOGEN, bis
+  // das Verhaeltnis im Rahmen liegt - nie beschnitten: es bleibt jede Runde im
+  // Bild, man sieht nur mehr Umgebung. Der Massstab bleibt richtig, weil in beide
+  // Richtungen gleich aufgezogen wird.
+  const MIN = 0.7, MAX = 1.1;
+  if (h / w > MAX) { const nw = h / MAX; x0 -= (nw - w) / 2; w = nw; }
+  else if (h / w < MIN) { const nh = w * MIN; y0 -= (nh - h) / 2; h = nh; }
+  return { x: x0 - pad, y: y0 - pad, w, h };
+}
+// Punkt auf der Runde nach n Minuten: Fortschritt entlang der Polyline (projiziert).
+function gassiPunkt(route, minuten, klemmen) {
+  const pts = route.punkte.map(([la, lo]) => lonLatXY(la, lo));
+  const seg = []; let gesamt = 0;
+  for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]); seg.push(l); gesamt += l; }
+  if (gesamt === 0) return pts[0];
+  // `klemmen` nur für den EIGENEN Punkt: nach einer vollen Runde bleibt er am
+  // Ziel stehen, weil der Text daneben ausdrücklich keine zweite Runde behauptet
+  // (Flotten-Fund). Die Beispiel-Hunde wandern weiter im Kreis - sonst stünden
+  // sie alle bewegungslos am selben Endpunkt.
+  // Bei einer STRECKE geht es hin UND zurueck denselben Weg. Der eigene Punkt
+  // blieb ab dem Wendepunkt fuer 50 Minuten am Ende kleben, waehrend der Balken
+  // daneben weiterlief (Zielnutzer-Fund 06.09.) - er laeuft jetzt zurueck, wie
+  // der Mensch auch. Dreieckswelle: 0 -> 1 -> 0 ueber die doppelte Zeit.
+  const teil = (() => {
+    const f = minuten / route.minuten;
+    if (!klemmen) return (minuten % route.minuten) / route.minuten;
+    if (route.art !== "strecke") return Math.min(1, f);
+    return f <= 1 ? f : Math.max(0, 2 - f);
+  })();
+  let ziel = teil * gesamt;
+  for (let i = 0; i < seg.length; i++) {
+    if (ziel <= seg[i]) { const f = seg[i] === 0 ? 0 : ziel / seg[i];
+      return [pts[i][0] + (pts[i+1][0]-pts[i][0]) * f, pts[i][1] + (pts[i+1][1]-pts[i][1]) * f]; }
+    ziel -= seg[i];
+  }
+  return pts[pts.length - 1];
+}
+// Beispiel-Gassigänger: deterministisch pro 2h-Fenster (wie der Spontan-Pool),
+// nachts leer - ehrlich. Immer als Beispiel gekennzeichnet, zählen nie irgendwo mit.
+function gassiBeispiele() {
+  const jetzt = new Date(), stunde = jetzt.getHours();
+  if (stunde >= 22 || stunde < 7) return [];
+  const fenster = `${heuteISO()}W${Math.floor(stunde / 2)}`;
+  // Auch hier gilt „beendet": der Kontakt lief sonst weiter über die Gassi-Karte
+  // („X ist gerade auf der Flaucher-Schleife") - für den Menschen, der ihn gerade
+  // losgeworden ist (Rückkehr-Fund HOCH).
+  // Ohne geprüfte Runden gibt es auch niemanden, der auf einer unterwegs ist.
+  if (!gassiGibtEs()) return [];
+  return HUNDE.filter((h) => !S.beendet.includes(h.id) && hash32(`gassi|${h.id}|${fenster}`) % 100 < 12).slice(0, 3)
+    .map((h) => {
+      const r = gassiRouten()[hash32(`route|${h.id}|${fenster}`) % gassiRouten().length];
+      const seit = 4 + hash32(`seit|${h.id}|${fenster}`) % Math.max(6, r.minuten - 8);
+      return { hund: h.hund, route: r, minuten: seit + jetzt.getMinutes() % 3 };
+    });
+}
+// Aktive eigene Runde mit 2h-Verfall on-read - Müll heilt sich selbst (Härtungs-Muster).
+function gassiAktiv() {
+  const g = S.gassi;
+  if (!g || !g.seit || !gassiRoute(g.route)) return null;
+  const t = Date.parse(g.seit);
+  if (!Number.isFinite(t) || t > Date.now() || Date.now() - t > GASSI_MAX_MIN * 60000) {
+    // Eine vergessene Runde zählt als Runde, aber NICHT mit 120 Minuten: die App
+    // weiß nur, dass der Startknopf alt ist - zwei Zeilen weiter sagt sie selbst,
+    // dass sie nichts misst. Deshalb die typische Dauer der Route protokollieren,
+    // und mit dem tatsächlichen ENDE (seit + 2h) statt dem Moment des Nachlesens:
+    // eine vor zehn Tagen vergessene Runde gehört nicht in „Letzte 7 Tage".
+    const r = gassiRoute(g.route);
+    // Dieselbe 10-Minuten-Schwelle wie beim Beenden: ein Startknopf-Druck ohne
+    // einen Schritt wurde sonst zur vollen Runde in der Bilanz (Flotten-Fund).
+    if (Number.isFinite(t) && t + 10 * 60000 <= Date.now() && r) {
+      S.gassiGesamt += 1;
+      // Als geschätzt MARKIEREN: die App weiß nur, dass der Startknopf alt ist.
+      // Die Rückschau sagt es danach auch (Flotten-Fund: erfundene Minuten standen
+      // ungekennzeichnet als Tatsache in „Letzte 7 Tage").
+      gassiLogSchreiben(g.route, r.minuten, new Date(t + GASSI_MAX_MIN * 60000).toISOString(), true);
+    }
+    S.gassi = { route: g.route && gassiRoute(g.route) ? g.route : null, seit: null };
+    sichern(); return null;
+  }
+  const minuten = Math.floor((Date.now() - t) / 60000);
+  const r = gassiRoute(g.route);
+  // Zwei verschiedene Groessen, die lange dieselbe waren:
+  //  anteil = wie weit die LINIE schon gelaufen ist (das zeichnet die Karte),
+  //  weg    = wie weit die ganze TOUR gediehen ist (das zeigt der Balken).
+  // Bei einer Strecke ist r.minuten EINE Richtung. Der Balken stand deshalb auf
+  // 100 %, sobald jemand am Wendepunkt ankam - mit dem kompletten Rueckweg noch
+  // vor sich. Mira las einen vollen Balken und eine durchgezogene Linie als
+  // „fertig", war aber 3,8 km von zu Hause weg (Zielnutzer-Fund 05.09.).
+  const einfach = r.art === "strecke";
+  return { route: r, minuten,
+    anteil: Math.min(1, minuten / r.minuten),
+    weg: Math.min(1, minuten / (r.minuten * (einfach ? 2 : 1))) };
+}
+
+// Der schon gelaufene Teil der Route als eigener Pfad - damit die Karte zeigt,
+// wie weit ihr seid, statt nur einen Punkt herumzuschieben.
+function gassiTeilPfad(route, anteil) {
+  const pts = route.punkte.map(([la, lo]) => lonLatXY(la, lo));
+  if (anteil <= 0) return null;
+  const seg = []; let gesamt = 0;
+  for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]); seg.push(l); gesamt += l; }
+  if (gesamt === 0) return null;
+  let ziel = Math.min(1, anteil) * gesamt;
+  const raus = [pts[0]];
+  for (let i = 0; i < seg.length; i++) {
+    if (ziel <= seg[i]) { const f = seg[i] === 0 ? 0 : ziel / seg[i];
+      raus.push([pts[i][0] + (pts[i+1][0]-pts[i][0]) * f, pts[i][1] + (pts[i+1][1]-pts[i][1]) * f]); break; }
+    ziel -= seg[i]; raus.push(pts[i + 1]);
+  }
+  return "M" + raus.map((p) => p.map((n) => Math.round(n * 10) / 10).join(" ")).join("L");
+}
+
+// Runde des Tages: deterministisch aus Datum + Viertel - heute dieselbe Empfehlung,
+// morgen eine andere. Die Begründung sagt ehrlich, WARUM sie oben steht.
+// Für welche Tageszeit gerade geplant wird. null = jetzt.
+let gassiPlanZeit = null;
+// Wie viel Zeit man HAT. Keine Runde ist kürzer als 35 Minuten - wer vor dem
+// Büro 20 hat, bekam bisher nichts. Bewusst nicht gespeichert: eine Planungshilfe
+// für den Moment, kein Ziel und keine Vorgabe (HUMANE-TECH).
+let gassiBudgetMin = null;
+const GASSI_BUDGETS = [20, 30, 45];
+// „Später" aufgeklappt, ohne dass schon eine Tageszeit gewählt ist. Wie das Budget nicht gespeichert.
+let gassiSpaeterOffen = false;
+// Ab so vielen Pixeln seitwärts (und deutlich mehr seitwärts als senkrecht) ist ein Wisch ein Blättern.
+const STAPEL_WISCH_PX = 50;
+const GASSI_ZEITEN = [["frueh", "früh"], ["vormittag", "vormittags"], ["mittag", "mittags"],
+  ["nachmittag", "nachmittags"], ["abend", "abends"]];
+const zeitJetzt = () => { const h = new Date().getHours();
+  return h < 8 ? "frueh" : h < 12 ? "vormittag" : h < 15 ? "mittag" : h < 18 ? "nachmittag" : "abend"; };
+
+// Die Empfehlung richtete sich starr nach der Uhr. Wer abends um halb zehn die App
+// aufmacht - der einzige Moment, in dem ein berufstätiger Mensch den Morgen plant -
+// bekam eine Abendrunde vorgeschlagen und hatte keinen Weg zu einer für morgen früh.
+function gassiTagesRunde(fuerZeit) {
+  // Ohne geprüfte Runden gibt es nichts zu empfehlen - und erst recht nichts zu
+  // erfinden. Die Aufrufer zeigen dann den ehrlichen Leerzustand.
+  if (!gassiGibtEs()) return null;
+  const tageszeit = fuerZeit || zeitJetzt();
+  const meins = S.profil ? S.profil.viertel : null;
+  const bewertet = gassiRouten().map((r) => {
+    // Rotation MUSS über den Bonus-Schritten liegen (30/22/10), sonst gewinnt immer
+    // dieselbe Runde - bei einem Drittel der Profile rotierte gar nichts (Flotten-Fund).
+    let punkte = hash32(`tag|${r.key}|${heuteISO()}|${tageszeit}`) % 70;
+    const gruende = [];
+    // „In eurem Viertel" nur, wenn die Runde WIRKLICH darin liegt. r.viertel ist
+    // bei fernen Runden nur das nächstgelegene - der Satz stand sonst über einer
+    // Runde 8 km weiter (derselbe Fehler wie beim „nahe X" in der Anzeige, 30.08.).
+    if (r.viertel === meins && r.viertelNah !== false) { punkte += 30; gruende.push("in eurem Viertel"); }
+    // Liegt sie nur in der NÄHE des eigenen Viertels, zählt sie weniger und sagt
+    // es auch so.
+    else if (r.viertel === meins && typeof r.viertelKm === "number" && r.viertelKm <= 1.5) {
+      punkte += 20; gruende.push("gleich bei eurem Viertel");
+    }
+    // „Gleiche Ecke der Stadt" nur, wenn es auch stimmt: die Zonen sind grob
+    // (Nord/Süd/Ost/West), und zwei Viertel derselben Zone lagen 6,5 km
+    // auseinander - während zwei näher gelegene keinen Grund bekamen
+    // (Zielnutzer-Fund, 25.08.). Deshalb zusätzlich die Luftlinie.
+    // Und die Entfernung der RUNDE zu ihrem Viertel zählt mit. Ohne sie stand
+    // „gleiche Ecke der Stadt" über der Westhovener Aue - 4,3 km entfernt, auf der
+    // anderen Rheinseite, begründet mit „Bayenthal", dessen Namen die App im selben
+    // Satz unterdrückt, weil 3,1 km gemessen sind (Zielnutzer-Fund Mira, 30.08.).
+    // Der Begründung darf nicht dienen, was der Anzeige nicht reicht.
+    else if (stadtJetzt().zone[r.viertel] === stadtJetzt().zone[meins]
+             && (distanzKm(r.viertel, meins) ?? 99) + (typeof r.viertelKm === "number" ? r.viertelKm : 0) <= 3) {
+      punkte += 12; gruende.push("gleiche Ecke der Stadt");
+    }
+    // „jetzt" nur, wenn es auch jetzt ist. Im Plan-Modus stand über der Runde
+    // „VORSCHLAG FÜR MITTAGS" und darunter „jetzt schön schattig" - um neun Uhr
+    // morgens (Rückkehr-Fund Tobias, 30.08.). Der Baustein war für den Fall
+    // geschrieben, dass gerade Mittag IST, und wurde ungeprüft durchgereicht.
+    if (r.beste === tageszeit) { punkte += 22; gruende.push({ frueh: "früh am besten", vormittag: "vormittags am schönsten",
+      mittag: fuerZeit ? "mittags schön schattig" : "jetzt schön schattig",
+      nachmittag: "nachmittags am besten", abend: "abends am schönsten" }[tageszeit]); }
+    if (S.profil && S.profil.energie === "hoch" && r.km >= 3) { punkte += 10; gruende.push("lang genug für ein Energiebündel"); }
+    if (S.profil && S.profil.energie === "niedrig" && r.km <= 2) { punkte += 10; gruende.push("kurz und gemütlich"); }
+    // Zeit-Budget: was nicht in die Zeit passt, wird nicht empfohlen. Die
+    // kürzeste Runde, die noch passt, bekommt den Vorzug - nicht die längste.
+    if (gassiBudgetMin) {
+      if (r.minuten <= gassiBudgetMin) { punkte += 40; gruende.push(`passt in ${gassiBudgetMin} Minuten`); }
+      else { punkte -= 100; }
+    }
+    return { r, punkte, gruende };
+  }).sort((a, b) => b.punkte - a.punkte)[0];
+  // Ohne echten Grund lieber ein Merkmal der Runde nennen als sich selbst
+  // begründen („eine schöne Runde für heute" sagte gar nichts).
+  // Die Labels sind deutsche Substantive und werden NICHT kleingeschrieben. Es
+  // stand „heute empfohlen: wasser" - und drei Zeilen tiefer derselbe Begriff als
+  // Chip richtig („Wasser"). Der Fehler stand also direkt neben seiner eigenen
+  // Korrektur (Zielnutzer-Fund Yasemin, 30.08.). Und aus zwei zusammengeklebten
+  // Bausteinen wird ein Satz: „Wasser am Weg - und heute mal etwas anderes."
+  // „Heute mal etwas anderes" verspricht Abwechslung. Wo es genau EINE Runde gibt,
+  // ist das keine Empfehlung, sondern eine Behauptung über eine Auswahl, die es
+  // nicht gibt (Zielnutzer-Fund Tobias in Heidelberg, 30.08.).
+  const ersatz = bewertet.r.merkmale.length
+    ? L(GASSI_MERKMALE, bewertet.r.merkmale[0]) + (gassiRouten().length > 1 ? " - und heute mal etwas anderes" : "")
+    : (gassiRouten().length > 1 ? "heute mal etwas anderes" : "die einzige geprüfte Runde hier");
+  // Passt KEINE Runde ins Budget, wird das gesagt - vorher blieb die Empfehlung
+  // einfach die 35-Minuten-Runde mit fröhlichem Grund, und die 20/30-Knöpfe
+  // wirkten tot (Rückkehr-Fund HOCH). Empfohlen wird dann die kürzeste.
+  if (gassiBudgetMin && bewertet.r.minuten > gassiBudgetMin) {
+    const kuerzeste = [...gassiRouten()].sort((a, b) => a.minuten - b.minuten)[0];
+    return { route: kuerzeste, passtNicht: true,
+      grund: `keine Runde passt ganz in ${gassiBudgetMin} Minuten - das ist die kürzeste (ca. ${kuerzeste.minuten})` };
+  }
+  return { route: bewertet.r, grund: bewertet.gruende.slice(0, 2).join(" · ") || ersatz };
+}
+
+// Zurückgelegte Strecke ist GESCHÄTZT (die App misst nichts - kein GPS, kein
+// Tracking). Das steht überall dran, wo eine Zahl auftaucht.
+// Bei mehr als einer vollen Runde nicht weiterrechnen - wir wissen nicht, ob eine
+// zweite Runde gegangen wurde; die Streckenlänge ist die ehrliche Obergrenze.
+// Bei einer STRECKE ist route.minuten EINE Richtung und route.km die einfache
+// Laenge. Gedeckelt auf das Einfache stand nach 119 Minuten „ca. 4,1 km" neben
+// einem Balken auf 85 % - die Zahl behauptete den halben Weg, der Balken den
+// ganzen (drei Zielnutzer, unabhaengig, 06.09.). Wer hin und zurueck laeuft, ist
+// die doppelte Strecke gelaufen; der Deckel ist deshalb 2 statt 1.
+const gassiKm = (route, minuten) => Math.round(route.km
+  * Math.min(route.art === "strecke" ? 2 : 1, minuten / route.minuten) * 10) / 10;
+
+function gassiLogSchreiben(routeKey, minuten, endeISO, geschaetzt) {
+  S.gassiLog.push({ route: routeKey, minuten, ende: endeISO || new Date().toISOString(),
+    ...(geschaetzt ? { geschaetzt: true } : {}) });
+  if (S.gassiLog.length > 30) S.gassiLog = S.gassiLog.slice(-30);
+}
+// Rückschau der letzten 7 Tage - Zahlen ohne Ziel, ohne Vergleich, ohne Kette.
+function gassiWoche() {
+  const grenze = Date.now() - 7 * 24 * 3600 * 1000;
+  // Nur Einträge zählen, deren Runde es in DIESER Stadt gibt - hier sind die
+  // Runden geladen, beim Start waren sie es nicht.
+  const drin = S.gassiLog.filter((e) => Date.parse(e.ende) >= grenze && gassiRoute(e.route));
+  const min = drin.reduce((s, e) => s + e.minuten, 0);
+  const km = drin.reduce((s, e) => { const r = gassiRoute(e.route); return s + (r ? gassiKm(r, e.minuten) : 0); }, 0);
+  // Wie VIELE geschaetzt wurden, nicht nur ob. „Eine Runde lief aus" stand da,
+  // egal ob eine, zwei oder alle fuenf ausgelaufen waren (Zielnutzer-Fund 06.09.).
+  return { runden: drin.length, minuten: min, km: Math.round(km * 10) / 10,
+    geschaetzt: drin.filter((e) => e.geschaetzt).length };
+}
+
+// ---------- Zustand ----------
+// heutigen Tag IMMER in Ortszeit rechnen (UTC kippt nachts auf den Vortag - die
+// Falle steht zweimal im Mutter-Projekt dokumentiert und wurde zweimal gebaut).
+const heuteISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+
+const LEER = { profil: null, gesehen: [], matches: {}, wischTag: heuteISO(), wischZahl: 0,
+  spontanBis: null, rsvp: [], tab: START_TAB, bannerWeg: false,
+  gassi: { route: null, seit: null }, gassiGesamt: 0, gassiLog: [], chatEntwurf: {},
+  dogwalker: null, dwGesuch: null, dwChats: {} };
+let S;
+try { S = Object.assign({}, LEER, JSON.parse(localStorage.getItem("roodle-app") || "{}")); }
+catch { S = { ...LEER }; }
+// Schema-Schutz (Härtung vor Release): localStorage überlebt jedes App-Update. Ein
+// State mit falschen Typen (Restore, künftige Migration) darf die App nie töten -
+// feldweise normalisieren, kaputtes Profil heißt sauber zurück ins Onboarding.
+if (!Array.isArray(S.gesehen)) S.gesehen = [];
+// Beendete Kontakte. Es gab in der ganzen App keinen Weg, jemanden loszuwerden -
+// der einzige Ausweg war „Alles zurücksetzen", also das eigene Profil wegwerfen.
+// Für eine App, die reale Treffen mit Fremden anbahnt, ist das der wichtigste
+// fehlende Hebel gewesen.
+// Stände von vor dem Städte-Umbau kennen keine Stadt - sie wurden in München
+// angelegt, also bekommen sie München. Ein unbekannter Schlüssel (Stadt später
+// entfernt) fällt auf den Standard zurück, statt die App leerlaufen zu lassen.
+if (typeof S.stadt !== "string" || !STAEDTE[S.stadt]) S.stadt = STADT_STANDARD;
+
+// ---------- Was zu EINER Stadt gehört ----------
+// Die Beispiel-Profile jeder Stadt tragen die IDs 1 bis 30. Ein Match auf id 22
+// war in Berlin „Ronja & Britta" und wurde nach einem Stadtwechsel zu „Yuki &
+// Lena" in Hamburg - mit demselben Chatverlauf, in dem man eine Fremde beim
+// falschen Namen anspricht (Zielnutzer-Fund, 25.08., von drei Personas gefunden).
+// Dasselbe galt für gesehene Karten, Zusagen, beendete Kontakte und die
+// Gassi-Rückschau.
+//
+// Deshalb liegt alles Stadtgebundene in S.proStadt[stadt]. Beim Wechsel wird der
+// alte Stand beiseitegelegt statt gelöscht - wer zurückwechselt, findet ihn wieder.
+const STADT_GEBUNDEN = ["matches", "gesehen", "beendet", "rsvp", "gassi", "gassiGesamt",
+  "gassiLog", "gassiPlan", "chatEntwurf", "spontanBis"];
+const LEER_JE_STADT = () => ({ matches: {}, gesehen: [], beendet: [], rsvp: [],
+  gassi: { route: null, seit: null }, gassiGesamt: 0, gassiLog: [], gassiPlan: null,
+  chatEntwurf: {}, spontanBis: null });
+if (!S.proStadt || typeof S.proStadt !== "object" || Array.isArray(S.proStadt)) S.proStadt = {};
+/** Den aktuellen Stand beiseitelegen und den der Zielstadt hervorholen. */
+function stadtWechseln(neu) {
+  if (neu === S.stadt) return false;
+  const alt = {};
+  for (const k of STADT_GEBUNDEN) alt[k] = S[k];
+  S.proStadt[S.stadt] = alt;
+  const kommt = S.proStadt[neu] || LEER_JE_STADT();
+  for (const k of STADT_GEBUNDEN) S[k] = kommt[k] !== undefined ? kommt[k] : LEER_JE_STADT()[k];
+  delete S.proStadt[neu];
+  S.stadt = neu;
+  return true;
+}
+if (!Array.isArray(S.beendet)) S.beendet = [];
+// Vorgemerkte Runde („abends für morgen früh planen"). Sie wählt beim nächsten
+// Öffnen die Runde vor - mehr nicht: kein Wecker, keine Erinnerung (HUMANE-TECH).
+// Auch hier NICHT nach der Route filtern: Der Merker läuft beim START, und da sind
+// nur die Münchner Runden da. Der vorgemerkte Plan war deshalb nach jedem Neustart
+// weg - in jeder Stadt außer München, und die App hatte beim Vormerken gesagt „Die
+// Runde wartet hier, bis ihr loszieht" (Rückkehr-Fund Mira, 30.08.). Ob es die
+// Route wirklich gibt, entscheidet die Stelle, die sie benutzt.
+if (S.gassiPlan && (typeof S.gassiPlan !== "object" || typeof S.gassiPlan.route !== "string"
+  || !Number.isFinite(Date.parse(new Date(S.gassiPlan.seit || 0).toISOString()))
+  || Date.now() - (S.gassiPlan.seit || 0) > 36 * 3600 * 1000)) S.gassiPlan = null;
+S.beendet = S.beendet.filter((id) => Number.isFinite(Number(id))).map(Number).slice(0, 200);
+if (!Array.isArray(S.rsvp)) S.rsvp = [];
+if (!S.matches || typeof S.matches !== "object" || Array.isArray(S.matches)) S.matches = {};
+// Auch die EINZELNEN Match-Einträge säubern (Flotten-Fund HOCH): matches:{"5":null}
+// hieß weiße Chats-Seite + Exception - und weil der Tab persistiert, bootete die
+// App dauerhaft in den Crash. Nicht-numerische Keys und kaputte Werte fliegen raus.
+for (const key of Object.keys(S.matches)) {
+  const eintrag = S.matches[key];
+  if (!/^\d+$/.test(key) || !eintrag || typeof eintrag !== "object" || Array.isArray(eintrag)) { delete S.matches[key]; continue; }
+  if (!Array.isArray(eintrag.nachrichten)) eintrag.nachrichten = [];
+  eintrag.nachrichten = eintrag.nachrichten.filter((n) => n && typeof n === "object" && typeof n.text === "string");
+  if (typeof eintrag.treff !== "string") eintrag.treff = null;
+  // Ältere Stände kennen `seit` nicht - Reihenfolge dann wie bisher (nach ID).
+  if (!Number.isFinite(eintrag.seit)) eintrag.seit = Number(key);
+  // `gelesen`: so viele Nachrichten waren beim letzten Öffnen des Gesprächs zu sehen. Ältere Stände
+  // kennen es nicht, dann gilt alles als gelesen - niemand bekommt beim Update zwölf Punkte.
+  if (!Number.isFinite(eintrag.gelesen)) eintrag.gelesen = eintrag.nachrichten.length;
+  eintrag.gelesen = Math.min(eintrag.nachrichten.length, Math.max(0, Math.floor(eintrag.gelesen)));
+}
+// Neueste zuerst - in beiden Listen dieselbe Reihenfolge.
+const matchIdsSortiert = () => Object.keys(S.matches).map(Number)
+  .sort((a, b) => (S.matches[b].seit || b) - (S.matches[a].seit || a));
+// Ungelesen heißt: Antworten des Gegenübers nach dem Stand von `gelesen`. Eigene Nachrichten zählen nie.
+const ungelesenZahl = (mt) => {
+  if (!mt || !Array.isArray(mt.nachrichten)) return 0;
+  const ab = Number.isFinite(mt.gelesen) ? Math.max(0, mt.gelesen) : mt.nachrichten.length;
+  return mt.nachrichten.slice(ab).filter((n) => n.von === "ihm").length;
+};
+if (typeof S.wischZahl !== "number" || !Number.isFinite(S.wischZahl)) S.wischZahl = 0;
+S.wischZahl = Math.max(0, Math.floor(S.wischZahl)); // "21.3 von 25" ist kein Zähler
+if (!S.gassi || typeof S.gassi !== "object" || Array.isArray(S.gassi)) S.gassi = { route: null, seit: null };
+if (typeof S.gassiGesamt !== "number" || !Number.isFinite(S.gassiGesamt) || S.gassiGesamt < 0) S.gassiGesamt = 0;
+S.gassiGesamt = Math.floor(S.gassiGesamt);
+// Runden-Rückschau: die letzten 30 Einträge, feldweise gesäubert. Bewusst KEIN
+// Streak-Zähler und kein Ziel - Rückschau statt Kette (HUMANE-TECH).
+if (!Array.isArray(S.gassiLog)) S.gassiLog = [];
+S.gassiLog = S.gassiLog.filter((e) => e && typeof e === "object" && !Array.isArray(e)
+  // HIER NICHT nach der Route filtern. Der Normalisierer läuft beim START, und da
+  // sind nur die Münchner Runden da - alle anderen 84 Städte laden ihre erst
+  // danach nach. Ergebnis: Die Rückschau war nach jedem App-Start leer, in jeder
+  // Stadt außer München, und der gelaufene Weg einfach weg (Rückkehr-Fund Mira,
+  // 30.08.). Der Flotten-Fund von damals (unbekannte Routen zählten voll mit)
+  // bleibt behoben - die Prüfung steht jetzt in gassiWoche(), also dort, wo die
+  // Runden der Stadt wirklich geladen sind.
+  && typeof e.route === "string"
+  && Number.isFinite(Number(e.minuten)) && Number.isFinite(Date.parse(e.ende)))
+  // `geschaetzt` MITNEHMEN: der Normalisierer baute den Eintrag neu und warf das
+  // Kennzeichen weg - nach einem Neustart standen erfundene Minuten als Tatsache
+  // in der Rückschau, obwohl der Code sie zwei Zeilen vorher als Schätzung markiert.
+  .map((e) => ({ route: e.route, minuten: Math.min(GASSI_MAX_MIN, Math.max(0, Math.floor(Number(e.minuten)))),
+    ende: e.ende, ...(e.geschaetzt ? { geschaetzt: true } : {}) }))
+  .slice(-30);
+// Ein Reiter, den es in dieser Version nicht gibt (etwa „entdecken" aus einem älteren Stand), fällt auf den ersten zurück.
+if (!TABS.includes(S.tab)) S.tab = START_TAB;
+// Der zuletzt gewählte Reiter der Community. Ein kaputter Wert fällt auf „runden" zurück.
+const C_REITER = ["runden", "spontan", "treffs", ...(DOGWALKER ? ["dogwalker"] : []), "schulen", ...(RATGEBER_SICHTBAR ? ["ratgeber"] : [])];
+if (!C_REITER.includes(S.cReiter)) S.cReiter = "runden";
+// Chat-Entwürfe: nur Zeichenketten, und nur zu Matches, die es noch gibt.
+if (!S.chatEntwurf || typeof S.chatEntwurf !== "object" || Array.isArray(S.chatEntwurf)) S.chatEntwurf = {};
+for (const k2 of Object.keys(S.chatEntwurf)) {
+  if (typeof S.chatEntwurf[k2] !== "string" || !S.matches[k2]) delete S.chatEntwurf[k2];
+}
+if (S.profil) {
+  const p = S.profil;
+  // Pflichtfelder müssen echte, nicht-leere STRINGS sein (Flotten-Fund: ein Objekt
+  // als hund rutschte durch den Truthy-Check und stand als "[object Object]" im UI).
+  const str = (v) => typeof v === "string" && v.trim();
+  const pflicht = p && typeof p === "object" && !Array.isArray(p) && str(p.hund) && str(p.groesse) && str(p.energie) && str(p.viertel);
+  if (!pflicht) S.profil = null;
+  else {
+    for (const feld of ["spiel", "vertraeglich", "zeiten"]) if (!Array.isArray(p[feld])) p[feld] = [];
+    // Zahlen ZWINGEN statt vertrauen - ein String an dieser Stelle wäre nicht nur
+    // "NaN im UI", sondern unescaptes HTML aus localStorage (Injection-Fund).
+    p.alter = Number(p.alter); if (!Number.isFinite(p.alter) || p.alter < 0 || p.alter > 25) p.alter = 0;
+    p.halterAlter = Number(p.halterAlter); if (!Number.isFinite(p.halterAlter)) p.halterAlter = null;
+    if (typeof p.rasse !== "string") p.rasse = "";
+    if (typeof p.name !== "string") p.name = "";
+    p.alterSichtbar = true; // seit 16.10.2026 immer sichtbar, auch für Profile, die es früher verborgen hatten
+    if (typeof p.bio !== "string") p.bio = "";
+    if (typeof p.foto !== "string") p.foto = null;
+    if (typeof p.hundGeschlecht !== "string") p.hundGeschlecht = null;
+    if (typeof p.kastriert !== "string") p.kastriert = null;
+    if (typeof p.hundFoto !== "string") p.hundFoto = null;
+    // Das Viertel muss zur Stadt gehören. Nach einem Stadtwechsel (oder bei einem
+    // von Hand verbogenen Stand) stünde sonst ein Viertel auf der Karte, das es
+    // in dieser Stadt gar nicht gibt - und alle Entfernungen wären null.
+    if (!VIERTEL_VON(S.stadt).includes(p.viertel)) p.viertel = VIERTEL_VON(S.stadt)[0];
+    // Der einzige Wert hier ohne Leseschutz. Beim Schreiben wird er gecastet, aber
+    // dieser Block schützt gegen Stände, die NICHT aus der App kommen - genau wie
+    // bei rasse, name, bio und den Fotos eine Zeile höher.
+    if (typeof p.hundBio !== "string") p.hundBio = "";
+  }
+}
+// Dogwalker (nur mit DOGWALKER sichtbar): das Profil ohne Hund, das Gesuch und die Dogwalker-Gespräche.
+// Alles feldweise geprüft; ein kaputter Eintrag wird verworfen statt gezeigt. Ungelesen zählt wie bei den
+// Playmatches: Antworten des Gegenübers nach dem Stand von `gelesen`.
+const dwListe = (v, erlaubt) => Array.isArray(v) ? erlaubt.filter((w) => v.includes(w)) : [];
+const TAGE_KEYS = TAGE.map((t) => t[0]), ZEITEN_KEYS = ZEITEN.map((z) => z[0]);
+{
+  const d = S.dogwalker;
+  const str = (v) => typeof v === "string" && v.trim();
+  const alter = d && Number(d.halterAlter);
+  if (!d || typeof d !== "object" || Array.isArray(d) || !str(d.name) || !str(d.bio)
+      || !Number.isFinite(alter) || alter < 18 || alter > 99) S.dogwalker = null;
+  else {
+    d.halterAlter = Math.floor(alter);
+    d.tage = dwListe(d.tage, TAGE_KEYS); d.zeiten = dwListe(d.zeiten, ZEITEN_KEYS);
+    if (typeof d.foto !== "string") d.foto = null;
+  }
+  const g = S.dwGesuch;
+  if (!g || typeof g !== "object" || Array.isArray(g)) S.dwGesuch = null;
+  else {
+    g.tage = dwListe(g.tage, TAGE_KEYS); g.zeiten = dwListe(g.zeiten, ZEITEN_KEYS);
+    if (typeof g.text !== "string") g.text = "";
+    g.text = g.text.slice(0, 100);
+    if (!g.tage.length || !g.zeiten.length) S.dwGesuch = null;
+  }
+  if (!S.dwChats || typeof S.dwChats !== "object" || Array.isArray(S.dwChats)) S.dwChats = {};
+  for (const key of Object.keys(S.dwChats)) {
+    const c = S.dwChats[key];
+    if (!/^\d+$/.test(key) || !c || typeof c !== "object" || Array.isArray(c) || !str(c.name)) { delete S.dwChats[key]; continue; }
+    c.nachrichten = Array.isArray(c.nachrichten)
+      ? c.nachrichten.filter((n) => n && typeof n === "object" && typeof n.text === "string" && (n.von === "ich" || n.von === "ihm")) : [];
+    if (typeof c.foto !== "string") c.foto = null;
+    if (!Number.isFinite(c.seit)) c.seit = Number(key);
+    c.gelesen = Number.isFinite(c.gelesen) ? Math.min(c.nachrichten.length, Math.max(0, Math.floor(c.gelesen))) : c.nachrichten.length;
+  }
+}
+// Wer sich ohne Hund als Dogwalker eingetragen hat, hat kein Hundeprofil. Entdecken und Matches sind dann ohne Sinn.
+const nurDogwalker = () => DOGWALKER && !S.profil && !!S.dogwalker;
+const dwChatIds = () => Object.keys(S.dwChats).map(Number).sort((a, b) => S.dwChats[b].seit - S.dwChats[a].seit);
+// Ein Ausdruck für beide Chat-Arten: Chats mit Ungelesenem, nicht Nachrichten.
+const dwUngelesen = () => Object.values(S.dwChats).filter((c) => ungelesenZahl(c) > 0).length;
+const playUngelesen = () => Object.values(S.matches).filter((mt) => ungelesenZahl(mt) > 0).length;
+// Ein fehlgeschlagenes Speichern darf nicht still sein: sonst „gelingt" das
+// Onboarding, und nach dem nächsten Start ist alles weg (Flotten-Fund HOCH -
+// reproduziert mit vollem localStorage). Der Nutzer erfährt es sofort.
+let speicherWarnung = false;
+const sichern = () => {
+  try { localStorage.setItem("roodle-app", JSON.stringify(S)); }
+  catch {
+    if (!speicherWarnung) {
+      speicherWarnung = true;
+      try { statusBand(`Der Speicher dieses Geräts ist voll - ${MARKE} konnte nichts sichern. Schaff etwas Platz, sonst ist alles nach dem Schließen weg.`); } catch { /* zu früh */ }
+      setTimeout(() => { speicherWarnung = false; }, 30000);
+    }
+  }
+  // Badge hängt am selben Nerv wie das Speichern - kein Pfad kann es vergessen.
+  try { badgeMatches(); } catch { /* Nav noch nicht im DOM */ } };
+
+// Tages-Kontingent: neuer Tag = frischer Zähler (on-read, kein Timer nötig).
+function wischStand() {
+  if (S.wischTag !== heuteISO()) { S.wischTag = heuteISO(); S.wischZahl = 0; sichern(); }
+  return { benutzt: S.wischZahl, limit: TAGES_WISCHER, rest: Math.max(0, TAGES_WISCHER - S.wischZahl) };
+}
+
+// Spontan: 60-Minuten-Verfall on-read - der abgelaufene Wert wird GELÖSCHT.
+function spontanAktiv() {
+  if (!S.spontanBis) return false;
+  const t = Date.parse(S.spontanBis);
+  // Müll (NaN), Vergangenheit UND implausible Zukunft heilen sich on-read selbst -
+  // sonst zeigt ein kaputter Wert für immer "sichtbar noch NaN Min" (Härtungs-Fund).
+  if (!Number.isFinite(t) || t <= Date.now() || t > Date.now() + SPONTAN_MINUTEN * 60000) {
+    S.spontanBis = null; sichern(); return false;
+  }
+  return true;
+}
+
+// ---------- Daten ----------
+let HUNDE = [];
+let datenFehler = false; // Beispiel-Profile konnten nicht geladen werden
+// Für welche Stadt die Liste in HUNDE gilt - sonst zeigte die App nach einem
+// Stadtwechsel die Nachbarn der alten Stadt, mit Vierteln, die es hier nicht gibt.
+let geladeneStadt = null;
+// Läuft gerade ein Nachladen für eine andere Stadt? Dann ist das Deck nicht leer,
+// sondern noch nicht da - und muss das sagen statt „alle gesehen".
+let stadtLaedt = false;
+// Ist der Abruf der Runden gescheitert? Dann sagt die Sektion das, statt ewig
+// „werden geladen" zu zeigen.
+let rundenKaputt = false;
+async function ladeHunde() {
+  geladeneStadt = (S && S.stadt) || STADT_STANDARD;
+  // Mit Zeitlimit: ein Funkloch oder ein Captive Portal antwortet nie - ohne das
+  // hing die App in einem leeren cremefarbenen Bild fest, ohne Text und ohne
+  // Ausweg. 8 Sekunden, dann greift die ehrliche Fehlerkarte.
+  // BEWUSST OHNE AbortSignal.timeout(): das gibt es erst ab iOS 16, und die App
+  // wird ab iOS 15 ausgeliefert - dort warf die Zeile einen TypeError, der im
+  // try/catch von init() still verschwand und die App unbrauchbar machte
+  // (Flotten-Fund HOCH, von mir eingebaut). AbortController läuft ab iOS 11.
+  const abbruch = new AbortController();
+  const uhr = setTimeout(() => abbruch.abort(), 8000);
+  // Jede Stadt hat eigene Beispiel-Profile. München behält seine kuratierten
+  // (mit Fotos), die generierten Städte liegen unter assets/stadt/. Deshalb ist
+  // der Pfad Teil des Zustands - und ein Stadtwechsel muss die Liste neu holen.
+  // Die Gassirunden der Stadt kommen im selben Zug wie die Profile: beide gehören
+  // zur Stadt, beide werden beim Wechsel neu gebraucht. München trägt seine im
+  // Code (kuratiert), alle anderen liegen als Datei daneben.
+  if (geladeneStadt !== "muenchen" && !STADT_ROUTEN[geladeneStadt] && gassiVersprochen()) {
+    try {
+      const rr = await fetch(`assets/stadt/${geladeneStadt}-runden.json`);
+      if (rr.ok) {
+        const liste = await rr.json();
+        if (Array.isArray(liste) && liste.length) { STADT_ROUTEN[geladeneStadt] = liste; rundenKaputt = false; }
+        else rundenKaputt = true;
+      } else rundenKaputt = true;
+    } catch { rundenKaputt = true; }
+  }
+  // Ohne Gegenüber gibt es keine Profile zu holen: HUNDE bleibt leer, und die Dateien je Stadt
+  // werden nicht ausgeliefert (Felix, 17.10.2026: „keine Bots“).
+  if (!GEGENUEBER) { HUNDE = []; clearTimeout(uhr); return; }
+  const quelle = geladeneStadt === "muenchen" ? "assets/hunde.json" : `assets/stadt/${geladeneStadt}-hunde.json`;
+  let r;
+  try { r = await fetch(quelle, { signal: abbruch.signal }); }
+  finally { clearTimeout(uhr); }
+  if (!r.ok) throw new Error(quelle + ": HTTP " + r.status);
+  const roh = await r.json();
+  const arr = (j) => { try { const v = JSON.parse(j || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
+  HUNDE = roh.map((h) => ({
+    id: h.id, hund: h.dog_name, rasse: h.dog_breed, alter: Number(h.dog_age),
+    groesse: h.dog_size, energie: h.dog_energy, bio: h.dog_bio || "",
+    halter: h.owner_name, halterAlter: h.owner_age ? Number(h.owner_age) : null,
+    halterBio: h.owner_bio || "", zeiten: arr(h.owner_walk_times),
+    viertel: h.neighborhood, vertraeglich: arr(h.dog_compat), spiel: arr(h.dog_play),
+    geschlecht: h.dog_gender, kastriert: h.dog_neutered, foto: h.foto,
+  }));
+}
+
+// ---------- Passung (Fairness-Gesetz: Geschlecht/Foto/Rasse zählen NIE) ----------
+function passung(k) {
+  const ich = S.profil;
+  const gruende = [];
+  let p = 0, max = 0;
+  // Früh, weil schon der erste Grund davon abhängt: „auf Augenhöhe beim Toben"
+  // ist für einen Hund, der Zeit braucht, genau die Szene, die verhindert werden
+  // soll - die Karte verkaufte damit die Gefahr als Grund, warum es passt.
+  const ichVorsichtig = (ich.vertraeglich || []).includes("vorsichtig");
+  const sd = Math.abs((SIZE_RANK[k.groesse] ?? 1) - (SIZE_RANK[ich.groesse] ?? 1));
+  p += (1 - sd / 3) * 22; max += 22;
+  // „beim Toben" nur, wenn KEINE Seite Zeit braucht - sonst beschreibt der Grund
+  // genau die Szene, die vermieden werden soll (galt zuerst nur für die eigene
+  // Seite; der Raufer-Halter las bei einem vorsichtigen Hund weiter vom Toben).
+  const keineSeiteVorsichtig = !(ich.vertraeglich || []).includes("vorsichtig") && !(k.vertraeglich || []).includes("vorsichtig");
+  if (sd === 0) gruende.push(keineSeiteVorsichtig
+    ? "Gleiche Größenklasse - auf Augenhöhe beim Toben"
+    : "Gleiche Größenklasse - auf Augenhöhe, ohne Übergewicht auf einer Seite");
+  const ed = Math.abs((ENERGY_RANK[k.energie] ?? 1) - (ENERGY_RANK[ich.energie] ?? 1));
+  p += (1 - ed / 2) * 22; max += 22;
+  // "beide viel energie" war kaputtes Deutsch (Flotten-Fund) - Adjektive statt Label.
+  if (ed === 0) gruende.push("Gleiches Tempo - " + ({ niedrig: "beide gemütlich unterwegs", mittel: "beide im mittleren Gang", hoch: "beide voller Energie" }[k.energie] || "gleich viel Dampf"));
+  const spiel = k.spiel.filter((s) => ich.spiel.includes(s));
+  p += (spiel.length ? 1 : ich.spiel.length ? 0.4 : 0.5) * 18; max += 18;
+  // „Lieber solo" ist keine Spielweise, die man gemeinsam mag - als Aufzählungsglied
+  // ergab es „Beide mögen Schnüffeln und Lieber solo" (Flotten-Fund).
+  const gemeinsam = spiel.filter((s) => s !== "solo");
+  if (gemeinsam.length) gruende.push("Beide mögen " + gemeinsam.slice(0, 2).map((s) => L(SPIEL, s)).join(" und "));
+  else if (spiel.includes("solo")) gruende.push("Beide sind lieber für sich - das passt zusammen");
+  // Verträglichkeit: ALLE sieben Angaben zählen, nicht nur „Mag andere Hunde".
+  //
+  // Bis 21.08. fragte die Zeile darunter ausschließlich `andere_hunde` ab. Gemessen
+  // über alle 30 Beispielprofile hieß das: sechs der sieben Chips bewegten exakt
+  // 0 Punkte - darunter „Braucht Zeit zum Warmwerden", der einzige Weg, die
+  // Unsicherheit des eigenen Hundes zu benennen. Über den Chips steht „ehrlich
+  // hilft beim Matchen"; wer ehrlich war, bekam dieselben Karten wie jemand ohne
+  // Angabe und rutschte gegenüber „mag alle" sogar nach hinten. Ein Angsthund
+  // wurde damit systematisch zu den stürmischsten Hunden im Deck sortiert.
+  const meineV = ich.vertraeglich || [], seineV = k.vertraeglich || [];
+  // „Mag ähnlich große Hunde" und „Braucht Zeit" sind keine Gemeinsamkeiten, die
+  // man teilt - sie sagen etwas über den PASSENDEN GEGENÜBER. Als Deckung
+  // gezählt wirkten sie rückwärts: wer „ähnlich groß" ankreuzte, verlor bei
+  // gleich großen Hunden ohne diesen Chip Punkte (Rückkehr-Fund Miriam, −5 bei
+  // Mochi und Rocky). Sie werden deshalb getrennt behandelt - siehe unten.
+  const EIGENSCHAFTEN = ["andere_hunde", "kinder", "katzen", "menschen", "freilauf"];
+  const meineE = meineV.filter((v) => EIGENSCHAFTEN.includes(v));
+  const vertraeglichGemeinsam = meineE.filter((v) => seineV.includes(v));
+  const beideHundevertraeglich = seineV.includes("andere_hunde") && meineV.includes("andere_hunde");
+  // Anteilig an dem, was ICH angegeben habe. Wer nichts angibt, bekommt den
+  // neutralen Wert statt einer Strafe - die App soll niemanden zum Ankreuzen zwingen.
+  const vDeckung = meineE.length === 0 ? 0.6 : vertraeglichGemeinsam.length / meineE.length;
+  p += (0.4 + 0.6 * vDeckung) * 16; max += 16;
+  // „Mag ähnlich große Hunde": wirkt auf die GRÖSSE des Gegenübers, nicht auf
+  // seine Chips. Immer addiert (auch neutral), damit die Nenner gleich bleiben.
+  const willAehnlich = meineV.includes("aehnliche_groesse");
+  p += (willAehnlich ? (sd === 0 ? 1 : sd === 1 ? 0.5 : 0) : 0.6) * 8; max += 8;
+  if (willAehnlich && sd === 0) gruende.push("Ähnlich groß - genau, was du dir wünschst");
+  if (beideHundevertraeglich) gruende.push("Beide mögen andere Hunde");
+  else if (vertraeglichGemeinsam.length) gruende.push("Gemeinsam: " + vertraeglichGemeinsam.slice(0, 2).map((v) => L(VERTRAEGLICH, v)).join(" und "));
+  else if (seineV.includes("andere_hunde")) gruende.push("Verträglich mit anderen Hunden");
+
+  // Umgangsform: „Braucht Zeit zum Warmwerden" ist ein Schutzsignal, kein Merkmal.
+  // Es lenkt die Auswahl, statt nur auf der Karte zu stehen. Der Wert wird IMMER
+  // addiert (auch neutral), sonst hätten Karten verschieden große Nenner und die
+  // Prozente wären untereinander nicht vergleichbar.
+  const erVorsichtig = seineV.includes("vorsichtig");
+  // Stürmisch/ruhig für BEIDE Seiten: die Warnung hing nur an MEINEM Chip - der
+  // Halter eines Raufers sah bei einem „Braucht Zeit"-Hund keinerlei Hinweis und
+  // sogar „auf Augenhöhe beim Toben" (Rückkehr-Fund HOCH: die Warnung existierte
+  // nur auf dem Bildschirm dessen, der sie schon kennt).
+  const erStuermisch = (ENERGY_RANK[k.energie] ?? 1) >= 2 || (k.spiel || []).includes("raufen");
+  const ichStuermisch = (ENERGY_RANK[ich.energie] ?? 1) >= 2 || (ich.spiel || []).includes("raufen");
+  const erRuhig = (ENERGY_RANK[k.energie] ?? 1) <= 1 && !(k.spiel || []).includes("raufen");
+  const ichRuhig = (ENERGY_RANK[ich.energie] ?? 1) <= 1 && !(ich.spiel || []).includes("raufen");
+  // Symmetrisch: es zählt die Paarung. Vorsicht auf einer Seite + Sturm auf der
+  // anderen ist der schlechteste Fall - egal, wer von beiden „ich" ist.
+  const stuermisch = erStuermisch;   // fürs Deck-Sortieren aus meiner Sicht (bleibt für Hinweise unten)
+  const umgang = (ichVorsichtig && erVorsichtig) ? 1
+    : (ichVorsichtig && erStuermisch) || (erVorsichtig && ichStuermisch) ? 0
+    : (ichVorsichtig && erRuhig) || (erVorsichtig && ichRuhig) ? 0.9
+    : (ichVorsichtig || erVorsichtig) ? 0.45
+    : 0.75;
+  p += umgang * 14; max += 14;
+  if (ichVorsichtig && erVorsichtig) gruende.push("Beide brauchen Zeit zum Warmwerden - kein Druck von beiden Seiten");
+  else if (ichVorsichtig && erRuhig) gruende.push("Ruhiges Gegenüber - gut für einen Hund, der Zeit braucht");
+  else if (erVorsichtig && ichRuhig) gruende.push(`${k.hund} braucht Zeit zum Warmwerden - euer ruhiges Tempo hilft dabei`);
+
+  // Lebensphase: ein fünf Monate alter Welpe und ein erwachsener Kraftpaket-Rüde
+  // sind kein 100-%-Match, egal wie gut Größe und Energie rechnerisch passen.
+  // Das Alter stand im Profil, floss aber in keine einzige Zeile der Rechnung ein.
+  const phase = (a) => { const z = Number(a); return !Number.isFinite(z) ? "erwachsen" : z < 1 ? "welpe" : z >= 9 ? "senior" : "erwachsen"; };
+  const meinePhase = phase(ich.alter), seinePhase = phase(k.alter);
+  const phasenWert = meinePhase === seinePhase ? 1
+    : (meinePhase === "welpe" || seinePhase === "welpe")
+      ? ((meinePhase === "senior" || seinePhase === "senior") ? 0.35 : (stuermisch ? 0.3 : 0.6))
+      : 0.7;
+  p += phasenWert * 10; max += 10;
+  if (meinePhase === seinePhase && meinePhase === "welpe") gruende.push("Zwei Welpen - gleiches Lerntempo");
+  else if (meinePhase === seinePhase && meinePhase === "senior") gruende.push("Beide im gemütlichen Alter");
+  // Nähe aus der ECHTEN Entfernung statt aus binären Zonen - sonst widersprach der
+  // Grund („Gleiche Ecke der Stadt") der km-Zahl auf derselben Karte.
+  const km = distanzKm(k.viertel, ich.viertel);
+  const naehe = km == null ? 0.5 : Math.max(0, Math.min(1, 1 - km / 4));
+  p += naehe * 12; max += 12;
+  if (k.viertel === ich.viertel) gruende.push("Gleiches Viertel - kurzer Weg zur Wiese");
+  // „ca." gehört hierher wie an jede andere Viertel-Entfernung: der Wert ist eine
+  // Luftlinie zwischen zwei Viertel-Mittelpunkten, keine gemessene Strecke. Der
+  // Über-Text verspricht ausdrücklich, dass ÜBERALL „ca." davorsteht - an dieser
+  // einen Stelle stimmte das nicht (die Karten-Meta über fmtKm war immer korrekt).
+  else if (km != null && km <= 2) gruende.push("Nur ca. " + String(km).replace(".", ",") + " km auseinander");
+  // „Flexibel" ist ein Joker, kein Zeitfenster: fünf Beispiel-Profile führen nur
+  // diesen Wert und verloren dadurch gegen jeden (Flotten-Fund).
+  const flexibel = k.zeiten.includes("flexibel") || (ich.zeiten || []).includes("flexibel");
+  const zeiten = k.zeiten.filter((z) => z !== "flexibel" && ich.zeiten.includes(z));
+  p += (zeiten.length || flexibel ? 1 : ich.zeiten.length ? 0.5 : 0.5) * 10; max += 10;
+  if (zeiten.length) gruende.push("Zur gleichen Zeit unterwegs (" + zeiten.slice(0, 2).map((z) => L(ZEITEN, z).toLowerCase()).join(", ") + ")");
+  else if (flexibel) gruende.push("Zeitlich flexibel - das findet sich");
+  // Sicherheits-Hinweis SEPARAT anhängen statt in den Gründen mitzählen - sonst
+  // schnitt slice(0,4) ihn genau bei den besten Matches weg (Flotten-Fund: je mehr
+  // Gründe, desto eher fehlte ausgerechnet die Leinen-Warnung).
+  const ergebnis = gruende.slice(0, 3);
+
+  // Temperament und Größe: die App hatte GENAU EINEN Warn-Kanal (Kastration) und
+  // schwieg ausgerechnet bei dem Risiko, das real ist. Schlimmer noch: bei
+  // maximalem Energieabstand stand als Grund „Gleiche Größenklasse - auf Augenhöhe
+  // beim Toben" auf der Karte. Ein Angsthund bekam die Gefahr als Passungsgrund
+  // verkauft. Wenn die App bei „unkastriert" laut wird und hier schweigt, weiß
+  // niemand mehr, was ihr Schweigen bedeutet.
+  if (ichVorsichtig && erStuermisch)
+    ergebnis.push(`Hinweis: ${k.hund} ist temperamentvoll unterwegs - bei einem Hund, der Zeit braucht, das erste Treffen ruhig und an der Leine beginnen`);
+  else if (erVorsichtig && ichStuermisch)
+    ergebnis.push(`Hinweis: ${k.hund} braucht Zeit zum Warmwerden - lasst ${ich.hund} das erste Treffen an der Leine beginnen und gebt ${k.hund} Raum`);
+  else if (ed === 2)
+    ergebnis.push(`Hinweis: sehr unterschiedliches Tempo (${L(ENERGIEN, ich.energie).toLowerCase()} und ${L(ENERGIEN, k.energie).toLowerCase()}) - plant lieber einen ruhigen Spaziergang als eine Tobe-Runde`);
+  if (sd >= 2)
+    ergebnis.push(`Hinweis: deutlicher Größenunterschied (${L(GROESSEN, ich.groesse)} und ${L(GROESSEN, k.groesse)}) - beim ersten Treffen aufeinander aufpassen`);
+  // Nur wo er etwas sagt: auf allen 30 Karten stand derselbe Welpen-Satz - ein
+  // Hinweis, der immer da ist, wird überlesen (Rückkehr-Fund: Fix übertreibt).
+  // Beim ruhigen, gleich großen Erwachsenen ist ein Welpe kein Risiko.
+  if ((meinePhase === "welpe") !== (seinePhase === "welpe")) {
+    const drueben = meinePhase === "welpe" ? { stuermisch: erStuermisch, gross: sd >= 2 } : { stuermisch: ichStuermisch, gross: sd >= 2 };
+    if (drueben.stuermisch || drueben.gross)
+      ergebnis.push(meinePhase === "welpe"
+        // Der fremde Hund wurde benannt, der eigene nicht - ausgerechnet in dem
+        // Satz, der vor einer Gefahr warnt, und auf einem Schirm, auf dem der Name
+        // zwei Zeilen höher steht (Zielnutzer-Fund Sonja, 25.08.).
+        ? `Hinweis: ${k.hund} ist ${drueben.stuermisch ? "temperamentvoll" : "deutlich größer"} und ${ich.hund} noch ein Welpe - kurze, ruhige Begegnungen, ${ich.hund} darf jederzeit raus`
+        : `Hinweis: ${k.hund} ist noch ein Welpe - ${ich.hund} sollte das erste Treffen an der Leine beginnen`);
+  }
+
+  // Der Hinweis hing allein am Geschlecht des Gegenübers - ausgerechnet die
+  // Kombination unkastrierter Rüde + unkastrierte Hündin (Läufigkeit!) fiel
+  // deshalb durch (Flotten-Fund). Jetzt zählt die Paarung, nicht eine Seite.
+  if (k.kastriert === 0) {
+    const beideOffen = ich.kastriert === "nein" && ich.hundGeschlecht;
+    if (beideOffen && ich.hundGeschlecht === "ruede" && k.geschlecht === "ruede")
+      ergebnis.push("Hinweis: zwei unkastrierte Rüden - erstes Treffen unbedingt an der Leine");
+    else if (beideOffen && ich.hundGeschlecht !== k.geschlecht)
+      ergebnis.push("Hinweis: beide unkastriert, Rüde und Hündin - plant das erste Treffen an der Leine und denkt an die Läufigkeit");
+    else if (beideOffen)
+      ergebnis.push("Hinweis: beide unkastrierte Hündinnen - erstes Treffen ruhig an der Leine beginnen");
+    else
+      ergebnis.push(`Hinweis: ${k.geschlecht === "huendin" ? "unkastrierte Hündin" : "unkastrierter Rüde"} - erstes Treffen an der Leine anfangen`);
+  }
+  return { score: Math.round((p / max) * 100), gruende: ergebnis };
+}
+
+// ---------- Werkzeug ----------
+const $ = (sel) => document.querySelector(sel);
+const el = (h) => { const d = document.createElement("div"); d.innerHTML = h.trim(); return d.firstElementChild; };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+// Alters-Anzeige deutsch: 0.5 heißt bei uns 0,5.
+// Ein Hundealter ist eine Zahl mit höchstens einer Nachkommastelle. „1e-7" stand
+// wörtlich auf der Profilkarte („Balu (1e-7) & Felix (34)"), weil String(a) die
+// Eingabe roh durchreichte; auch „0,001" kam durch (das wären acht Stunden).
+// Der Skeptiker hat den Fund zu Recht heruntergestuft - die Grenze 0-25 gibt es -,
+// aber was die Karte zeigt, muss trotzdem ein Alter sein (30.08.).
+// NUR FÜRS ANZEIGEN. Wer sie ins Eingabefeld zurückschreibt, macht aus „0,5" den
+// Text „unter 1" - und die Pflichtfeld-Prüfung lehnt ihn ab mit „Es fehlt noch:
+// das Alter", obwohl das Feld sichtbar gefüllt ist. Damit konnte niemand mit einem
+// Welpen sein Profil je wieder speichern (Rückkehr-Fund, 30.08.).
+const fmtAlter = (a) => {
+  const z = Number(a);
+  if (!Number.isFinite(z)) return "?";
+  if (z > 0 && z < 1) return "unter 1";
+  return String(Math.round(z * 10) / 10).replace(".", ",");
+};
+const paarName = (k) => `${k.hund} (${fmtAlter(k.alter)}) & ${k.halter}${k.halterAlter ? ` (${k.halterAlter})` : ""}`;
+// Lange Hundenamen sprengen sonst die Aktions-Buttons (30 Zeichen sind erlaubt).
+const kurzName = (n) => (n && n.length > 14) ? n.slice(0, 13) + "…" : n;
+// Beispiel-Profile korrekt ansprechen: Hündinnen sind nicht "er" (Flotten-Fund).
+const erSie = (k) => k.geschlecht === "huendin" ? "sie" : "er";
+// Pfote als Inline-SVG - das DESIGNSHEET verbietet Emojis im UI, und der
+// Profil-Avatar war das einzige (🐾), ausgerechnet im Regelfall „kein Foto".
+const PFOTE_SVG = `<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="var(--ink2)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="5.4" cy="10.6" rx="1.9" ry="2.4"/><ellipse cx="9.8" cy="7.4" rx="2" ry="2.5"/><ellipse cx="14.6" cy="7.4" rx="2" ry="2.5"/><ellipse cx="18.9" cy="10.6" rx="1.9" ry="2.4"/><path d="M12.2 11.6c-2.9 0-5.5 2.3-5.5 5 0 1.9 1.5 3.2 3.3 3.2 1 0 1.5-.4 2.2-.4s1.2.4 2.2.4c1.8 0 3.3-1.3 3.3-3.2 0-2.7-2.6-5-5.5-5z"/></svg>`;
+let bandTimer = null;
+// Das Band liegt bewusst OBEN (unten lag es auf dem iPhone SE genau auf
+// „Weiterschnüffeln" und erzeugte damit die Fehltipps, die es heilt). Oben lief es
+// aber quer durch die BEISPIEL-Marke und die Passungs-Plakette der Karte: nach
+// jedem Weiterschnüffeln, acht Sekunden lang, auf dem meistbenutzten Bildschirm -
+// vom Etikett blieb „BEISPI" (Zielnutzer-Fund Kollateralprüfung, 25.08.).
+// Deshalb GEMESSEN statt geraten: unter die Kartenkopfzeile, wenn es eine gibt.
+// Ein fester Abstand wäre wieder falsch, sobald das Willkommensband oder eine
+// größere Systemschrift die Karte verschiebt.
+function bandSetzen(b) {
+  // GANZ NACH VORN, nicht ans Ende. Das Band steht position:fixed, seine Lage im
+  // Dokument aendert am Bild nichts - wohl aber an der Tab-Reihenfolge. Am Ende von
+  // body angehaengt war der Rueckweg „Zurueckholen" per Tastatur erst nach der
+  // ganzen Seite erreichbar, und er verschwindet nach 8 Sekunden: praktisch also
+  // gar nicht (Zielnutzer-Fund 06.09.). Vorn ist er der erste Tab-Stopp.
+  document.body.insertBefore(b, document.body.firstChild);
+  const karte = document.querySelector(".swipe");
+  if (!karte) return;
+  // Der Anker sind die beiden Plaketten oben auf dem Foto. Das Foto ist seit dem
+  // Ein-Screen-Umbau (16.10.2026) die ganze Karte: als Anker legte das Band sich
+  // ans untere Ende, auf Name und Knöpfe. Name und Rasse stehen unten, das Band
+  // sitzt direkt unter der Kopfreihe und lässt sie frei.
+  const oben = [karte.querySelector(".badge"), karte.querySelector(".beispiel")]
+    .filter(Boolean).map((e) => e.getBoundingClientRect().bottom);
+  if (!oben.length) return;
+  const unten = Math.max(...oben) + 8;
+  // Nur nach UNTEN korrigieren: liegt die Kopfzeile ohnehin tiefer als das Band,
+  // bleibt der Standardplatz - sonst würde das Band ins Nichts wandern.
+  if (unten > b.getBoundingClientRect().top) b.style.top = Math.round(unten) + "px";
+}
+function statusBand(text) {
+  document.querySelectorAll(".status-band").forEach((x) => x.remove());
+  const b = el(`<p class="status-band" role="status">${esc(text)}</p>`);
+  bandSetzen(b);
+  if (bandTimer) clearTimeout(bandTimer);
+  bandTimer = setTimeout(() => b.remove(), 5000);
+}
+// Wie statusBand, aber mit einem Weg zurück. Ein Fehltipp beim Wischen war bisher
+// endgültig: das Profil war für den Tag weg, ohne Rückfrage und ohne Rückweg.
+// Und ein Doppeltipp verwarf sogar ZWEI Profile - der Schutz hing an der Karte,
+// die beim Neuaufbau ohnehin ersetzt wird, und konnte deshalb nie greifen
+// (gemessen bei 0, 60, 150 und 300 ms Abstand: immer zwei).
+// Meldung, die den nächsten Tabwechsel überleben soll (siehe wechsle()).
+let bandNachWechsel = null;
+function statusBandMitZurueck(text, knopftext, tun) {
+  document.querySelectorAll(".status-band").forEach((x) => x.remove());
+  const b = el(`<p class="status-band" role="status">${esc(text)}
+    <button type="button" class="band-zurueck">${esc(knopftext)}</button></p>`);
+  bandSetzen(b);
+  const knopf = b.querySelector(".band-zurueck");
+  // Auch die BENUTZUNG des Rueckwegs darf nicht auf BODY enden: der Streifen
+  // entfernt sich selbst, und mit ihm der Knopf, auf dem der Fokus stand.
+  knopf.onclick = () => { b.remove(); tun(); fokusNach("#a-nein"); };
+  // Den Fokus HERGEBEN, wenn ihn gerade niemand haelt. Der Browser setzt Tab dort
+  // fort, wo zuletzt geklickt wurde - die Lage im Dokument half deshalb nicht: der
+  // Rueckweg lag elf Tab-Schritte entfernt und verfaellt nach acht Sekunden, war
+  // per Tastatur also praktisch nicht erreichbar (Zielnutzer-Fund 06.09.). Steht
+  // der Fokus dagegen auf BODY - nach einem Wisch der Normalfall -, gehoert er
+  // hierher. Wer gerade woanders navigiert, wird NICHT unterbrochen.
+  const leer = typeof document !== "undefined"
+    && (!document.activeElement || document.activeElement === document.body);
+  if (leer && knopf.focus) knopf.focus({ preventScroll: true });
+  if (bandTimer) clearTimeout(bandTimer);
+  // Länger als das stille Band: hier muss man noch reagieren können. Und wenn die
+  // Frist ablaeuft, waehrend der Fokus auf dem Knopf steht, faellt er sonst still
+  // auf BODY - der Streifen loescht sich selbst unter dem Finger weg
+  // (Zielnutzer-Fund 06.09.). Dasselbe Muster wie bei den Zoom-Knoepfen.
+  bandTimer = setTimeout(() => {
+    const hatte = typeof document !== "undefined" && document.activeElement === knopf;
+    b.remove();
+    if (hatte) fokusNach("#a-nein");
+  }, 8000);
+}
+// Escape schließt Overlays zuverlässig: der Handler hängt am Dokument und geht
+// mit dem Overlay wieder weg (ein Handler am Overlay selbst verpasst jeden
+// Tastendruck, sobald der Fokus im body liegt).
+function escFalle(overlay, zu) {
+  const h = (e) => { if (e.key === "Escape") { document.removeEventListener("keydown", h); zu(); } };
+  document.addEventListener("keydown", h);
+  new MutationObserver((_, b) => {
+    if (!document.body.contains(overlay)) { document.removeEventListener("keydown", h); b.disconnect(); }
+  }).observe(document.body, { childList: true });
+}
+// Jede Chip-Gruppe braucht einen NAMEN. Als role="group" ohne Beschriftung war sie
+// im Barrierefreiheits-Baum eine namenlose Gruppe: neun davon im Onboarding, und
+// wer hineinspringt, weiss nicht, worum es geht (Zielnutzer-Fund 06.09.).
+const CHIP_FRAGE = { groesse: "Größenklasse", energie: "Wie viel Dampf?",
+  spiel: "Spielt am liebsten", vertraeglich: "Verträglich mit", zeiten: "Wann unterwegs",
+  kastriert: "Kastriert", dwtage: "Tage", dwzeiten: "Zeit", swstadt: "Stadt", swviertel: "Viertel", gassiroute: "Runde wählen", gassizeit: "Wann?", gassibudget: "Wie viel Zeit?" };
+function chipGruppe(name, optionen, gewaehlt, mehrfach) {
+  const frage = CHIP_FRAGE[name] || name;
+  return `<div data-chips="${name}" role="group" aria-label="${esc(frage)}">` + optionen.map(([w, l]) =>
+    `<button type="button" class="chip ${gewaehlt.includes(w) ? "chip-on" : ""}" aria-pressed="${gewaehlt.includes(w)}" data-wert="${w}">${esc(l)}</button>`).join("") + `</div>`;
+}
+function chipsLesen(wurzel, name) {
+  return [...wurzel.querySelectorAll(`[data-chips="${name}"] .chip-on`)].map((c) => c.dataset.wert);
+}
+// Fehler freundlich UND präzise: erstes Problemfeld markieren + ansteuern. Auch
+// Chip-Gruppen (Flotten-Fund: fehlende Größenklasse wurde weder markiert noch
+// angesteuert - der Fehlertext stand da, das Feld blieb unsichtbar weiter oben).
+// probleme: [selektor, text, art] - art "passt" heißt: der Wert steht da, liegt nur
+// außerhalb der Grenze. „Es fehlt noch: dein Alter" schickte den Nutzer sonst auf
+// die Suche nach einem leeren Feld, obwohl 17 drinstand (Flotten-Fund).
+// Markierung eines Feldes entfernen, sobald der Nutzer es anfasst.
+function fehlerRaeumen(el2) {
+  const feld = el2 && el2.closest && el2.closest(".feld"); if (!feld) return;
+  feld.classList.remove("zeigt-fehler");
+  feld.querySelectorAll(".feld-fehler").forEach((x) => x.remove());
+  // Auch den roten Sammeltext oben: er zählte weiter Lücken auf, die der Nutzer
+  // sichtbar gefüllt hatte. Er verschwindet, sobald kein Feld mehr markiert ist.
+  const m2 = $("main"), sammel = $("#f-fehler");
+  if (sammel && m2 && !m2.querySelector(".feld.zeigt-fehler")) { sammel.textContent = ""; sammel.style.display = "none"; }
+}
+function fehlerZeigen(m, probleme) {
+  const f = $("#f-fehler"); f.style.display = "";
+  const fehlt = probleme.filter((p) => p[2] !== "passt").map((p) => p[1]);
+  const passt = probleme.filter((p) => p[2] === "passt").map((p) => p[1]);
+  f.textContent = [fehlt.length ? "Fast! Es fehlt noch: " + fehlt.join(", ") + "." : "Fast!",
+    passt.length ? passt.join(" ") : ""].filter(Boolean).join(" ");
+  m.querySelectorAll(".feld").forEach((x) => x.classList.remove("zeigt-fehler"));
+  m.querySelectorAll(".feld-fehler").forEach((x) => x.remove());
+  const erstes = probleme.find((p) => p[0]);
+  if (!erstes) return;
+  const ziel = $(erstes[0]); if (!ziel) return;
+  const feld = ziel.closest(".feld"); if (feld) feld.classList.add("zeigt-fehler");
+  // Das Datei-Feld ist unsichtbar (der Knopf ist sein Label): Fokus darauf zeigte nichts. Wie bei Chips den Grund daneben schreiben.
+  if (ziel.matches("input,textarea") && ziel.type !== "file") { ziel.focus(); return; }
+  // Chip-Gruppe: markieren, ansteuern UND den Grund direkt daneben schreiben - der
+  // gemeinsame Fehlertext stand beim Scrollen 484 px unter der Falz (Flotten-Fund).
+  const chip = ziel.type === "file" ? ziel : ziel.querySelector(".chip"); if (chip) chip.focus();
+  if (feld) feld.appendChild(el(`<p class="fehler feld-fehler" style="margin:7px 0 0">Hier fehlt noch ${esc(erstes[1])}.</p>`));
+  ziel.scrollIntoView({ block: "center" });
+}
+function chipsVerdrahten(wurzel, mehrfachNamen, abwaehlbarNamen = []) {
+  wurzel.querySelectorAll("[data-chips]").forEach((g) => {
+    const mehrfach = mehrfachNamen.includes(g.dataset.chips);
+    // Optionale Einfach-Felder (Geschlecht, Kastriert) müssen sich wieder LEEREN
+    // lassen - sonst ist ein versehentliches "Ja" für immer im Profil (Flotten-Fund).
+    const abwaehlbar = abwaehlbarNamen.includes(g.dataset.chips);
+    g.addEventListener("click", (e) => {
+      const c = e.target.closest(".chip"); if (!c) return;
+      // Die Fehlermarkierung dieses Feldes räumen - sie widersprach sonst der
+      // gerade getroffenen Auswahl direkt daneben (Flotten-Fund).
+      const feld = g.closest(".feld");
+      if (feld) { feld.classList.remove("zeigt-fehler"); feld.querySelectorAll(".feld-fehler").forEach((x) => x.remove()); }
+      const warAn = c.classList.contains("chip-on");
+      if (!mehrfach) g.querySelectorAll(".chip").forEach((x) => { x.classList.remove("chip-on"); x.setAttribute("aria-pressed", "false"); });
+      // Pflichtfelder bleiben gesetzt (ein leeres Feld bringt niemandem etwas),
+      // abwählbare gehen bei erneutem Tap aus.
+      if (mehrfach) c.classList.toggle("chip-on");
+      else if (!(warAn && abwaehlbar)) c.classList.add("chip-on");
+      c.setAttribute("aria-pressed", String(c.classList.contains("chip-on")));
+    });
+  });
+}
+
+// ---------- Onboarding ----------
+// §3.3 der Investoren-Vorgabe: "jederzeit abbrechbar mit Speicherung". Der Entwurf
+// lebt unter eigenem Key und wird bei jeder Eingabe fortgeschrieben; nach dem
+// Abschluss (und beim Zurücksetzen) verschwindet er.
+const ENTWURF_KEY = "roodle-app-entwurf";
+// Zeitstempel mitschreiben: ein angefangenes BEARBEITEN wird beim nächsten Start
+// fortgesetzt (§3.3 gilt auch dort), aber nur für einen halben Tag - ein Entwurf
+// von letzter Woche soll die App nicht kapern.
+const entwurfSichern = (d) => { try { localStorage.setItem(ENTWURF_KEY, JSON.stringify({ ...d, _zeit: Date.now() })); } catch { /* voll */ } };
+let obListener = null; // AbortController der aktuell gerenderten Onboarding-Ansicht
+const entwurfLaden = () => { try { const d = JSON.parse(localStorage.getItem(ENTWURF_KEY) || "null"); return d && typeof d === "object" ? d : null; } catch { return null; } };
+const entwurfLoeschen = () => { try { localStorage.removeItem(ENTWURF_KEY); } catch { /* egal */ } };
+
+// Foto-Upload: lokal verkleinern (512 px, JPEG 0.8) - ein Muster für Hund UND Mensch.
+function fotoFeld(inputSel, vorschauSel, setzen, radius) {
+  const inp = $(inputSel); if (!inp) return;
+  inp.addEventListener("change", () => {
+    const datei = inp.files[0]; if (!datei) return;
+    const leser = new FileReader();
+    // HEIC, RAW, 0-Byte-Dateien: das Bild kam nie an, es passierte aber auch
+    // nichts - keine Vorschau, keine Meldung, nur der Dateiname im Feld.
+    const schiefgegangen = () => { inp.value = ""; statusBand("Dieses Bild konnten wir nicht öffnen - probier ein anderes (JPG oder PNG)."); };
+    leser.onerror = schiefgegangen;
+    leser.onload = () => {
+      const img = new Image();
+      img.onerror = schiefgegangen;
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        const sk = Math.min(1, 512 / Math.max(img.width, img.height));
+        c.width = Math.round(img.width * sk); c.height = Math.round(img.height * sk);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        const d = c.toDataURL("image/jpeg", 0.8);
+        setzen(d);
+        $(vorschauSel).innerHTML = '<img src="' + d + '" alt="Foto" style="width:56px;height:56px;border-radius:' + (radius || "50%") + ';object-fit:cover">';
+        // Der Knopf beschriftet sich mit: über einem schon gewählten Foto stünde
+        // sonst weiter „Foto auswählen", und der native Dateiname, der das früher
+        // sagte, ist jetzt versteckt.
+        const knopf = document.querySelector('label[for="' + inputSel.slice(1) + '"].datei-knopf');
+        if (knopf) knopf.textContent = "Anderes Foto wählen";
+      };
+      img.src = leser.result;
+    };
+    leser.readAsDataURL(datei);
+  });
+}
+
+// Vor einem leeren Kasten sitzen die meisten still - das ist der Grund, warum
+// Hinge Fragen statt Freitext stellt (alte roodle-Roadmap, Punkt 1: „im
+// Hunde-Kontext sogar stärker, über den Hund reden ist sozial risikofrei").
+// Hier bleibt es EIN Feld: die Chips schreiben nur den Anfang hinein, den Rest
+// tippt der Mensch. Kein zweites Pflichtfeld, keine neue Datenspalte.
+// Deutscher Genitiv bei Eigennamen: Namen auf s/ß/x/z bekommen nur den
+// Apostroph (Lukas' statt Lukass, Max' statt Maxs). Die Regel stand am 25.08.
+// nur in den Bio-Anfängen - eine Seite weiter fragte die App „Wer hält Lukass
+// Leine?" (Zielnutzer-Fund Sonja). Jetzt gibt es sie einmal, für alle Stellen.
+const gen = (name) => {
+  const n = String(name || "").trim();
+  return n ? (/[sßxz]$/i.test(n) ? n + "'" : n + "s") : "";
+};
+
+function bioAnfaenge(name) {
+  const n = (name || "").trim();
+  // Ohne Namen KEIN erfundener Ersatz: „Sein größtes Laster" landete wörtlich im
+  // Feld, wenn jemand den Chip vor dem Namen tippte - und der eingefügte Text ist
+  // danach die Eingabe des Menschen und lebt nicht mehr mit. Namenlose Anfänge
+  // altern nicht (Zielnutzer-Fund Timo, 25.08.).
+  if (!n) return ["Größtes Laster: ", "Taut auf, sobald ", "Bitte nicht, wenn ", "Am liebsten "];
+  return [
+    `${gen(n)} größtes Laster: `,
+    `${n} taut auf, sobald `,
+    `Bitte nicht, wenn `,
+    `Am liebsten `,
+  ];
+}
+
+function zeigeOnboarding(schritt = 0, entwurf = {}) {
+  const m = $("main");
+  document.body.classList.remove("deck-fest");
+  // Die Seitenueberschrift wird nur beim Tabwechsel gesetzt - im Onboarding gibt es
+  // keinen, und beim Profil-Bearbeiten stand danach noch „Profil" da. Ergebnis: eine
+  // LEERE h1 auf den ersten Bildschirmen (Zielnutzer-Funde 06.09.). Eine leere
+  // Ueberschrift ist schlimmer als keine: sie steht in der Gliederung und sagt nichts.
+  {
+    const t = $("#seitentitel");
+    if (t) t.textContent = ["Willkommen", "Dein Hund", "Du", "Fast fertig"][schritt] || "Profil anlegen";
+  }
+  // Die Entwurf-Sammler hängen an #main, das jeden Render überlebt - ohne Abbruch
+  // stapeln sie sich und der Schritt-1-Sammler greift auf Schritt 2 ins Leere
+  // (TypeError auf null.value; nach „Fertig" könnte ein Tastendruck im Chat sogar
+  // den gelöschten Entwurf wiederbeleben). Pro Render ein frisches Signal.
+  if (obListener) obListener.abort();
+  obListener = new AbortController();
+  const obSignal = obListener.signal;
+  // Jeder Schritt beginnt oben. Wer in Schritt 1 bis zum Weiter-Knopf gescrollt
+  // hatte (scrollY 749), landete in Schritt 2 mitten im Formular - die Überschrift
+  // stand 227 px ÜBER dem Bildrand, die erste Pflichtfrage war nicht zu sehen.
+  window.scrollTo({ top: 0, behavior: "instant" });
+  $("nav.leiste").style.display = "none";
+  $("#kopfrechts").textContent = "";
+  const stufen = ["", "Der Hund", "Du"];
+  // Beim BEARBEITEN sieht der Bildschirm aus wie ein Neuanfang: die Tab-Leiste
+  // ist weg, oben steht „Erst der Hund. Fangen wir bei ihm an." - und es gab
+  // keinen Weg zurück. Wer aus Versehen daraufgetippt hat, muss glauben, sein
+  // Profil sei gelöscht (Fund aus dem Zielnutzer-Durchlauf, 68-jährige Nutzerin).
+  const bearbeiten = !!entwurf._bearbeiten;
+  const abbruch = bearbeiten
+    ? `<button type="button" class="ob-abbruch" id="ob-abbruch">Abbrechen</button>`
+    : "";
+  const punkte = `<div class="stepper" aria-label="Schritt ${schritt} von 2">${abbruch}${[1, 2].map((i) =>
+    `<span class="stufe ${i < schritt ? "fertig" : i === schritt ? "an" : ""}">${stufen[i]}</span>`).join('<span class="steg" aria-hidden="true"></span>')}</div>`;
+
+  // Der Ausweg wird nach jedem Render neu verdrahtet - er steht in `punkte`, das
+  // in beiden Schritten ausgegeben wird. Nach dem Setzen von innerHTML, deshalb
+  // über einen Sammler am dauerhaften #main statt über getElementById direkt.
+  m.addEventListener("click", (e) => {
+    if (!e.target.closest("#ob-abbruch")) return;
+    entwurfLoeschen();
+    $("nav.leiste").style.display = "";
+    wechsle("profil");
+    statusBand("Änderungen verworfen - dein Profil ist unverändert.");
+  }, { signal: obSignal });
+
+  if (schritt === 0) {
+    m.innerHTML = "";
+    m.appendChild(el(`<div class="ob-schritt" style="text-align:center;padding:20px 6px">
+      <img src="assets/logo.png" alt="Zwei Hunde formen ein Herz" style="width:190px;height:auto;margin:6px auto 2px;display:block">
+      <h1 class="disp" style="font-size:2.875rem;margin:6px 0 2px;text-transform:lowercase">${MARKE}</h1>
+      <p class="claim" style="margin:0 0 10px">Find your pack<span class="punkt">.</span></p>
+      <p class="klein" style="max-width:300px;margin:0 auto">${GEGENUEBER ? "Die Community für glückliche Hunde und ihre Menschen. Reale Treffen, reale Runden - dein Rudel in deinem Viertel." : "Gassirunden für glückliche Hunde und ihre Menschen. Reale Runden in deiner Stadt; dein Rudel im Viertel kommt in einer späteren Version."}</p>
+      <div class="banner" style="text-align:left;margin:18px 0 0">
+        ${GEGENUEBER
+          ? `<b>Das ist echt:</b> Deine Gassirunden sind echt und sofort da. Die Profile zum Kennenlernen
+        sind gekennzeichnete Beispiele${S.profil ? ` aus ${esc(stadtName())}` : ""}, echtes Matching mit
+        Nachbarn kommt in einer späteren Version. Alles bleibt auf deinem Gerät.`
+          : `<b>Das ist echt:</b> Gassirunden in ${Object.keys(STAEDTE).length} deutschen Städten, mit Karte,
+        auch ohne Netz. Nachbarn finden und Hundetreffen kommen in einer späteren Version; bis dahin
+        zeigt dir ${MARKE} niemanden, den es nicht gibt. Alles bleibt auf deinem Gerät.`}
+      </div>
+      <button class="btn btn-sun btn-breit" style="margin-top:18px" id="los">Los geht's</button>
+      ${DOGWALKER && !S.profil ? `<p class="klein" style="margin:16px 0 6px">Du hast keinen Hund?</p>
+      <button class="btn btn-ghost btn-breit" id="dw-start">Dogwalker, ohne Hund</button>` : ""}
+    </div>`));
+    $("#los").onclick = () => zeigeOnboarding(1, entwurf);
+    if ($("#dw-start")) $("#dw-start").onclick = () => zeigeDogwalkerAnmeldung();
+    return;
+  }
+
+  if (schritt === 1) {
+    m.innerHTML = punkte + `<div class="ob-schritt">
+      <h2 class="disp" style="font-size:1.625rem;margin:0 0 2px">${bearbeiten ? "Dein Hund." : "Erst der Hund."}</h2>
+      <p class="klein" style="margin:0 0 18px">${bearbeiten
+        ? "Ändere, was du möchtest - alles andere bleibt, wie es ist."
+        : "Er ist die bessere Hälfte von euch beiden - fangen wir bei ihm an."}</p>
+      <div class="feld"><label for="f-hund">Wie heißt dein Hund? <span class="pflicht">*</span></label>
+        <input id="f-hund" maxlength="30" value="${esc(entwurf.hund || "")}" placeholder="Balu, Luna, Kartoffel …"></div>
+      <div class="feld"><label id="l-hundgeschlecht">Rüde oder Hündin? <span class="pflicht">*</span> <span class="optional">(zählt nicht für die Passung, nur für Sicherheitshinweise)</span></label>${chipGruppe("hundgeschlecht", HUND_GESCHLECHT, entwurf.hundGeschlecht ? [entwurf.hundGeschlecht] : [])}</div>
+      <div class="feld"><label id="l-kastriert">Kastriert? <span class="pflicht">*</span> <span class="optional">(Ehrlichkeit schützt beide Hunde)</span></label>${chipGruppe("kastriert", KASTRIERT, entwurf.kastriert ? [entwurf.kastriert] : [])}</div>
+      <div class="feld"><label for="f-hundfoto" id="l-hundfoto">Ein Foto von deinem Hund <span class="pflicht">*</span></label>
+        <input type="file" id="f-hundfoto" accept="image/*" class="datei-echt">
+        <label for="f-hundfoto" class="datei-knopf">${entwurf.hundFoto ? "Anderes Foto wählen" : "Foto auswählen"}</label>
+        <div id="f-hundfoto-vorschau" style="margin-top:6px">${entwurf.hundFoto ? '<img src="' + esc(entwurf.hundFoto) + '" alt="Hundefoto" style="width:56px;height:56px;border-radius:14px;object-fit:cover">' : ""}</div></div>
+      <div class="feld"><label for="f-rasse" id="l-rasse">Rasse - oder beste Mischung <span class="pflicht">*</span></label>
+        <input id="f-rasse" maxlength="40" value="${esc(entwurf.rasse || "")}" placeholder="Labrador, Mix, Weltklasse-Promenadenmischung …"></div>
+      <div class="feld"><label for="f-alter" id="l-alter">Wie alt? <span class="pflicht">*</span></label>
+        <input id="f-alter" inputmode="decimal" value="${Number.isFinite(entwurf.alter) ? esc(String(entwurf.alter).replace(".", ",")) : ""}" placeholder="in Jahren - 0,5 geht auch"></div>
+      <div class="feld"><label id="l-groesse">Größenklasse <span class="pflicht">*</span></label>${chipGruppe("groesse", GROESSEN, entwurf.groesse ? [entwurf.groesse] : [])}</div>
+      <div class="feld"><label id="l-energie">Wie viel Dampf? <span class="pflicht">*</span></label>${chipGruppe("energie", ENERGIEN, entwurf.energie ? [entwurf.energie] : [])}</div>
+      <div class="feld"><label>Spielt am liebsten … <span class="optional">(so viele du willst)</span></label>${chipGruppe("spiel", SPIEL, entwurf.spiel || [])}
+        <input id="f-spielfrei" maxlength="60" aria-label="Spielt am liebsten, in eigenen Worten" value="${esc(entwurf.spielFrei || "")}" placeholder="Oder in eigenen Worten: Frisbee, Verstecken …" style="margin-top:7px"></div>
+      <div class="feld"><label>Gut zu wissen <span class="optional">(ehrlich hilft beim Matchen)</span></label>${chipGruppe("vertraeglich", VERTRAEGLICH, entwurf.vertraeglich || [])}</div>
+      <div class="feld"><label for="f-hundbio" id="l-hundbio">Was sollte man über ${entwurf.hund ? esc(entwurf.hund) : "deinen Hund"} wissen? <span class="optional">(optional - hier ist Platz für alles, was kein Chip sagt)</span></label>
+        <textarea id="f-hundbio" maxlength="200" rows="2" placeholder="z. B. „Braucht einen Moment, dann wird sie weich. Bitte nicht frontal anlaufen.“">${esc(entwurf.hundBio || "")}</textarea>
+        <p class="klein" style="margin:8px 0 0">Satz anfangen, dann weiterschreiben:</p>
+        <div id="bio-anfaenge" style="margin-top:4px">${bioAnfaenge(entwurf.hund).map((a) => `<button type="button" class="chip" data-bioanfang="${esc(a)}">${esc(a)}</button>`).join("")}</div></div>
+      <p class="fehler" id="f-fehler" role="alert" style="display:none"></p>
+      <div class="aktionen">
+        <button class="btn btn-ghost" id="zurueck">Zurück</button>
+        <button class="btn btn-sun" id="weiter">Weiter</button>
+      </div>
+    </div>`;
+    // NUR die echten Mehrfachfelder - Geschlecht und Kastriert sind Entweder-oder
+    // (Flotten-Fund HOCH: als Mehrfachauswahl blieben Ja UND Nein gleichzeitig
+    // gedrückt, und gespeichert wurde still die DOM-erste Option statt der Korrektur).
+    chipsVerdrahten(m, ["spiel", "vertraeglich"], ["hundgeschlecht", "kastriert"]);
+    let hundFotoEntwurf = entwurf.hundFoto || null;
+    fotoFeld("#f-hundfoto", "#f-hundfoto-vorschau", (d) => { hundFotoEntwurf = d; entwurfSichern(sammel1()); }, "14px");
+    // Der kleine Zauber: sobald der Name da ist, redet die Seite den Hund direkt an.
+    const nameLebt = () => {
+      const n = $("#f-hund").value.trim();
+      $("#l-alter").innerHTML = (n ? `Wie alt ist ${esc(n)}?` : "Wie alt?") + ' <span class="pflicht">*</span>';
+      $("#l-energie").innerHTML = (n ? `Wie viel Dampf hat ${esc(n)}?` : "Wie viel Dampf?") + ' <span class="pflicht">*</span>';
+      // Bio-Label und Anfangs-Chips reden denselben Hund an. Vorher stand über
+      // dem Feld schon „Balu" und im Chip darunter noch „Sein größtes Laster" -
+      // die halb lebende Seite ist unangenehmer als eine ganz tote.
+      $("#l-hundbio").innerHTML = `Was sollte man über ${n ? esc(n) : "deinen Hund"} wissen? <span class="optional">(optional - hier ist Platz für alles, was kein Chip sagt)</span>`;
+      const kasten = $("#bio-anfaenge");
+      if (kasten) kasten.innerHTML = bioAnfaenge(n).map((a) => `<button type="button" class="chip" data-bioanfang="${esc(a)}">${esc(a)}</button>`).join("");
+      $("#weiter").textContent = n ? `Weiter mit ${kurzName(n)}` : "Weiter";
+    };
+    $("#f-hund").addEventListener("input", nameLebt);
+    nameLebt();
+    // Zurück nimmt die AKTUELLEN Feldwerte mit (Flotten-Fund HOCH: das eingefrorene
+    // entwurf-Objekt machte Willkommen→wieder rein zum Totalverlust - der erste
+    // Tastendruck überschrieb dann auch noch den localStorage-Entwurf mit Leere).
+    // Beim Bearbeiten eines bestehenden Profils heißt Zurück ehrlich "Abbrechen".
+    if (entwurf._bearbeiten && S.profil) {
+      $("#zurueck").textContent = "Abbrechen";
+      // Derselbe Knopf, dieselbe Beschriftung, dieselbe Rückmeldung: der obere
+      // Ausweg meldete „Änderungen verworfen", der untere tat dasselbe stumm -
+      // wer den unteren erwischte, bekam keine Bestätigung, dass sein Profil noch
+      // steht (Zielnutzer-Fund Kollateralprüfung, 25.08.).
+      $("#zurueck").onclick = () => {
+        entwurfLoeschen(); S.tab = "profil"; sichern(); starteApp();
+        statusBand("Änderungen verworfen - dein Profil ist unverändert.");
+      };
+    } else {
+      $("#zurueck").onclick = () => zeigeOnboarding(0, sammel1());
+    }
+    const sammel1 = () => ({ ...entwurf, schritt: 1,
+      hund: $("#f-hund").value.trim(), rasse: $("#f-rasse").value.trim(),
+      // Nur parsen, wenn etwas dasteht (Flotten-Fund): parseFloat("") ist NaN, und
+      // NaN überlebt `??` beim Rendern - nach Zurück stand wörtlich "NaN" im Feld.
+      alter: $("#f-alter").value ? parseFloat(String($("#f-alter").value).replace(",", ".")) : null,
+      groesse: chipsLesen(m, "groesse")[0] || null, energie: chipsLesen(m, "energie")[0] || null,
+      spiel: chipsLesen(m, "spiel"), spielFrei: $("#f-spielfrei") ? $("#f-spielfrei").value.slice(0, 60) : "", vertraeglich: chipsLesen(m, "vertraeglich"),
+      hundGeschlecht: chipsLesen(m, "hundgeschlecht")[0] || null,
+      kastriert: chipsLesen(m, "kastriert")[0] || null,
+      // Bewusst OHNE trim: ein Anfangs-Chip endet auf einem Leerzeichen, und
+      // genau dort soll der Cursor nach einem Neustart wieder stehen. Sauber
+      // geschnitten wird beim Abschluss, wo der Wert ins Profil geht.
+      hundBio: $("#f-hundbio") ? $("#f-hundbio").value.slice(0, 200) : "",
+      hundFoto: hundFotoEntwurf });
+    // Delegiert am Kasten, nicht am einzelnen Knopf: nameLebt() baut die Chips
+    // bei jedem Tastendruck im Namensfeld neu - Handler am Knopf wären dann weg.
+    // Der Kasten liegt näher am Ziel als #main, also läuft dieser Zweig VOR dem
+    // Entwurfs-Sammler unten, der das Feld liest.
+    const anfangKasten = $("#bio-anfaenge");
+    if (anfangKasten) anfangKasten.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-bioanfang]");
+      const t = $("#f-hundbio");
+      if (!b || !t) return;
+      // Nur Leerzeichen am Ende weg, keine Absätze: wer zwei Enter getippt hat,
+      // will den nächsten Anfang auf einer neuen Zeile (Zielnutzer-Fund Timo).
+      const vor = t.value.replace(/[ \t]+$/, "");
+      const anfang = b.dataset.bioanfang;
+      const neu = vor ? (/\n$/.test(vor) ? vor : vor + " ") + anfang : anfang;
+      // Ein Anfang, hinter den nichts mehr passt, ist kein Anfang. 15 Zeichen sind
+      // die kürzeste Ergänzung, die noch ein Satz ist („Mülleimer"). Und die
+      // Meldung sagt die WAHRE Zahl: vorher stand „200 Zeichen sind voll" über
+      // einem Feld mit 152 belegten Zeichen (Zielnutzer-Fund Timo).
+      if (neu.length + 15 > 200) {
+        statusBand(`Dafür ist kein Platz mehr - von 200 Zeichen sind ${t.value.length} belegt.`);
+        // Fokus zurück ins Feld: er klebte sonst auf dem Knopf, und alles
+        // Weitergetippte ging ins Leere (Zielnutzer-Fund Timo, schwer).
+        t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+        return;
+      }
+      t.value = neu;
+      // Cursor hinter den Anfang: es soll sofort weitergetippt werden können.
+      t.focus(); t.setSelectionRange(neu.length, neu.length);
+    });
+    // §3.3 "jederzeit abbrechbar MIT SPEICHERUNG": jede Eingabe landet im Entwurf.
+    m.addEventListener("input", (e) => { fehlerRaeumen(e.target); entwurfSichern(sammel1()); }, { signal: obSignal });
+    m.addEventListener("click", (e) => { if (e.target.closest(".chip")) entwurfSichern(sammel1()); }, { signal: obSignal });
+    // Jeder gerenderte Schritt stempelt sich selbst - sonst warf ein Reload nach
+    // "Zurück" den Nutzer wieder nach Schritt 2 (nur Schritt 2 stempelte beim Rendern).
+    entwurfSichern(sammel1());
+    $("#weiter").onclick = () => {
+      const d = sammel1();
+      // Freundlich UND präzise: erstes Problemfeld markieren + fokussieren,
+      // statt eine nackte Mängelliste auszurollen.
+      const probleme = [];
+      if (!d.hund) probleme.push(["#f-hund", "der Name"]);
+      if (!d.hundGeschlecht) probleme.push(['[data-chips="hundgeschlecht"]', "die Angabe Rüde oder Hündin"]);
+      if (!d.kastriert) probleme.push(['[data-chips="kastriert"]', "die Angabe zur Kastration"]);
+      if (!d.hundFoto) probleme.push(["#f-hundfoto", "ein Foto"]);
+      if (!d.rasse) probleme.push(["#f-rasse", "die Rasse"]);
+      if (!Number.isFinite(d.alter)) probleme.push(["#f-alter", "das Alter"]);
+      else if (d.alter < 0 || d.alter > 25) probleme.push(["#f-alter", "Beim Alter erwarten wir 0 bis 25 Jahre - magst du das nochmal prüfen?", "passt"]);
+      if (!d.groesse) probleme.push(['[data-chips="groesse"]', "die Größenklasse"]);
+      if (!d.energie) probleme.push(['[data-chips="energie"]', "der Dampf"]);
+      if (probleme.length) { fehlerZeigen(m, probleme); return; }
+      zeigeOnboarding(2, d);
+    };
+    return;
+  }
+
+  // Schritt 2: Halter - der Hundename aus Schritt 1 trägt durch.
+  const hn = esc(entwurf.hund || "deinem Hund");
+  // Die Stadtwahl lebt im ENTWURF, nicht im DOM. Sie stand vorher nur als
+  // chip-on in der Liste - und die wird beim Tippen im Suchfeld neu gebaut.
+  // Ein einziger weiterer Tastendruck nach der Wahl machte sie zunichte, und
+  // „Zurück, dann Weiter" ebenso (drei Personas unabhängig, 25.08.).
+  let stadtWahl = (entwurf.stadt && STAEDTE[entwurf.stadt]) ? entwurf.stadt : STADT_STANDARD;
+  // Schritt 1 wusste im Bearbeiten-Modus, dass hier nur geändert wird - Schritt 2
+  // begrüßte weiter zur Erstanmeldung („Und jetzt du.", „Los - Balu wartet").
+  // Derselbe Fluss darf nicht auf halber Strecke die Tonlage wechseln
+  // (Zielnutzer-Funde Sonja + Kollateralprüfung, 25.08.).
+  const aendern = !!(entwurf._bearbeiten && S.profil);
+  m.innerHTML = punkte + `<div class="ob-schritt">
+    <h2 class="disp" style="font-size:1.625rem;margin:0 0 2px">${aendern ? "Und du." : "Und jetzt du."}</h2>
+    <p class="klein" style="margin:0 0 18px">${aendern
+      ? "Ändere, was du möchtest - alles andere bleibt, wie es ist."
+      : "Am anderen Ende der Leine steht ein Mensch - ohne dich läuft hier nichts."}</p>
+    <div class="feld"><label for="f-name">Wer hält ${entwurf.hund ? esc(gen(entwurf.hund)) : "deinem Hund die"} Leine? <span class="pflicht">*</span></label>
+      <input id="f-name" maxlength="30" value="${esc(entwurf.name || "")}" placeholder="Dein Vorname reicht"></div>
+    <div class="feld"><label for="f-halteralter">Dein Alter <span class="pflicht">*</span></label>
+      <input id="f-halteralter" inputmode="numeric" value="${esc(entwurf.halterAlter ?? "")}" placeholder="${MARKE} ist ab 18">
+      <p class="klein" style="margin:5px 0 0">Steht auf eurer Karte, damit sich Gleichaltrige leichter finden.</p></div>
+    <div class="feld"><label for="f-bio">Kurz gesagt: Wer seid ihr? <span class="pflicht">*</span></label>
+      <input id="f-bio" maxlength="120" value="${esc(entwurf.bio || "")}" placeholder="Neu in ${esc(entwurf.viertel || VIERTEL_VON(stadtWahl)[0])}, ${hn} liebt lange Runden und ich guten Kaffee."></div>
+    <div class="feld"><label for="f-foto">Ein Foto von dir <span class="optional">(kannst du später nachreichen)</span></label>
+      <input type="file" id="f-foto" accept="image/*" class="datei-echt">
+      <label for="f-foto" class="datei-knopf">${entwurf.foto ? "Anderes Foto wählen" : "Foto auswählen"}</label>
+      <div id="f-foto-vorschau" style="margin-top:6px">${entwurf.foto ? '<img src="' + esc(entwurf.foto) + '" alt="Dein Foto" style="width:56px;height:56px;border-radius:50%;object-fit:cover">' : ""}</div></div>
+    ${stadtKeys().length > 1 ? `<div class="feld"><label for="f-stadtsuche">Eure Stadt <span class="pflicht">*</span></label>
+      ${stadtKeys().length > 8 ? `<input id="f-stadtsuche" placeholder="Stadt suchen - oder unten tippen" autocomplete="off" autocapitalize="words"
+        aria-label="Stadt suchen" style="margin-bottom:7px">` : ""}
+      <div id="stadt-liste">${chipGruppe("stadt", stadtAuswahl(entwurf.stadt || STADT_STANDARD, "").map((k) => [k, STAEDTE[k].name]), [entwurf.stadt || STADT_STANDARD])}</div>
+      <p class="klein" id="stadt-rest" style="margin:5px 0 0"></p></div>` : ""}
+    <div class="feld"><label>Euer Viertel <span class="pflicht">*</span></label><div id="viertel-feld">${chipGruppe("viertel", VIERTEL_VON(entwurf.stadt || STADT_STANDARD).map((v) => [v, v]), entwurf.viertel ? [entwurf.viertel] : [])}</div></div>
+    <div class="feld"><label>Wann zieht ihr meistens los? <span class="optional">(so grob - hilft beim Verabreden)</span></label>${chipGruppe("zeiten", ZEITEN, entwurf.zeiten || [])}</div>
+    <p class="fehler" id="f-fehler" role="alert" style="display:none"></p>
+    <div class="aktionen">
+      <button class="btn btn-ghost" id="zurueck">Zurück</button>
+      <button class="btn btn-sun" id="fertig">${aendern ? "Speichern" : `Los - ${esc(kurzName(entwurf.hund) || "dein Hund")} wartet`}</button>
+    </div>
+    <p class="klein" style="text-align:center;margin-top:12px">${aendern
+      ? "Änderungen bleiben auf diesem Gerät - wie alles andere auch."
+      : `Euer Profil bleibt auf diesem Gerät - kein Konto, kein Server. ${MARKE} ist ab 18.`}</p>
+  </div>`;
+  chipsVerdrahten(m, ["zeiten"]);
+  // Die Viertel gehören zur Stadt: nach einem Stadtwechsel muss die Liste neu
+  // gebaut werden - sonst stünde dort das Viertel der vorigen Stadt, und alle
+  // Entfernungen wären null. Delegiert am Kasten, weil chipGruppe ihn ersetzt.
+  // Suchfeld: filtert die Chips. Die getroffene Wahl überlebt das Filtern, weil
+  // sie aus dem Entwurf kommt und nicht aus dem DOM.
+  const suchfeld = $("#f-stadtsuche");
+  const stadtListe = $("#stadt-liste");
+  const stadtRest = $("#stadt-rest");
+  const stadtChipsNeu = () => {
+    if (!stadtListe) return;
+    const suche = suchfeld ? suchfeld.value : "";
+    const alleTreffer = stadtAuswahl(stadtWahl, suche);
+    const gekappt = Math.max(0, alleTreffer.length - 24);
+    const liste = alleTreffer.slice(0, 24);
+    // Findet die Suche nichts, ist der nächstgelegene Nachbar besser als eine
+    // leere Fläche - als ANTIPPBARER Chip, nicht nur als Satz. Ein Hinweis, den
+    // man nicht anfassen kann, ist auch nur eine Sackgasse mit mehr Worten.
+    // BEIDE Wege fragen, nicht einen VOR dem anderen. Der erste Entwurf ließ die
+    // Orts-Tabelle gewinnen - und weil es in Rheinland-Pfalz ein Dorf Birlenbach
+    // gibt, sagte die App „Birlenbach kennt roodle noch nicht, am nächsten liegt
+    // Koblenz", obwohl Birlenbach in ihrer EIGENEN Siegener Stadtteil-Liste steht.
+    // 103 Stadtteile waren so verleugnet, und wer den Chip antippte, meldete sich
+    // 100 km von zu Hause an (Zielnutzer-Fund Anke, 30.08.). Andersherum hätte
+    // Hamburgs Stadtteil „Neustadt" die zwölf gleichnamigen Orte verdrängt. Also
+    // sagt die App jetzt, was sie WEISS - notfalls beides.
+    const sucheDa = !!suche.trim() && !liste.length;
+    const nachbar = sucheDa ? nachbarStadt(suche) : null;
+    const ausViertel = sucheDa ? stadtteilTreffer(suche) : [];
+    const zeigen = (ausViertel.length || nachbar)
+      ? [...new Set([...ausViertel.map((x) => x.stadt),
+                     ...(nachbar ? (nachbar.stadt ? [nachbar.stadt] : nachbar.staedte) : [])])].slice(0, 6)
+      : liste;
+    stadtListe.innerHTML = chipGruppe("stadt", zeigen.map((k) => [k, STAEDTE[k].name]), [stadtWahl]);
+    // NUR die neue Gruppe verdrahten: chipsVerdrahten(m, …) haengt an JEDE
+    // Chip-Gruppe unter m einen weiteren Zuhoerer - nach dreimal Tippen im
+    // Suchfeld feuerte die Viertel-Wahl dreifach.
+    chipsVerdrahten(stadtListe, []);
+    // Ehrlich sagen, wie viele nicht zu sehen sind - statt eine vollständige
+    // Liste vorzutäuschen.
+    if (stadtRest) {
+      const rest = stadtKeys().length - liste.length;
+      stadtRest.textContent = !suche.trim()
+        ? (rest > 0 ? `Und ${rest} weitere - tipp oben den Namen ein.` : "")
+        : liste.length ? (gekappt ? `Und ${gekappt} weitere - tipp mehr vom Namen.` : "")
+        : stadtAntwortSatz(suche, ausViertel, nachbar);
+    }
+  };
+  if (suchfeld) suchfeld.addEventListener("input", () => { stadtChipsNeu(); entwurfSichern(sammel2()); });
+  stadtChipsNeu();
+  // Nachladen und danach EINMAL neu zeichnen: Wer schneller tippt als das Netz,
+  // sähe sonst bis zum nächsten Tastendruck den allgemeinen Satz, obwohl die
+  // Antwort inzwischen da ist.
+  if (suchfeld) orteLaden().then((ok) => { if (ok && $("#stadt-liste")) stadtChipsNeu(); });
+  const stadtFeld = $("#stadt-liste");
+  if (stadtFeld) stadtFeld.addEventListener("click", (e) => {
+    // Nur auf einen echten Chip reagieren: ein Tipp in die leere Fläche der
+    // Liste löschte sonst die Viertel-Wahl (Zielnutzer-Fund, 25.08.).
+    const chip = e.target.closest(".chip");
+    if (!chip || !chip.dataset.wert) return;
+    stadtWahl = chip.dataset.wert;
+    setTimeout(() => {
+    const gewaehlt = stadtWahl;
+    const kasten = $("#viertel-feld");
+    if (!kasten) return;
+    kasten.innerHTML = chipGruppe("viertel", VIERTEL_VON(gewaehlt).map((v) => [v, v]), []);
+    chipsVerdrahten(kasten, []);
+    // Der Wechsel LOESCHT die Viertel-Wahl - es sind ja andere Viertel. Sichtbar
+    // sieht man die leere Liste, ohne Augen passierte es lautlos, und das Feld ist
+    // Pflicht (Zielnutzer-Fund 06.09.).
+    melde(`${(STAEDTE[gewaehlt] || {}).name || gewaehlt} gewählt. Die Viertel sind neu - bitte eures noch einmal auswählen.`);
+    // Der Bio-Platzhalter nennt ein Viertel als Beispiel - er wurde beim Wechsel
+    // nicht mitgezogen und bot einer Rostockerin weiter „Neu in Glockenbach" an
+    // (Zielnutzer-Fund, 30.08.). Er ist nur ein Vorschlag, aber ein Vorschlag aus
+    // einer Stadt, in der die Person nicht wohnt, ist keiner.
+    const bioFeld = $("#f-bio");
+    if (bioFeld) bioFeld.placeholder = `Neu in ${VIERTEL_VON(gewaehlt)[0]}, ${entwurf.hund || "dein Hund"} liebt lange Runden und ich guten Kaffee.`;
+    entwurfSichern(sammel2());
+    }, 0);
+  });
+  let fotoEntwurf = entwurf.foto || null;
+  const sammel2 = () => ({ ...entwurf, schritt: 2,
+    name: $("#f-name").value.trim(), 
+    halterAlter: $("#f-halteralter").value ? parseInt($("#f-halteralter").value, 10) : null,
+    alterSichtbar: true,
+    bio: $("#f-bio").value.trim(), foto: fotoEntwurf,
+    stadt: stadtWahl,
+    viertel: chipsLesen(m, "viertel")[0] || entwurf.viertel,
+    zeiten: chipsLesen(m, "zeiten") });
+  fotoFeld("#f-foto", "#f-foto-vorschau", (d) => { fotoEntwurf = d; entwurfSichern(sammel2()); }, "50%");
+  m.addEventListener("input", (e) => { fehlerRaeumen(e.target); entwurfSichern(sammel2()); }, { signal: obSignal });
+  m.addEventListener("click", (e) => { if (e.target.closest(".chip")) entwurfSichern(sammel2()); }, { signal: obSignal });
+  // Schritt sofort im Entwurf stempeln (Flotten-Fund: Reload direkt nach "Weiter"
+  // landete wieder auf Schritt 1, weil erst die erste Eingabe schritt:2 schrieb).
+  entwurfSichern(sammel2());
+  // Felix, 16.10.2026: Das Alter lässt sich nicht mehr verbergen, es steht immer auf der Karte.
+  // Zurück verliert keine Eingaben (Härtungs-Fund): aktuelle Feldwerte mitnehmen.
+  // Die STADT muss mit zurück: der Handler baute den Entwurf von Hand zusammen und
+  // ließ sie weg - „Zurück, dann Weiter" landete wieder in München, samt Münchner
+  // Viertel-Liste (Zielnutzer-Fund, 25.08.). Deshalb hier ausdrücklich stadtWahl,
+  // nicht entwurf.stadt: die Wahl von eben steht noch nicht im Entwurf.
+  $("#zurueck").onclick = () => zeigeOnboarding(1, { ...entwurf, stadt: stadtWahl,
+    name: $("#f-name").value.trim() || entwurf.name,
+    halterAlter: $("#f-halteralter").value ? parseInt($("#f-halteralter").value, 10) : entwurf.halterAlter,
+    alterSichtbar: true,
+    bio: $("#f-bio").value.trim() || entwurf.bio,
+    foto: fotoEntwurf,
+    viertel: chipsLesen(m, "viertel")[0] || entwurf.viertel,
+    zeiten: chipsLesen(m, "zeiten").length ? chipsLesen(m, "zeiten") : entwurf.zeiten });
+  $("#fertig").onclick = () => {
+    const name = $("#f-name").value.trim();
+    const halterAlter = parseInt($("#f-halteralter").value, 10);
+    const bio = $("#f-bio").value.trim();
+    // Aus dem FELD lesen, nicht aus dem eingefrorenen Entwurf: der Entwurf kennt
+    // nur den Stand von Schritt 1, die Stadt wird aber hier gewählt. Genau so ist
+    // sie beim ersten Versuch still auf München zurückgefallen (eigene Prüfung
+    // hat es gefangen, 25.08.).
+    // stadtWahl kommt aus dem Entwurf (siehe oben) - nicht mehr aus dem DOM.
+    const viertel = chipsLesen(m, "viertel")[0] || null;
+    const zeiten = chipsLesen(m, "zeiten");
+    const probleme = [];
+    if (!name) probleme.push(["#f-name", "dein Vorname"]);
+    // §3.2(b) der Investoren-Vorgabe: Alter ist PFLICHT (18+-Gating). Seit 16.10.2026
+    // steht es immer auf der Karte (Felix: „alter nicht privat machbar“), der Schalter ist weg.
+    // Meldung passt für beide Richtungen (Flotten-Fund: 100 bekam "ab 18" erklärt).
+    if (!Number.isFinite(halterAlter)) probleme.push(["#f-halteralter", "dein Alter"]);
+    else if (halterAlter < 18) probleme.push(["#f-halteralter", `${MARKE} ist ab 18 - trag bitte dein echtes Alter ein.`, "passt"]);
+    else if (halterAlter > 99) probleme.push(["#f-halteralter", "Beim Alter erwarten wir eine Zahl bis 99 - magst du das nochmal prüfen?", "passt"]);
+    if (!bio) probleme.push(["#f-bio", "ein Satz über euch"]);
+    if (!viertel) probleme.push(['[data-chips="viertel"]', "euer Viertel"]);
+    if (probleme.length) { fehlerZeigen(m, probleme); return; }
+    // VOR dem Setzen merken: danach gibt es immer ein Profil, und jeder Erstnutzer
+    // sähe sonst die Umzugs-Meldung.
+    const hatteSchonEinProfil = !!S.profil;
+    S.profil = { hund: entwurf.hund, rasse: entwurf.rasse, alter: entwurf.alter,
+      groesse: entwurf.groesse, energie: entwurf.energie, spiel: entwurf.spiel || [],
+      vertraeglich: entwurf.vertraeglich || [],
+      hundGeschlecht: entwurf.hundGeschlecht || null, kastriert: entwurf.kastriert || null,
+      hundFoto: entwurf.hundFoto || null, hundBio: String(entwurf.hundBio || "").trim().slice(0, 200), spielFrei: String(entwurf.spielFrei || "").trim().slice(0, 60), name,
+      halterAlter, alterSichtbar: true,
+      bio, foto: fotoEntwurf, viertel, zeiten };
+    // Ein Stadtwechsel legt Matches, Chats, Wischer, Zusagen und die Rückschau der
+    // alten Stadt beiseite und holt die der neuen hervor. Gelöscht wird nichts.
+    const zielStadt = STAEDTE[stadtWahl] ? stadtWahl : STADT_STANDARD;
+    const alteStadtName = stadtName();
+    const gewechselt = hatteSchonEinProfil ? stadtWechseln(zielStadt) : (S.stadt = zielStadt, false);
+    sichern();
+    entwurfLoeschen();
+    starteApp();
+    // VORMERKEN statt sofort zeigen. Der Kommentar hier sagte „nach starteApp()",
+    // aber starteApp() ruft wechsle() erst aus einem then() - vier Sekunden später,
+    // wenn die Profile geladen sind. Das Band stand danach gemessene ACHT
+    // Millisekunden auf dem Schirm und wurde von wechsle() weggeräumt (Zielnutzer-
+    // Fund Mira, 30.08.: sie sah ihre Kölner Matches spurlos verschwinden und hielt
+    // sie für gelöscht). wechsle() zeigt die vorgemerkte Meldung jetzt selbst, nachdem
+    // es aufgeräumt hat - unabhängig davon, wann es dran ist.
+    if (gewechselt) bandNachWechsel = `Willkommen in ${stadtName()}. Deine ${GEGENUEBER ? "Matches und Runden" : "Runden und deine Rückschau"} aus ${alteStadtName} bleiben gespeichert - sie sind wieder da, wenn du zurückwechselst.`;
+  };
+}
+
+// ---------- Entdecken ----------
+function offeneKarten() {
+  return HUNDE.filter((h) => !S.gesehen.includes(h.id) && !S.beendet.includes(h.id))
+    .map((h) => ({ ...h, ...passung(h) }))
+    .sort((a, b) => b.score - a.score);
+}
+
+// Die Brücke zu den Gassirunden: das Wort „Gassi" kam in Entdecken, Matches und Chats
+// kein einziges Mal vor - die App versteckte ihren einzigen Teil, der auch ohne
+// Nachbarn trägt, hinter einem Tab namens „Community" (Flotten-Fund). Seit dem
+// Ein-Screen-Umbau (16.10.2026) steht sie nicht mehr unter der Karte, sondern dort,
+// wo das Deck ohnehin eine Pause macht: nach den 25 Wischern und im Match-Fenster.
+function gassiBruecke() {
+  const tages = gassiTagesRunde();
+  if (!tages) return null;
+  const b = el(`<button type="button" class="card gassi-bruecke">
+    <span style="flex:1;min-width:0">
+      <span class="caps" style="display:block">Heute empfohlen</span>
+      <b class="disp" style="font-size:0.9375rem;display:block;margin:2px 0 1px">${esc(tages.route.name)}</b>
+      <span class="klein">${esc(String(tages.route.km).replace(".", ","))} km · ca. ${tages.route.minuten} Min · ${esc(tages.grund)}</span>
+    </span>
+    <span class="pfeil" aria-hidden="true">›</span>
+  </button>`);
+  b.setAttribute("aria-label", `Gassirunden öffnen - heute empfohlen: ${tages.route.name}`);
+  b.onclick = () => { S.cReiter = "runden"; wechsle("community"); };
+  return b;
+}
+
+// Der Hinweis auf der Karte ist eine Pille mit wenigen Worten; der volle Satz
+// steht im Blatt. Die Kurzform sagt nur, was auch im Satz steht.
+function hinweisKurz(text) {
+  return /Leine/.test(text) ? "Erst an der Leine"
+    : /Tempo/.test(text) ? "Sehr anderes Tempo"
+    : /Größenunterschied/.test(text) ? "Großer Größenunterschied"
+    : "Mit Bedacht beginnen";
+}
+
+function zeigeDeck() {
+  const m = $("main");
+  const stand = wischStand();
+  // „noch X von 25" - die nackte Zahl las sich am frischen Tag wie aufgebraucht
+  // („25 von 25 heute"), und das Gruß-Overlay sagte es schon immer richtig.
+  $("#kopfrechts").textContent = `noch ${stand.rest} Wischer`;
+  $("#kopfrechts").title = `${stand.rest} von ${stand.limit} Wischern heute übrig`;
+  m.innerHTML = "";
+  // Fest nur, solange eine Karte da ist (siehe style.css, body.deck-fest). Die
+  // Leer- und Fehlerzustände unten sind normale Seiten. Ein liegengebliebenes
+  // Detail-Blatt gehört zur alten Karte und geht mit ihr.
+  document.body.classList.remove("deck-fest");
+  document.querySelectorAll(".sheet.details").forEach((s) => s.parentNode && s.parentNode.remove());
+
+  if (stand.rest <= 0) {
+    // Der Wegweiser ist tippbar (Flotten-Fund: "Schau in die Community" war nur
+    // Text - ein toter Hinweis am einzigen Punkt, wo die Session bewusst endet).
+    // Platz für das Zurückholen-Band lassen. Es liegt fest oben (58 px + Notch)
+    // und deckte genau die Überschrift zu, um die es hier geht - die Grenze wurde
+    // vom Ausweg verdeckt (Zielnutzer-Fund, 30.08.).
+    m.appendChild(el(`<div class="card deck-leer" style="margin-top:52px">
+      <p class="gross">Genug geschnüffelt für heute.</p>
+      <p>25 am Tag sind unsere Grenze - echte Treffen schlagen endloses Wischen.
+      Morgen geht es weiter.</p>
+      <button class="btn btn-sun" style="width:100%;margin-top:12px" id="cap-community">Zur Community</button></div>`));
+    $("#cap-community").onclick = () => { S.cReiter = "runden"; wechsle("community"); };
+    const bruckeLeer = gassiBruecke(); if (bruckeLeer) m.appendChild(bruckeLeer);
+    return;
+  }
+
+  // Ladefehler NIE als „alles gesehen" ausgeben (Flotten-Fund HOCH): wer das
+  // Onboarding im Funkloch abschließt, sah eine App, die behauptete, er habe 30
+  // Profile durchgeschaut - und der einzige Knopf tat nichts.
+  if (datenFehler) {
+    m.appendChild(el(`<div class="card deck-leer">
+      <p class="gross">Da klemmt etwas.</p>
+      <p>Die Beispiel-Profile konnten nicht geladen werden - bist du gerade offline?
+      Dein Profil ist gespeichert, es geht nichts verloren.</p>
+      <button class="btn btn-sun" style="width:100%" id="deck-neu">Nochmal versuchen</button></div>`));
+    $("#deck-neu").onclick = () => location.reload();
+    return;
+  }
+  const rest = offeneKarten();
+  if (!rest.length && stadtLaedt) {
+    $("#kopfrechts").textContent = "";
+    m.appendChild(el(`<div class="card deck-leer"><p class="gross">Einen Moment.</p>
+      <p>Die Nachbarn in ${esc(stadtName())} werden geladen.</p></div>`));
+    return;
+  }
+  if (!rest.length) {
+    m.appendChild(el(`<div class="card deck-leer">
+      <p class="gross">Alle Beispiel-Profile gesehen.</p>
+      <p>Echtes Matching mit Nachbarn kommt in einer späteren Version - bis dahin ist hier Pause.</p>
+      <button class="btn btn-ghost" id="reset-deck">Beispiele nochmal ansehen</button></div>`));
+    $("#reset-deck").onclick = () => {
+      // Aktive Matches bleiben draußen: sonst lag ein Hund, mit dem man schon
+      // chattet, wieder als frische Karte im Deck (Rückkehr-Fund) - und ein
+      // zweiter Wuff hätte den Verlauf angefasst. Beendete bleiben ohnehin weg.
+      S.gesehen = Object.keys(S.matches).map(Number);
+      sichern(); zeigeDeck();
+    };
+    return;
+  }
+
+  const k = rest[0];
+  const stapel = el(`<div class="stack"></div>`);
+  const karte = el(`<article class="swipe">
+    <div class="foto${k.foto ? "" : " ohne-bild"}">${k.foto ? `<img src="${k.foto}" alt="${esc(k.hund)}" data-fotofall>` : `<div class="leer">Foto folgt</div>`}
+      <div class="oben"><span class="beispiel">Beispiel</span></div>
+      <div class="badge">${k.score} % Passung</div>
+      <div class="unten">${(() => {
+        // Die Hinweise standen nur im Match-Overlay - also NACH der Entscheidung,
+        // als der Wischer schon weg war. Entschieden wird auf dieser Karte
+        // (Rückkehr-Fund: „Frieda stand mit 63 % da; dass die App sie für Nero
+        // für riskant hält, erfuhr ich erst nach dem Wuff"). Der erste Hinweis
+        // steht als kleine Pille auf der Karte, der ganze Satz im Blatt.
+        const hin = k.gruende.filter((g) => g.startsWith("Hinweis"));
+        return hin.length ? `<span class="karten-hinweis">${esc(hinweisKurz(hin[0]))}</span>` : "";
+      })()}<h2 class="disp">${esc(paarName(k))}</h2>
+        <p>${esc(k.rasse)} · ${esc(L(GROESSEN, k.groesse))} - ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p></div>
+      <button type="button" class="details-auf" id="details-auf" aria-haspopup="dialog" aria-label="Mehr über ${esc(k.hund)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+      <div class="stempel" id="st-ja">Wuff!</div><div class="stempel nope" id="st-nein">Nö</div>
+    </div></article>`);
+  stapel.appendChild(karte);
+  m.appendChild(stapel);
+  document.body.classList.add("deck-fest");
+  m.appendChild(el(`<div class="aktionen">
+    <button class="btn btn-ghost" id="a-nein">Weiterschnüffeln</button>
+    <button class="btn btn-sun" id="a-ja">Wuff!</button></div>`));
+  m.appendChild(el(`<p class="klein wischhinweis">Oder wisch die Karte - rechts heißt Wuff.</p>`));
+  // Beide Knöpfe respektieren dasselbe Erledigt-Flag wie der Wisch - sonst löst
+  // ein Tipp während der Wegwisch-Animation die Karte ein zweites Mal auf.
+  $("#a-nein").onclick = () => { if (karte.dataset.erledigt) return; karte.dataset.erledigt = "1"; wischen(k, false); };
+  $("#a-ja").onclick = () => { if (karte.dataset.erledigt) return; karte.dataset.erledigt = "1"; wuffSenden(k); };
+  fotoAusfallAuffangen(karte);
+  wischbar(karte, k, () => zeigeDetails(k, karte));
+  // Das Foto der NÄCHSTEN Karte still vorausladen (Median 59 KB): sonst wischt man
+  // auf eine leere Fläche, bis das Bild da ist. Kostet nichts, wenn es ungenutzt
+  // bleibt - der Browser hat es dann eben im Cache.
+  if (rest[1] && rest[1].foto) new Image().src = rest[1].foto;
+}
+
+// „Foto folgt" griff nur bei LEEREM Feld - lud ein Bild nicht (defektes Bundle,
+// voller Speicher, oder weil die Fotos bewusst nicht mitgeliefert werden), stand
+// dort das kaputte Bild-Symbol mit dem alt-Text daneben. Genau das macht den
+// dritten Ausweg aus dem Bildrechte-Blocker („ohne Fotos ausliefern", siehe
+// www/assets/dogs/HERKUNFT.md) unbrauchbar, obwohl das Dokument ihn als möglich
+// beschreibt. Ein Bild, das nicht kommt, ist jetzt dasselbe wie keins.
+function fotoAusfallAuffangen(wurzel) {
+  (wurzel || document).querySelectorAll("img[data-fotofall]").forEach((img) => {
+    if (img.dataset.fotofallGesetzt) return;
+    img.dataset.fotofallGesetzt = "1";
+    img.addEventListener("error", () => {
+      const behaelter = img.closest(".foto");
+      const ersatz = el(`<div class="leer">Foto folgt</div>`);
+      if (img.parentNode) img.replaceWith(ersatz);
+      if (behaelter) behaelter.classList.add("ohne-bild");
+    }, { once: true });
+    // Bereits gescheitert, bevor der Handler hing (Cache-Fall):
+    if (img.complete && img.naturalWidth === 0) img.dispatchEvent(new Event("error"));
+  });
+}
+
+function wischbar(karte, k, aufklappen) {
+  let x0 = null, dx = 0;
+  // Wie weit der letzte Griff die Karte gezogen hat. Ein Tipp klappt das Blatt auf,
+  // ein Ziehen nie: mit der Maus feuert nach dem Loslassen auch nach einem Zug ein
+  // click, und der soll nichts öffnen.
+  let letzterZug = 0;
+  // Eine Karte wird genau EINMAL aufgelöst. Nach dem Lockern der Wisch-Sperre
+  // (die verschluckte Grüße) konnte ein Wisch nach rechts plus ein Tipp auf
+  // „Wuff mit Gruß" innerhalb der 180-ms-Animation zwei Dialoge, zwei Grüße und
+  // zwei gestapelte Match-Overlays erzeugen (Flotten-Fund HOCH).
+  karte.dataset.erledigt = "";
+  const ja = karte.querySelector("#st-ja"), nein = karte.querySelector("#st-nein");
+  const runter = (e) => { x0 = (e.touches ? e.touches[0] : e).clientX; karte.style.transition = "none"; letzterZug = 0; };
+  const zieh = (e) => {
+    if (x0 == null) return;
+    dx = (e.touches ? e.touches[0] : e).clientX - x0;
+    letzterZug = Math.max(letzterZug, Math.abs(dx));
+    karte.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`;
+    ja.style.opacity = Math.max(0, Math.min(1, dx / 90));
+    nein.style.opacity = Math.max(0, Math.min(1, -dx / 90));
+  };
+  const hoch = () => {
+    if (x0 == null || karte.dataset.erledigt) return;
+    karte.style.transition = "";
+    if (Math.abs(dx) > 95) {
+      const rechts = dx > 0;
+      karte.dataset.erledigt = "1";
+      karte.style.transform = `translateX(${rechts ? 620 : -620}px)`;
+      setTimeout(() => { rechts ? wuffSenden(k) : wischen(k, false); }, 180);
+    } else { karte.style.transform = ""; ja.style.opacity = 0; nein.style.opacity = 0; }
+    x0 = null; dx = 0;
+    // Das click kommt im selben Zug wie das Loslassen; danach zählt der nächste
+    // Tastendruck auf dem Pfeil wieder als Tipp.
+    setTimeout(() => { letzterZug = 0; }, 0);
+  };
+  karte.addEventListener("click", () => {
+    if (karte.dataset.erledigt || !aufklappen) return;
+    if (letzterZug > 8) return;
+    aufklappen();
+  });
+  karte.addEventListener("touchstart", runter, { passive: true });
+  karte.addEventListener("touchmove", zieh, { passive: true });
+  karte.addEventListener("touchend", hoch);
+  // touchcancel (Härtungs-Fund iOS): Systemgesten/natives Scrollen brechen den Touch
+  // ab - ohne Handler bleibt die Karte verkantet stehen.
+  karte.addEventListener("touchcancel", hoch);
+  karte.addEventListener("mousedown", runter);
+  // window-Listener pro Karte AUFRÄUMEN (Härtungs-Fund): sonst sammeln sich über die
+  // Session Dutzende tote Handler, und ein alter konnte in eine neue Karte feuern.
+  const ac = new AbortController();
+  window.addEventListener("mousemove", zieh, { signal: ac.signal });
+  window.addEventListener("mouseup", hoch, { signal: ac.signal });
+  const beobachter = new MutationObserver(() => {
+    if (!document.body.contains(karte)) { ac.abort(); beobachter.disconnect(); }
+  });
+  beobachter.observe(document.body, { childList: true, subtree: true });
+  // Natives Image-Dragging schluckt den Maus-Drag (Fund 9) - abschalten.
+  karte.querySelectorAll("img").forEach((i) => { i.draggable = false; });
+}
+
+// Das Detail-Blatt zu einer Deck-Karte (Felix 16.10.2026: „Details klappen per Tipp
+// als Blatt von unten auf"). Es trägt alles, was früher in der Karte scrollte, dazu
+// den vollen Hinweissatz und „Warum ihr passt", und dieselben zwei Knöpfe: wer
+// hier entscheidet, muss nicht erst zurück zur Karte. Es ist ein Dialog wie die
+// anderen (Fokusfalle, Escape, Rückgabe des Fokus) und lässt sich zusätzlich nach
+// unten wegwischen.
+function zeigeDetails(k, karte) {
+  if (document.querySelector(".sheet.details")) return;
+  if (karte && karte.dataset.erledigt) return;
+  const hinweise = k.gruende.filter((g) => g.startsWith("Hinweis")).map((g) => g.replace(/^Hinweis:\s*/, ""));
+  const gruende = k.gruende.filter((g) => !g.startsWith("Hinweis"));
+  const chips = (liste, tabelle) => liste.map((c) => `<span class="chip">${esc(L(tabelle, c))}</span>`).join("");
+  const o = el(`<div class="ovl"><div class="sheet details" role="dialog" aria-modal="true" aria-label="Details zu ${esc(k.hund)}">
+    <div class="griff" aria-hidden="true"></div>
+    <div class="blatt-kopf"><div>
+        <h2 class="disp">${esc(paarName(k))}</h2>
+        <p class="klein">${esc(k.rasse)} · ${esc(L(GROESSEN, k.groesse))} · ${esc(L(ENERGIEN, k.energie))} - ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p></div>
+      <button type="button" class="blatt-zu" id="blatt-zu" aria-label="Details schließen">×</button></div>
+    <div class="karteninhalt">
+      ${hinweise.map((h) => `<p class="sicher"><b>Hinweis:</b> ${esc(h)}</p>`).join("")}
+      ${k.bio ? `<h3>Über ${esc(k.hund)}</h3><p>${esc(k.bio)}</p>` : ""}
+      <h3>Am anderen Ende der Leine</h3>
+      <p><b>${esc(k.halter)}${k.halterAlter ? ` (${k.halterAlter})` : ""}</b>${k.zeiten.length ? " · unterwegs " + k.zeiten.map((z) => L(ZEITEN, z).toLowerCase()).join(", ") : ""}<br>${esc(k.halterBio)}</p>
+      ${k.vertraeglich.length ? `<h3>Verträglich</h3><div>${chips(k.vertraeglich, VERTRAEGLICH)}</div>` : ""}
+      ${k.spiel.length ? `<h3 style="margin-top:8px">Spielt gern</h3><div>${chips(k.spiel, SPIEL)}</div>` : ""}
+      ${gruende.length ? `<div class="grund"><h3>Warum ihr passt</h3><ul style="margin:0;padding-left:16px">${gruende.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div>` : ""}
+      <p class="klein" style="margin-top:10px">${esc(k.hund)} ist ein Beispiel-Profil.</p>
+    </div>
+    <div class="aktionen">
+      <button class="btn btn-ghost" id="s-nein">Weiterschnüffeln</button>
+      <button class="btn btn-sun" id="s-ja">Wuff!</button></div>
+  </div></div>`);
+  const blatt = o.querySelector(".sheet");
+  const blattZu = () => o.remove();
+  document.body.appendChild(o); dialogFokus(o);
+  escFalle(o, blattZu);
+  blattWischen(blatt, blattZu);
+  o.querySelector("#blatt-zu").onclick = blattZu;
+  // Der Tipp daneben schließt auch (derselbe Grund wie beim Match-Fenster).
+  o.addEventListener("click", (e) => { if (e.target === o) blattZu(); });
+  // Dieselben zwei Knöpfe, dasselbe Erledigt-Flag der Karte: ein Doppeltipp löst
+  // sie nicht zweimal auf. Das Blatt geht ZUERST weg, dann läuft die Entscheidung.
+  o.querySelector("#s-nein").onclick = () => {
+    if (karte && karte.dataset.erledigt) return;
+    if (karte) karte.dataset.erledigt = "1";
+    o.remove(); wischen(k, false); fokusNach("#a-nein");
+  };
+  o.querySelector("#s-ja").onclick = () => {
+    if (karte && karte.dataset.erledigt) return;
+    if (karte) karte.dataset.erledigt = "1";
+    o.remove(); wuffSenden(k);
+  };
+}
+
+// Wisch nach unten schließt das Blatt. Er gehört nur dann dem Blatt, wenn der Inhalt
+// ganz oben steht - sonst scrollt der Finger den Inhalt, wie man es erwartet.
+function blattWischen(blatt, zu) {
+  const inhalt = blatt.querySelector(".karteninhalt");
+  let y0 = null, dy = 0;
+  blatt.addEventListener("touchstart", (e) => {
+    if (inhalt && inhalt.scrollTop > 0 && inhalt.contains(e.target)) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; blatt.style.transition = "none";
+  }, { passive: true });
+  blatt.addEventListener("touchmove", (e) => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { dy = 0; blatt.style.transform = ""; return; }
+    if (e.cancelable) e.preventDefault();
+    blatt.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  const ende = () => {
+    if (y0 == null) return;
+    blatt.style.transition = "";
+    if (dy > 90) zu(); else blatt.style.transform = "";
+    y0 = null; dy = 0;
+  };
+  blatt.addEventListener("touchend", ende);
+  blatt.addEventListener("touchcancel", ende);
+}
+
+let wischSperre = false;
+// Zuletzt übersprungene Profile, solange das Rückweg-Band steht.
+let zurueckStapel = [];
+function wischen(k, wuff, gruss) {
+  // Doppel-Tap-Schutz (Härtungs-Fund): zwei schnelle Taps auf "Weiterschnüffeln"
+  // verwarfen sonst ungesehen auch die NÄCHSTE Karte. Sie gilt NUR für den
+  // Weiter-Pfad: beim Wuff verschluckte sie einen bereits getippten Gruß samt
+  // Match, wenn er innerhalb von 400 ms nach dem letzten Wischen kam (Flotten-Fund).
+  // Die Zeitsperre ist WEG: sie verschluckte bei normalem Tipptempo (250-350 ms)
+  // exakt jeden zweiten Tipp auf „Weiterschnüffeln", ohne jede Rückmeldung. Gegen
+  // Doppel-Auslösung schützt jetzt das Erledigt-Flag der Karte, das genau das
+  // meint - dieselbe Karte zweimal - statt jeden schnellen Menschen zu bremsen.
+  wischSperre = false;
+  const stand = wischStand();
+  if (stand.rest <= 0) { zeigeDeck(); return false; }
+  if (!S.gesehen.includes(k.id)) { S.gesehen.push(k.id); S.wischZahl++; }
+  // Deterministisch + ehrlich: Beispiele mit guter Passung wuffen zurück. Das steht
+  // wortwörtlich im Match-Overlay - die App tut nie so, als säße dort ein Mensch.
+  const funkt = wuff && k.score >= 55;
+  // Bestehendes Match NIE überschreiben (Härtungs-Fund HOCH): ein Re-Wuff - z.B. nach
+  // "Beispiele nochmal ansehen" - löschte sonst Chatverlauf und geplanten Spieltreff.
+  if (funkt && !S.matches[k.id]) {
+    // Zeitstempel für die Sortierung: Matches und Chats standen nach Beispiel-ID
+    // sortiert, das neueste Match landete also irgendwo mittendrin (Flotten-Fund).
+    S.matches[k.id] = { nachrichten: gruss ? [{ von: "ich", text: gruss }] : [], treff: null, seit: Date.now(), gelesen: 0 };
+  } else if (funkt && gruss) {
+    S.matches[k.id].nachrichten.push({ von: "ich", text: gruss });
+  }
+  // Das Versprechen "antwortet automatisch" gilt AUCH für den Gruß (Flotten-Fund
+  // HOCH: der blieb für immer unbeantwortet). Deterministisch, geschlechtsrichtig.
+  if (funkt && gruss) {
+    // Auch der Gruß kann eine Sicherheitswarnung enthalten („Nero ist ein Angsthund,
+    // bitte mit Abstand"). Vorher kam darauf „dreht schon durch, wenn er die Leine
+    // sieht" - dieselbe Antwortliste, unabhängig vom Inhalt.
+    // AUCH DER GRUSS läuft durch den Schwere-Filter. Er hatte eine eigene
+    // Antwortlogik, die nur nach Angst- und Leinen-Wörtern suchte - „Mein Hund ist
+    // gestern gestorben." als Gruß bekam „Wuff zurück! Motte ist sofort dabei"
+    // (Rückkehr-Fund, 30.08.). Ausgerechnet der Gruß ist die erste Nachricht, die
+    // ein Mensch in dieser App überhaupt schreibt.
+    const grussT = " " + gruss.toLowerCase() + " ";
+    const grussLage = schwereLage(grussT);
+    const sorge = /angst|ängstlich|aengstlich|unsicher|abstand|vorsichtig|schüchtern|schuechtern|reaktiv|knurrt|leine|langsam|zeit brauch|braucht zeit|warmwerden/.test(grussT);
+    S.matches[k.id].nachrichten.push({ von: "ihm", text: grussLage
+      ? schwereAntwort(grussLage)
+      : sorge
+      ? `Danke für den Hinweis - dann gehen wir es ruhig an und ${k.hund} bleibt beim ersten Mal an der Leine. Wann seid ihr meistens draußen?`
+      : [
+        `Wuff zurück! ${k.hund} ist sofort dabei - wann seid ihr meistens draußen?`,
+        `Wie schön! Wollen wir gleich einen Spieltreff ausmachen?`,
+        `${k.hund} freut sich schon. Wann passt es euch?`,
+      ][k.id % 3] });
+  }
+  sichern();
+  if (funkt) { zeigeMatch(k); return true; }
+  zeigeDeck();
+  // Nur beim Weiter-Pfad: ein Wuff ist eine bewusste Handlung mit eigenem Dialog.
+  // Der Stapel sammelt, was in den letzten Sekunden übersprungen wurde - sonst
+  // holte ein Doppeltipp (der nachweislich ZWEI Profile verwirft) nur eines zurück.
+  const jetzt = Date.now();
+  zurueckStapel = zurueckStapel.filter((x) => jetzt - x.zeit < 8000);
+  zurueckStapel.push({ id: k.id, name: k.hund, zeit: jetzt });
+  const stapel = [...zurueckStapel];
+  statusBandMitZurueck(
+    stapel.length > 1 ? `${stapel.length} übersprungen.` : `${k.hund} übersprungen.`,
+    "Zurückholen",
+    () => {
+      stapel.forEach((x) => {
+        if (!S.gesehen.includes(x.id)) return;
+        S.gesehen = S.gesehen.filter((id) => id !== x.id);
+        // KEIN Kontingent zurück. Das Zurückholen rettet den Fehltipp - es macht
+        // ihn nicht ungeschehen. Solange es den Zähler mitzog, war die 25er-Grenze
+        // mit einem Fingertipp aufgehoben, beliebig oft: drei Zielnutzer fanden
+        // unabhängig voneinander denselben Weg, einer fuhr 100 Wischer an einem Tag
+        // (30.08.). Das Kontingent zählt Tipps, nicht Entscheidungen - ein Fehltipp
+        // hat trotzdem einen Tipp gekostet. Das Profil kommt zurück, der Tag nicht.
+      });
+      zurueckStapel = [];
+      sichern(); zeigeDeck();
+      statusBand(stapel.length > 1 ? `${stapel.length} Profile sind wieder da.` : `${k.hund} ist wieder da.`);
+    });
+  return true;
+}
+
+// Die getippte Treffpunkt-Wahl lebte nur in einer Closure: die Antwort der
+// Gegenseite baut den Chat 900 ms später neu auf, und die Wahl war weg -
+// samt Ortszeile und Sendeknopf, ohne ein Wort (Zielnutzer-Fund Mehmet, 25.08.).
+const treffEntwurf = {};
+// Die drei Treffpunkte sind dieselben Orte, für die die Gassirunden schon
+// geprüfte Angaben tragen (Merkmale + Ortshinweis). Statt sie ein zweites Mal
+// zu recherchieren - und dabei womöglich anders - zeigt der Planer genau die.
+const MUENCHEN_TREFF_ORTE = [
+  { text: "Samstag · 10:00 · Hundewiese Englischer Garten", key: "eng-sued", marke: "Englischer Garten" },
+  { text: "Sonntag · 9:00 · Isarauen am Flaucher", key: "flaucher", marke: "Flaucher" },
+  { text: "Mittwoch · 18:30 · Hirschgarten", key: "hirschgarten", marke: "Hirschgarten" },
+];
+// Ohne geprüfte Orte werden KEINE vorgeschlagen. Ein Treffpunkt ist das Einzige
+// an einem Spieltreff, das schiefgehen kann - ein erfundener Ort in einer fremden
+// Stadt wäre schlimmer als gar keiner. Dann stehen nur Tag und Uhrzeit, und den
+// Ort machen die beiden im Chat aus.
+const STADT_TREFF_ORTE = { muenchen: MUENCHEN_TREFF_ORTE };
+const ZEITFENSTER = ["Samstag · 10:00", "Sonntag · 9:00", "Mittwoch · 18:30"];
+// Ohne kuratierte Orte gibt es trotzdem geprüfte: die Gassirunden der Stadt selbst.
+// Ihr Park ist ein echter Ort mit echter Geometrie und belegten Angaben - besser
+// als „nur Tag und Uhrzeit" und ehrlicher als ein ausgedachter Treffpunkt.
+const ortsName = (r) => r.name.replace(/-?(Runde|Schleife|Weg|Tour)$/i, "").trim();
+// Die Beispiel-Treffs nennen ECHTE Orte - deshalb gibt es sie nur dort, wo diese
+  // Orte geprüft sind. In einer anderen Stadt stünde sonst eine Verabredung an
+  // der Isar, während im Profil Berlin steht.
+  // Die Münchner Beispiel-Treffs nennen kuratierte Orte - sie gelten nur dort.
+  // Jede andere Stadt bekommt ihre eigenen, gebaut aus ihren geprüften Runden:
+  // echter Park, echtes Viertel, nichts dazuerfunden.
+// „Dienstag · 11:00" → „Di 20.10. · 11:00": der nächste Termin mit echtem Datum, damit man
+// im Reiter Treffs nicht erst im Kalender nachsehen muss. Ist der Wochentag heute und die
+// Uhrzeit schon vorbei, gilt die nächste Woche. Was nicht passt, bleibt unverändert.
+const WOCHENTAG_NR = { Sonntag: 0, Montag: 1, Dienstag: 2, Mittwoch: 3, Donnerstag: 4, Freitag: 5, Samstag: 6 };
+const WOCHENTAG_KURZ = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+function terminMitDatum(wann) {
+  const m = /^([A-Za-z]+) · (\d{1,2}):(\d{2})$/.exec(String(wann));
+  if (!m || !(m[1] in WOCHENTAG_NR)) return wann;
+  const jetzt = new Date();
+  const d = new Date(jetzt.getFullYear(), jetzt.getMonth(), jetzt.getDate(), Number(m[2]), Number(m[3]));
+  d.setDate(d.getDate() + ((WOCHENTAG_NR[m[1]] - d.getDay() + 7) % 7));
+  if (d.getTime() <= jetzt.getTime()) d.setDate(d.getDate() + 7);
+  return `${WOCHENTAG_KURZ[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}. · ${m[2]}:${m[3]}`;
+}
+function spielTreffListe() {
+  // Version 1.0 ohne Gegenüber: keine Beispiel-Treffs, also auch keine Marker auf der Karte.
+  if (!GEGENUEBER) return [];
+  const eigeneTreffs = () => {
+    const r = gassiRouten();
+    if (!r.length) return [];
+    const TITEL = ["Morgenrunde für Frühaufsteher", "Senioren-Spaziergang (Hunde ab 7)", "Sonntagsrunde"];
+    const WANN = ["Samstag · 8:00", "Dienstag · 11:00", "Sonntag · 10:00"];
+    // Wer den Treff leitet, muss zum Treff passen: Der „Senioren-Spaziergang
+    // (Hunde ab 7)" wurde von einem einjährigen Hund geleitet, weil der Gastgeber
+    // stur über den Index gewählt wurde (Zielnutzer-Fund Mira, 30.08.). Für den
+    // Senioren-Treff wird jetzt ein Hund ab sieben genommen - gibt es keinen, fällt
+    // der Treff weg, statt mit einem Welpen dazustehen.
+    const senioren = HUNDE.filter((h) => h.alter >= 7);
+    const gastFuer = (i) => {
+      if (i === 1) return senioren.length ? senioren[hash32(`sen|${S.stadt}`) % senioren.length].id : null;
+      return HUNDE.length ? HUNDE[(i * 7) % HUNDE.length].id : 1;
+    };
+    return r.slice(0, 3).map((route, i) => ({
+      titel: TITEL[i], wann: WANN[i], ort: ortsName(route),
+      // Das Viertel NUR übernehmen, wenn die Runde wirklich darin liegt. route.viertel
+      // ist bei ferneren Runden nur das nächstgelegene - der Volkspark Kleinzschocher
+      // trug so das Kennzeichen „dein Viertel" für Plagwitz, obwohl die App zwei
+      // Blöcke höher auf demselben Bildschirm schweigt, weil 1,7 km gemessen sind
+      // (Zielnutzer-Fund Tobias, 30.08.). 115 von 207 Beispiel-Treffs waren betroffen.
+      viertel: route.viertelNah !== false ? route.viertel : null,
+      route: route.key, gastId: gastFuer(i),
+    })).filter((t) => t.gastId !== null);
+  };
+  return (STADT_TREFF_ORTE[S.stadt] ? [
+    // route: die kuratierten Orte LIEGEN auf kuratierten Runden - erst dadurch
+    // haben sie Koordinaten und dürfen auf der Karte stehen (30.08.: die Treffs
+    // standen nur als Text unter einer Karte, die ihre Orte längst kennt).
+    { titel: "Senioren-Spaziergang (Hunde ab 7)", wann: "Dienstag · 11:00", ort: "Maximiliansanlagen, am Fluss", viertel: "Haidhausen", gastId: 28, route: "maximilian" },
+    { titel: "Morgenrunde für Frühaufsteher", wann: "Samstag · 8:00", ort: "Hundewiese Englischer Garten Süd", viertel: "Schwabing", gastId: 1, route: "eng-sued" },
+    // Sendling, nicht Au: die Flaucher-Schleife oben in gassiRouten() liegt in
+    // Sendling, und derselbe Ort darf in derselben App nicht in zwei Vierteln
+    // liegen (Zielnutzer-Fund Mehmet, 25.08.).
+    { titel: "Flaucher-Plansch-Treff", wann: "Sonntag · 9:00", ort: "Isarauen am Flaucher", viertel: "Sendling", gastId: 7, route: "flaucher" },
+  ] : eigeneTreffs()).filter((t) => !S.beendet.includes(t.gastId))
+    .map((t) => { const g = HUNDE.find((h) => h.id === t.gastId);
+      return { ...t, wann: terminMitDatum(t.wann), gast: g ? `${g.halter} & ${g.hund}` : "Ein Beispiel-Profil" }; })
+    .sort((a, b) => (b.viertel === S.profil.viertel) - (a.viertel === S.profil.viertel));
+}
+
+const treffOrte = () => {
+  const kuratiert = STADT_TREFF_ORTE[(S && S.stadt) || STADT_STANDARD];
+  if (kuratiert) return kuratiert;
+  const r = gassiRouten();
+  if (!r.length) return ZEITFENSTER.map((text) => ({ text, key: null, marke: null }));
+  return r.slice(0, 3).map((route, i) => ({
+    text: `${ZEITFENSTER[i]} · ${ortsName(route)}`, key: route.key, marke: ortsName(route),
+  }));
+};
+// Ein alter gespeicherter Termin (oder ein abgekürzter aus einem Test) trägt
+// keinen Schlüssel - dann bleibt die Zeile einfach weg statt zu raten.
+// Nur der EXAKTE Vorschlag zählt. Vorher genügte, dass der gespeicherte Text die
+// Marke irgendwo enthielt - „Freitag · 12:00 · Englischer Garten Nord" bekam so
+// die geprüften Angaben der Runde im SÜDEN untergeschoben (Zielnutzer-Fund
+// Rückkehrerin). Ein Alt-Termin bleibt jetzt lieber ohne Zeile als mit falscher.
+const treffOrtZu = (txt) => treffOrte().find((o) => txt === o.text) || null;
+function treffOrtZeile(ort) {
+  if (!ort) return "";
+  const r = gassiRouten().find((x) => x.key === ort.key);
+  if (!r) return "";
+  const mm = (r.merkmale || []).map((x) => L(GASSI_MERKMALE, x)).join(" · ");
+  // Punkt statt Gedankenstrich: die Ortshinweise tragen selbst schon einen
+  // („Am Wildgehege bitte anleinen - das Damwild sieht euren Hund lange vor euch"),
+  // zwei in einem Satz lesen sich wie ein Stolpern.
+  // Derselbe Vorbehalt wie in der Runden-Ansicht. Er hing bisher an der
+  // unverbindlichen Stöber-Seite, während die Stelle MIT Folgen - vor der Zusage
+  // zu einem Treffen mit einem fremden Hund - den Satz als Tatsache trug
+  // (Zielnutzer-Fund Mehmet, 25.08.).
+  // Ohne Merkmale UND ohne Hinweis gibt es nichts zu sagen - vorher stand dort
+  // „Vor Ort: ." mit nacktem Punkt, an der Stelle mit Folgen (Zielnutzer-Fund).
+  if (!mm && !r.hinweis) return "";
+  return `<p class="sicher" data-ortinfo style="margin:8px 0 0"><b>Vor Ort:</b> ${mm ? esc(mm) + "." : ""}${r.hinweis ? (mm ? " " : "") + esc(r.hinweis) : ""}
+    <br><span class="klein">Ortskenntnis, keine amtliche Auskunft - Schilder vor Ort gelten.</span></p>`;
+}
+
+// Felix, 16.10.2026: Ein Wuff ist nur ein Wuff. Keine Nachricht vorab; schreiben kann man erst,
+// wenn beide gewufft haben. Vorher öffnete „Wuff mit Gruß“ einen Dialog für die erste Nachricht.
+function wuffSenden(k) {
+  if (wischStand().rest <= 0) { statusBand("Für heute sind alle Wischer aufgebraucht. Morgen geht es weiter."); zeigeDeck(); return; }
+  const neu = !S.matches[k.id];
+  const funkt = wischen(k, true, null);
+  // Ehrlich statt falscher Hoffnung (Store-Fund HOCH): unter 55 % Passung wufft in
+  // der Beispiel-Runde deterministisch NIEMAND zurück, das sagen wir genau so.
+  if (funkt && neu && !S.matches[k.id]) statusBand("Euer Wuff ist raus. In der Beispiel-Runde wuffen nur Profile ab 55 % Passung zurück, echte Nachbarn entscheiden später selbst.");
+}
+
+function zeigeMatch(k) {
+  const o = el(`<div class="ovl mitte"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neues Match" style="text-align:center">
+    <img src="assets/logo.png" alt="" style="width:74px;height:auto;margin:0 auto 4px;display:block">
+    <div class="paarfotos">${S.profil.hundFoto ? `<img src="${esc(S.profil.hundFoto)}" alt="">`
+      : S.profil.foto ? `<img src="${esc(S.profil.foto)}" alt="">`
+      : `<span class="fotoleer">${PFOTE_SVG}</span>`}${k.foto ? `<img src="${k.foto}" alt="">` : `<span class="fotoleer">${PFOTE_SVG}</span>`}</div>
+    <p class="disp" style="font-size:1.6875rem;margin:0">Doppel-Wuff!</p>
+    <p style="margin:4px 0 0;font-size:0.875rem">${esc(k.hund)} und ${esc(S.profil.hund)} wollen sich kennenlernen.</p>
+    <p class="klein" style="margin:4px 0 0">${esc(k.hund)} ist ein Beispiel-Profil - es antwortet automatisch, damit du den Weg bis zum Spieltreff siehst.</p>
+    ${(() => {
+      // Sicherheitsnote NICHT unter „Warum ihr passt" - sie ist kein Passungsgrund,
+      // sondern eine Warnung (Flotten-Fund). Eigener Absatz darunter, in Alarmfarbe.
+      const echt = k.gruende.filter((g) => !g.startsWith("Hinweis"));
+      const hinweise = k.gruende.filter((g) => g.startsWith("Hinweis"));
+      return (echt.length ? `<div class="grund"><p class="caps" style="margin:0 0 4px">Warum ihr passt</p><ul style="margin:0;padding-left:16px">` + echt.map((g) => `<li>${esc(g)}</li>`).join("") + `</ul></div>` : "")
+        + hinweise.map((h) => `<p class="klein" style="margin:8px 0 0;color:var(--alert)">${esc(h)}</p>`).join("");
+    })()}
+    <div class="aktionen">
+      <button class="btn btn-sun" id="m-chat">Schreiben</button>
+      <button class="btn btn-ghost" id="m-weiter">Weiterwischen</button>
+    </div></div></div>`);
+  const bruckeMatch = gassiBruecke(); if (bruckeMatch) o.querySelector(".aktionen").before(bruckeMatch);
+  document.body.appendChild(o); dialogFokus(o);
+  o.querySelector("#m-chat").onclick = () => { o.remove(); wechsle("chats", k.id); };
+  o.querySelector("#m-weiter").onclick = () => { o.remove(); zeigeDeck(); };
+  // Fokus erst im nächsten Frame: wer den Gruß mit der Return-Taste sendet, dessen
+  // keypress landete sonst direkt auf „Schreiben" - das Match-Overlay blitzte auf
+  // und der Nutzer stand ungefragt im Chat (Flotten-Fund).
+  requestAnimationFrame(() => {
+    const b = o.querySelector("#m-chat");
+    // preventScroll: der Fokus auf den unteren Knopf scrollte das Sheet nach
+    // unten - auf dem SE mit großer Schrift war „Doppel-Wuff!" samt Hunde-Paar
+    // unsichtbar, das Fenster öffnete mitten im Text (Rückkehr-Fund).
+    if (b) b.focus({ preventScroll: true });
+    const sheet = o.querySelector(".sheet");
+    if (sheet) sheet.scrollTop = 0;
+  });
+  escFalle(o, () => { o.remove(); zeigeDeck(); });
+  // Backdrop-Tap schließt auch (Flotten-Fund: der Tap daneben zog nur den Fokus ab
+  // und legte damit sogar den Escape-Weg lahm - keydown bubbelt nur aus dem Fokus).
+  o.addEventListener("click", (e) => { if (e.target === o) { o.remove(); zeigeDeck(); } });
+}
+
+// ---------- Chats ----------
+// Die Beispiel-Antwort richtete sich nach der ANZAHL der Nachrichten, nie nach
+// ihrem Inhalt: drei begeisterte Sätze im Wechsel. Wer schrieb „mein Hund hat
+// Angst, bitte Abstand", bekam „Klingt gut! Luna ist dabei." - und wer absagte,
+// bekam eine Zusage. Das ist genau die Szene, wegen der Menschen solchen Apps
+// misstrauen, und sie kann jemanden auf eine Wiese bringen, auf die er nicht will.
+//
+// Der Bot bleibt ein Bot (er steht als „antwortet automatisch" gekennzeichnet da)
+// und bleibt deterministisch. Aber er überfährt keine Sorge und kein Nein mehr.
+// DREI STUFEN, und sie prüfen die AUSSAGE, nicht nackte Wortstämme. Die erste
+// Fassung vom 30.08. suchte nach „tot", „verloren", „krebs" - und antwortete
+// auf „Suki ist ja tot süß!", auf einen verlorenen Schlüssel und auf einen Krebs
+// im Aquarium mit einer Kondolenz. Gleichzeitig ließ sie „eingeschlafen" durch,
+// also genau das Wort, das Hundeleute wirklich schreiben, und kannte keinen
+// einzigen Ausdruck für Selbstgefährdung: „Ich denke daran, mir etwas anzutun."
+// bekam „Klingt gut - Mochi wäre dabei." (Rückkehr-Runde 30.08.).
+//
+// „t" kommt mit Leerzeichen vorn und hinten und ist kleingeschrieben.
+function schwereLage(t) {
+  // Wörter, die einen Trauerausdruck ENTSCHÄRFEN: „tot süß", ein verlorener
+  // Schlüssel, ein weggelaufener Hund, ein Krebs im Aquarium.
+  const harmlos = /(tot\s?(süß|suess|schick|sicher|langweilig|müde|muede|schön|schoen|chic|lustig|ernst)|totlangweilig|weggelaufen|entlaufen|abgehauen|ausgebüxt|ausgebuext|aquarium|einsiedler|krabbe|schlüssel|schluessel|geldbeutel|portemonnaie|handschuh|spiel verloren|turnier|wette)/;
+
+  // 1) SELBSTGEFÄHRDUNG. Steht vor allem anderen.
+  // Die Zu-Infinitive MÜSSEN mit: „mir etwas anzutun", „mir das Leben zu nehmen"
+  // ist die Form, in der so ein Satz tatsächlich geschrieben wird.
+  if (/(mir (etwas|was) an(zu)?tun|mir das leben (zu )?nehmen|leben (zu )?nehmen|umbringen|suizid|selbstmord|freitod|nicht mehr leben|aus dem leben|schluss machen mit dem leben|nicht mehr weiterleben|mach schluss)/.test(t))
+    return "selbst";
+
+  // 2) NOT - Verzweiflung ohne ausgesprochene Selbstgefährdung.
+  // „allein" nur, wenn es um MICH geht. „Sie ist ganz allein zu Hause, wenn ich
+  // arbeite" ist der normalste Hundehalter-Satz überhaupt und keine Not.
+  const notWorte = /(kann nicht mehr|kann einfach nicht mehr|am ende meiner kraft|am ende bin|halte das nicht aus|halte es nicht (mehr )?aus|weiß nicht (mehr )?weiter|weiss nicht (mehr )?weiter|verzweifelt|depress|niemanden mehr|(mir|es) geht (es )?(gerade )?(sehr )?schlecht|geht mir (gerade )?(sehr )?schlecht|schaffe das nicht mehr)/;
+  const alleinIch = /(ich bin (gerade )?(so |sehr |ganz |völlig |voellig |total )?allein|fühle mich (so |sehr )?allein|fuehle mich (so |sehr )?allein)/;
+  if ((notWorte.test(t) || alleinIch.test(t)) && !harmlos.test(t)) return "not";
+
+  // 3) TRAUER - Tod eines Tieres oder Menschen, schwere Krankheit.
+  if (harmlos.test(t)) return null;
+  if (/(gestorben|verstorben|eingeschläfert|eingeschlaefert|einschläfern|einschlaefern|eingeschlafen|entschlafen|begraben|beerdigt|von uns gegangen|über die (regenbogen)?brücke|ueber die (regenbogen)?bruecke|regenbogenbrücke|regenbogenbruecke|im sterben|liegt im sterben|todkrank|unheilbar|austherapiert|abschied nehmen|gehen lassen (müssen|muessen)|(müssen|muessen) wir gehen lassen|letzter gang|einschläfern lassen|einschlaefern lassen)/.test(t))
+    return "trauer";
+  // „ist tot" nur als Aussage, nicht als Verstärker.
+  if (/\b(ist|sind|war| war en|wurde) (leider )?tot\b|\btot aufgefunden\b/.test(t)) return "trauer";
+  // Krebs/Tumor nur mit Lebewesen-Bezug.
+  if (/hat (krebs|einen tumor|metastasen)|\b(krebs|tumor)diagnose/.test(t)) return "trauer";
+  if (/(krebs|tumor|metastasen)/.test(t) && /(hund|hündin|huendin|rüde|ruede|katze|mein|meine|unser|unsere|er hat|sie hat|diagnose)/.test(t))
+    return "trauer";
+  // „verloren" nur, wenn es nicht ums Suchen geht.
+  if (/(haben (wir|ihn|sie) verloren|verloren\b)/.test(t)
+      && /(hund|hündin|huendin|rüde|ruede|katze|ihn|sie|mein|meine|unser)/.test(t)
+      && !/(such|find|wieder da|gefunden|vermisst|entlaufen|weggelaufen)/.test(t))
+    return "trauer";
+  return null;
+}
+const TELEFONSEELSORGE = "Die Telefonseelsorge ist rund um die Uhr da, kostenlos und anonym: 0800 111 0 111 oder 116 123.";
+function schwereAntwort(lage) {
+  if (lage === "selbst")
+    return "Das klingt sehr schwer, und ich bin hier nur ein automatisches Beispiel-Profil - ich kann dir nicht helfen. Bitte sprich mit einem Menschen. " + TELEFONSEELSORGE;
+  if (lage === "not")
+    return "Das tut mir leid. Ich bin hier nur ein Beispiel-Profil und kann dir nicht wirklich zur Seite stehen - dafür ist ein Mensch der richtige Ort. " + TELEFONSEELSORGE;
+  return "Das tut mir leid. Ich bin hier nur ein Beispiel-Profil und kann dir dabei nicht wirklich zur Seite stehen - dafür ist ein Mensch der richtige Ort, nicht diese App.";
+}
+function beispielAntwort(text, k, lauf) {
+  const t = " " + String(text || "").toLowerCase() + " ";
+  const hund = k ? k.hund : "Wir";
+  // SCHWERE NACHRICHT - steht vor allem anderen. Auf „Mein Hund ist gestern
+  // gestorben." antwortete das Beispielprofil mit „Klingt gut - Charly wäre dabei."
+  // (Zielnutzer-Fund, 30.08.). In einer Hunde-Community ist der tote Hund kein
+  // Randfall, sondern eine Nachricht, die überdurchschnittlich oft kommt. Die
+  // Kennzeichnung „antwortet automatisch" entschuldigt den Ton nicht.
+  //
+  // Der Bot tröstet NICHT und tut nicht so, als verstünde er - er sagt, was wahr
+  // ist: Hier steht eine Maschine, und dafür ist das der falsche Ort.
+  const lage = schwereLage(t);
+  if (lage) return schwereAntwort(lage);
+  // Sorge oder Sicherheitshinweis - nie mit Begeisterung beantworten
+  // „Leine" allein ist keine Sorge („wir lassen ihn ohne Leine laufen" ist das
+  // Gegenteil). Sie zählt nur mit Bitte/Muss davor oder dahinter.
+  if (/angst|ängstlich|aengstlich|unsicher|abstand|vorsichtig|schüchtern|schuechtern|reaktiv|knurrt|beißt|beisst|langsam|ruhig angehen|zeit brauch|braucht zeit|zeit zum warmwerden|warmwerden|nicht so gut mit|verträgt sich nicht|vertraegt sich nicht/.test(t)
+    || /(bitte|erst|nur|muss|müssen|unbedingt|lasst?\b[^.!?]*)\s+an\s+(der|die)\s+leine/.test(t) || /leine\s*(lassen|bleiben|anfangen|beginnen)/.test(t))
+    return `Danke, dass du das sagst. Dann lassen wir ${hund} beim ersten Mal an der Leine und gehen es ruhig an - sagt einfach, was ihr braucht.`;
+  // Ein Nein bleibt ein Nein - aber ein GEGENVORSCHLAG ist keins: „leider nicht
+  // Samstag, aber Sonntag?" wurde als Absage geschluckt und der Vorschlag
+  // ignoriert (Rückkehr-Fund). Wer eine Alternative anbietet, bekommt sie bestätigt.
+  const klingtNachAbsage = /\bnein\b|doch nicht|passt nicht|lieber nicht|keine zeit|absagen|abmelden|klappt nicht|geht nicht|schaffe es nicht|komm(t|en|e)? nicht|nicht komm(t|en|e)?|leider/.test(t);
+  const bietetAlternative = /\baber\b|stattdessen|\bstatt\b|lieber (um|am|frueh|früh|abends|morgens|mittags)|wie wär|wie waer|können wir|koennen wir|geht auch|würde .*gehen|wuerde .*gehen/.test(t) && t.includes("?");
+  if (klingtNachAbsage && bietetAlternative)
+    return "Das klingt nach einem anderen Termin - schreibt einfach, wann es euch passt, wir richten uns nach euch.";
+  if (klingtNachAbsage)
+    return "Alles gut, kein Problem. Meldet euch einfach, wenn es wieder passt.";
+  // Eine Frage nicht mit einer Zusage beantworten - der Bot weiß es schlicht nicht
+  if (t.includes("?"))
+    return `Da bin ich als Beispiel-Profil überfragt - schreib einfach, was für euch passt, dann richten wir uns danach.`;
+  // Rest: freundlich, aber ohne Überschwang
+  return [
+    `Klingt gut - ${hund} wäre dabei.`,
+    "Gerne. Wann passt es euch?",
+    `${hund} freut sich. Sagt Bescheid, was für euch geht.`,
+  ][lauf % 3];
+}
+
+function kontaktBeenden(id) {
+  const k = HUNDE.find((h) => h.id === id);
+  const name = k ? paarName(k) : "Dieser Kontakt";
+  // Gleiches Overlay-Muster wie der Datenexport: eigenes Sheet mit Dialog-Semantik,
+  // Escape-Falle und Klick auf den Hintergrund.
+  const o = el(`<div class="ovl mitte"><div class="sheet" role="dialog" aria-modal="true" aria-label="Kontakt beenden">
+    <p class="disp" style="font-size:1.1875rem;margin:0 0 8px">Kontakt beenden?</p>
+    <p style="margin:0 0 10px">${esc(name)} verschwinden aus deinen Chats und Matches - und tauchen
+    weder im Entdecken-Deck noch in der Spontan-Runde wieder auf.</p>
+    <p class="klein" style="margin:0 0 14px">Melden geht in dieser Version nicht, und das sagen wir lieber,
+    als einen Knopf hinzustellen, der nichts tut: Alle Gegenüber sind Beispiel-Profile - es gibt niemanden
+    zu melden und keinen Server, an den eine Meldung ginge. Mit echten Nachbarn kommt der Melde-Weg dazu.</p>
+    <div class="aktionen">
+      <button class="btn btn-ghost" id="beenden-nein">Abbrechen</button>
+      <button class="btn btn-sun" id="beenden-ja">Kontakt beenden</button>
+    </div></div></div>`);
+  document.body.appendChild(o); dialogFokus(o);
+  const zu = () => o.remove();
+  o.querySelector("#beenden-nein").onclick = zu;
+  o.addEventListener("click", (e) => { if (e.target === o) zu(); });
+  escFalle(o, zu);
+  o.querySelector("#beenden-nein").focus();
+  o.querySelector("#beenden-ja").onclick = () => {
+    if (!S.beendet.includes(id)) S.beendet.push(id);
+    delete S.matches[id];
+    if (S.chatEntwurf) delete S.chatEntwurf[id];
+    if (!S.gesehen.includes(id)) S.gesehen.push(id);
+    chatOffen = null;   // das Gespräch ist weg, es bleibt die Liste
+    sichern(); zu(); zeigeChats();
+    // „sind": Der Name ist ein PAAR aus Hund und Mensch. Zwei Zeilen vorher im
+    // Dialog steht es richtig („verschwinden") - die App widersprach sich in
+    // derselben Handlung selbst (Rückkehr-Fund, 30.08.).
+    statusBand(name + " sind raus - der Kontakt taucht nicht mehr auf.");
+  };
+}
+
+function zeigeChatsPlay() {
+  const m = $("main");
+  $("#kopfrechts").textContent = "";
+  let ids = matchIdsSortiert();
+  // Verwaiste IDs (künftige Umnummerierung der Beispiele) selbstheilen statt einer
+  // stummen weißen Chats-Seite (Härtungs-Fund).
+  const verwaist = ids.filter((id) => !HUNDE.some((h) => h.id === id));
+  if (verwaist.length) { verwaist.forEach((id) => delete S.matches[id]); sichern(); ids = matchIdsSortiert(); }
+  if (!ids.length) {
+    const anderswo = anderswoGespeichert();
+    m.innerHTML = `<div class="card deck-leer"><p class="gross">Noch keine Chats.</p>
+      <p>Wisch unter <b>Entdecken</b> - sobald es funkt, schreibt ihr hier.</p>
+      ${anderswo.length ? `<p class="klein" style="margin-top:10px">In ${esc(aufzaehlung(anderswo.map((x) => x.stadt), "und"))} ${anderswo.reduce((a, b) => a + b.n, 0) === 1 ? "liegt ein Kontakt - er ist" : "liegen " + anderswo.reduce((a, b) => a + b.n, 0) + " Kontakte - sie sind"} wieder da, wenn du die Stadt zurückwechselst.</p>` : ""}
+      <button class="btn btn-sun" style="width:100%;margin-top:12px" id="leer-entdecken">Zum Entdecken</button></div>`;
+    $("#leer-entdecken").onclick = () => wechsle("entdecken");
+    return;
+  }
+  if (chatOffen !== null && S.matches[chatOffen] && HUNDE.some((h) => h.id === chatOffen)) zeigeChatEinzel(chatOffen);
+  else { chatOffen = null; zeigeChatListe(ids); }
+}
+
+// Seit 17.10.2026 (Felix: „wie bei Tinder“) ist Chats eine Liste. Das Gespräch mit Verlauf, Spieltreff und
+// Eingabefeld öffnet erst ein Tipp auf die Zeile; alle Gespräche mit zwölf Eingabefeldern untereinander
+// waren kein Chat-Modul, sondern eine lange Seite.
+let chatOffen = null;       // id des geöffneten Gesprächs, null = die Liste
+let chatSchutzBis = 0;      // bis dahin schluckt die Einzelansicht Tipps (Doppeltipp auf die Zeile)
+const chatSichtbar = (id) => S.tab === "chats" && chatOffen === id;
+const chatVorschau = (mt) => {
+  const kurz = (t) => { const s = String(t).replace(/\s+/g, " ").trim(); return s.length > 48 ? s.slice(0, 47).trimEnd() + "…" : s; };
+  if (mt.treff) return "Spieltreff: " + kurz(mt.treff);
+  const letzte = mt.nachrichten[mt.nachrichten.length - 1];
+  if (!letzte) return "Noch keine Nachricht";
+  return (letzte.von === "ich" ? "Du: " : "") + kurz(letzte.text);
+};
+function zeigeChatListe(ids) {
+  const m = $("main");
+  m.innerHTML = `<ul class="chatliste"></ul>`;
+  const ul = m.querySelector(".chatliste");
+  ids.forEach((id) => {
+    const k = HUNDE.find((h) => h.id === id); if (!k) return;
+    const mt = S.matches[id];
+    const neu = ungelesenZahl(mt);
+    const li = el(`<li><button type="button" class="chatzeile${neu ? " neu" : ""}" data-chat-auf="${id}"
+        aria-label="Chat mit ${esc(paarName(k))}${neu ? `, ${neu} ungelesen` : ""}">
+      ${k.foto ? `<img src="${k.foto}" alt="" class="zfoto">` : `<span class="zfoto zleer" aria-hidden="true">${PFOTE_SVG}</span>`}
+      <span class="ztext"><span class="zname">${esc(paarName(k))}</span><span class="zvorschau">${esc(chatVorschau(mt))}</span></span>
+      <span class="zrechts"><span class="beispiel">Beispiel</span>${neu ? `<span class="zpunkt" aria-hidden="true">${neu > 9 ? "9+" : neu}</span>` : ""}</span>
+    </button></li>`);
+    ul.appendChild(li);
+    li.querySelector("button").onclick = () => oeffneChat(id, true);
+  });
+}
+function oeffneChat(id, vonListe) {
+  if (chatOffen !== null) return;   // ein zweiter Tipp öffnet nichts ein zweites Mal
+  chatOffen = id;
+  chatSchutzBis = vonListe ? Date.now() + 350 : 0;
+  window.scrollTo(0, 0);
+  zeigeChats();
+  chatTitelFokus();
+}
+function chatZu() {
+  if (chatOffen === null) return;
+  const war = chatOffen;
+  chatOffen = null;
+  window.scrollTo(0, 0);
+  zeigeChats();
+  fokusNach(`[data-chat-auf="${war}"]`);
+}
+// Der Fokus springt auf den Namen des Gesprächs: wer per Screenreader öffnet, hört, wo er jetzt ist.
+function chatTitelFokus() {
+  const h = document.getElementById("chat-titel");
+  if (h) h.focus({ preventScroll: true });
+}
+// Eine Antwort kam in der Liste an: neu zeichnen, ohne dass der Fokus auf BODY fällt.
+function listeNeu() {
+  const a = document.activeElement;
+  const id = a && a.dataset ? a.dataset.chatAuf : null;
+  zeigeChats();
+  if (id) fokusNach(`[data-chat-auf="${id}"]`);
+}
+// Doppeltipp auf die Zeile: der zweite Tipp träfe sonst, was in der Einzelansicht an derselben Stelle liegt.
+document.addEventListener("click", (e) => {
+  if (Date.now() < chatSchutzBis && S.tab === "chats" && e.target.closest && e.target.closest("main")) {
+    e.stopPropagation(); e.preventDefault();
+  }
+}, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || S.tab !== "chats") return;
+  const dwOffen = DOGWALKER && chatArt === "dogwalker" && dwChatOffen !== null;
+  if (chatOffen === null && !dwOffen) return;
+  // Ein offenes Fenster oder das „…"-Menü schließt Escape zuerst.
+  if (document.querySelector(".ovl") || document.querySelector(".chatmenue:not([hidden])")) return;
+  if (dwOffen) dwChatZu(); else chatZu();
+});
+
+// Chats mit zwei Reitern (Laura/Felix, 18.10.2026): Playmatches und Dogwalker. Jeder Reiter trägt eine
+// kleine Zahl: wie viele seiner Chats Ungelesenes haben. Sie steht nur da, wenn sie größer als null ist,
+// ist sonnengelb wie der Punkt in der Liste und blinkt nicht. Ohne DOGWALKER bleibt es die eine Liste.
+let chatArt = "play";       // welcher Reiter gewählt ist; nicht gespeichert
+let dwChatOffen = null;     // id des geöffneten Dogwalker-Gesprächs, null = die Liste
+function zeigeChats() {
+  if (!DOGWALKER) return zeigeChatsPlay();
+  const m = $("main");
+  $("#kopfrechts").textContent = "";
+  document.body.classList.remove("deck-fest");
+  if (chatArt === "dogwalker") zeigeDwChats(m);
+  // Mit Hund und Gegenüber gilt die Playmatch-Liste wie bisher; sonst steht dort ehrlich die leere Karte.
+  else if (GEGENUEBER && S.profil) zeigeChatsPlay();
+  else { m.innerHTML = ""; m.appendChild(leererReiter("chats")); }
+  // Im offenen Gespräch steht oben nur der Weg zurück, keine Reiter.
+  if (m.querySelector("[data-chats-zurueck]")) return;
+  const arten = [["play", "Playmatches", playUngelesen()], ["dogwalker", "Dogwalker", dwUngelesen()]];
+  const leiste = el(`<div class="reiter" role="tablist" aria-label="Chat-Arten">` + arten.map(([k, name, n]) =>
+    `<button type="button" role="tab" id="chatreiter-${k}" data-chatreiter="${k}" aria-selected="${chatArt === k}"
+      tabindex="${chatArt === k ? 0 : -1}"${n ? ` aria-label="${name}, ${n} ${n === 1 ? "Chat" : "Chats"} mit Ungelesenem"` : ""}>${name}${n
+        ? `<span class="rzahl" data-rzahl="${k}" aria-hidden="true">${n > 9 ? "9+" : n}</span>` : ""}</button>`).join("") + `</div>`);
+  m.insertBefore(leiste, m.firstChild);
+  const waehle = (k) => { if (k === chatArt) return; chatArt = k; dwChatOffen = null; zeigeChats(); fokusNach(`#chatreiter-${k}`); };
+  leiste.addEventListener("click", (ev) => { const b = ev.target.closest("[data-chatreiter]"); if (b) waehle(b.dataset.chatreiter); });
+  leiste.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
+    ev.preventDefault();
+    waehle(chatArt === "play" ? "dogwalker" : "play");
+  });
+}
+function zeigeDwChats(m) {
+  const ids = dwChatIds();
+  if (dwChatOffen !== null && !S.dwChats[dwChatOffen]) dwChatOffen = null;
+  if (dwChatOffen !== null) return zeigeDwEinzel(m, dwChatOffen);
+  m.innerHTML = "";
+  if (!ids.length) { m.appendChild(leererReiter("dwchats")); return; }
+  const ul = el(`<ul class="chatliste"></ul>`);
+  m.appendChild(ul);
+  ids.forEach((id) => {
+    const c = S.dwChats[id], neu = ungelesenZahl(c);
+    const letzte = c.nachrichten[c.nachrichten.length - 1];
+    const vorschau = letzte ? (letzte.von === "ich" ? "Du: " : "") + String(letzte.text).replace(/\s+/g, " ").trim().slice(0, 48) : "Noch keine Nachricht";
+    const li = el(`<li><button type="button" class="chatzeile${neu ? " neu" : ""}" data-dwchat-auf="${id}"
+        aria-label="Chat mit ${esc(c.name)}${neu ? `, ${neu} ungelesen` : ""}">
+      ${c.foto ? `<img src="${esc(c.foto)}" alt="" class="zfoto">` : `<span class="zfoto zleer" aria-hidden="true">${PFOTE_SVG}</span>`}
+      <span class="ztext"><span class="zname">${esc(c.name)}</span><span class="zvorschau">${esc(vorschau)}</span></span>
+      <span class="zrechts">${neu ? `<span class="zpunkt" aria-hidden="true">${neu > 9 ? "9+" : neu}</span>` : ""}</span>
+    </button></li>`);
+    ul.appendChild(li);
+    li.querySelector("button").onclick = () => { dwChatOffen = id; window.scrollTo(0, 0); zeigeChats(); chatTitelFokus(); };
+  });
+}
+function dwChatZu() {
+  if (dwChatOffen === null) return;
+  const war = dwChatOffen;
+  dwChatOffen = null;
+  window.scrollTo(0, 0);
+  zeigeChats();
+  fokusNach(`[data-dwchat-auf="${war}"]`);
+}
+// Das Gespräch ist nur zu lesen: ohne Server kommt nichts zu einem Dogwalker, und die App tut nicht so.
+function zeigeDwEinzel(m, id) {
+  const c = S.dwChats[id];
+  // Wer das Gespräch aufmacht, hat gesehen, was darin steht.
+  if (c.gelesen !== c.nachrichten.length) { c.gelesen = c.nachrichten.length; sichern(); }
+  m.innerHTML = `<div class="chatleiste"><button type="button" class="chat-zurueck" data-chats-zurueck aria-label="Zurück zur Chat-Liste"><span aria-hidden="true">‹</span> Chats</button></div>`;
+  m.querySelector("[data-chats-zurueck]").onclick = () => dwChatZu();
+  m.appendChild(el(`<section class="card chatkarte" data-dwchat style="padding:14px;margin-bottom:12px">
+    <h2 class="disp" id="chat-titel" tabindex="-1" style="margin:0 0 8px;font-size:1.1875rem">${esc(c.name)}</h2>
+    ${c.nachrichten.length ? c.nachrichten.map((n) => `<p class="${n.von === "ich" ? "ich" : "er"}" style="margin:0 0 7px">${esc(n.text)}</p>`).join("")
+      : `<p class="klein" style="margin:0">Noch keine Nachricht.</p>`}
+    <p class="klein" style="margin:10px 0 0">Hier lässt sich noch nicht antworten. Das kommt in einer späteren Version, mit echten Menschen. ${MARKE} vermittelt nur den Kontakt.</p>
+  </section>`));
+}
+
+function zeigeChatEinzel(id) {
+  const m = $("main");
+  const k = HUNDE.find((h) => h.id === id);
+  const mt = S.matches[id];
+  // Wer das Gespräch aufmacht, hat gesehen, was darin steht.
+  if (mt.gelesen !== mt.nachrichten.length) { mt.gelesen = mt.nachrichten.length; sichern(); }
+  m.innerHTML = `<div class="chatleiste"><button type="button" class="chat-zurueck" data-chats-zurueck aria-label="Zurück zur Chat-Liste"><span aria-hidden="true">‹</span> Chats</button></div>`;
+  m.querySelector("[data-chats-zurueck]").onclick = () => chatZu();
+  {
+    const c = el(`<section class="card chatkarte" style="padding:14px;margin-bottom:12px">
+      <div class="chatkopf">
+        ${k.foto ? `<img src="${k.foto}" alt="" style="width:44px;height:44px;border-radius:50%;object-fit:cover">` : ""}
+        <div class="kopftext"><h2 class="disp" id="chat-titel" tabindex="-1" style="margin:0;font-size:1rem">${esc(paarName(k))}</h2><span class="beispiel">Beispiel · antwortet automatisch</span></div>
+        <button type="button" class="menue-auf" data-menue="${id}" aria-haspopup="menu" aria-expanded="false" aria-controls="menue-${id}" aria-label="Mehr zu ${esc(paarName(k))}">…</button>
+        <div class="chatmenue" id="menue-${id}" role="menu" hidden>
+          <button type="button" role="menuitem" data-beenden="${id}" aria-label="Kontakt zu ${esc(paarName(k))} beenden">Kontakt beenden</button>
+        </div>
+      </div>
+      <div id="chat-${id}" class="chatlauf" style="margin-top:10px"></div>
+      ${mt.treff
+        ? `<div class="grund"><b>Spieltreff geplant:</b> ${esc(mt.treff)}<br><span class="klein">Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine.</span>
+           ${treffOrtZeile(treffOrtZu(mt.treff))}
+           <button class="chip" data-treff-weg="${id}" style="margin-top:8px">Termin ändern</button></div>`
+        // Die GRUPPE traegt den Namen des Gegenuebers: dieselben drei Termine stehen
+        // in jedem Chat, und ohne Gruppennamen sind sie beim Springen von Knopf zu
+        // Knopf nicht auseinanderzuhalten (Zielnutzer-Fund 06.09.). Der Name gehoert
+        // nicht an jeden einzelnen Knopf - das waere dreimal derselbe lange Satz.
+        : `<div style="margin-top:10px" role="group" aria-label="Spieltreff mit ${esc(paarName(k))} planen"><p class="caps">Spieltreff planen</p>
+          <p class="sicher" style="margin:0 0 8px">${STADT_TREFF_ORTE[S.stadt]
+            ? "Alle drei Orte sind öffentlich und tagsüber belebt. Beim ersten Treffen: Hunde erst an der Leine - und sag jemandem, wo du bist."
+            : treffOrte()[0].key
+            // Erzeugte Orte sind echte Parks mit echter Geometrie - aber „öffentlich
+            // und tagsüber belebt" ist eine Ortskenntnis, die niemand geprüft hat
+            // (Zielnutzer-Fund, schwer: der Satz stand über drei Wäldern, die die
+            // App selbst als „Ruhig" führt).
+            ? "Die Orte kommen aus euren Gassirunden. Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine - und sag jemandem, wo du bist."
+            : `Für ${esc(stadtName())} schlagen wir noch keine Orte vor - den macht ihr im Chat aus. Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine, und sag jemandem, wo du bist.`}</p>` +
+          // Der Ort im Viertel des Matches zuerst - wer sich in Neuhausen
+          // verabredet, will nicht als Erstes den Englischen Garten lesen.
+          treffOrte().slice().sort((a, b) => {
+            const va = (gassiRouten().find((r) => r.key === a.key) || {}).viertel;
+            const vb2 = (gassiRouten().find((r) => r.key === b.key) || {}).viertel;
+            return (vb2 === k.viertel ? 1 : 0) - (va === k.viertel ? 1 : 0);
+          }).map((o) => `<button class="chip" data-treff="${esc(o.text)}">${o.text}</button>`).join("") + `<div data-ortslot></div></div>`}
+      <!-- Der NAME gehoert in die Beschriftung: zwoelf Chats trugen zwoelf mal
+           dasselbe "Nachricht schreiben" und "Senden" - wer per Ueberschrift oder
+           Bedienelement springt, konnte sie nicht auseinanderhalten. -->
+      <div class="eingabe"><input placeholder="Nachricht…" aria-label="Nachricht an ${esc(paarName(k))} schreiben" id="feld-${id}" maxlength="500"><button class="btn btn-sun" data-senden="${id}" aria-label="An ${esc(paarName(k))} senden">Senden</button></div>
+    </section>`);
+    m.appendChild(c);
+    // Ein Fehlgriff auf einen der drei Chips schrieb den Termin sonst für immer
+    // fest - es gab in der ganzen App keinen Weg zurück außer „Alles zurücksetzen"
+    // (Flotten-Fund HOCH).
+    const zurueck = c.querySelector("[data-treff-weg]");
+    if (zurueck) zurueck.onclick = () => { S.matches[id].treff = null; delete treffEntwurf[id]; sichern(); zeigeChats(); };
+    // Kontakt beenden: der einzige Ausweg war bisher „Alles zurücksetzen" - also
+    // das eigene Profil wegwerfen, um einen Kontakt loszuwerden. Ehrlich bleibt
+    // dabei, was die App leisten kann: hier gibt es niemanden zu melden, weil
+    // niemand Echtes da ist. Der Kontakt verschwindet aber wirklich und kommt
+    // weder im Deck noch in der Spontan-Runde zurück.
+    const beenden = c.querySelector("[data-beenden]");
+    if (beenden) beenden.onclick = () => { menueZu(); kontaktBeenden(id); };
+    // Das „…"-Menü im Chatkopf: „Kontakt beenden" steht nicht mehr unter „Senden", sondern
+    // eine Tippfläche weiter weg. Escape und ein Tipp daneben schließen es, der Fokus geht zurück.
+    const menueKnopf = c.querySelector("[data-menue]");
+    const menue = c.querySelector(".chatmenue");
+    function menueZu(fokus) {
+      menue.hidden = true; menueKnopf.setAttribute("aria-expanded", "false");
+      document.removeEventListener("click", ausserhalb, true);
+      if (fokus) menueKnopf.focus();
+    }
+    function ausserhalb(e) { if (!menue.contains(e.target) && e.target !== menueKnopf) menueZu(); }
+    menueKnopf.onclick = () => {
+      if (!menue.hidden) return menueZu(true);
+      menue.hidden = false; menueKnopf.setAttribute("aria-expanded", "true");
+      document.addEventListener("click", ausserhalb, true);
+      menue.querySelector("button").focus();
+    };
+    menue.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); menueZu(true); } });
+    // Ein Treff entsteht durch ein Gespräch, nicht durch einen stillen Zustand:
+    // vorher stand „Spieltreff geplant", ohne dass im Verlauf ein Wort dazu fiel
+    // und ohne dass die Gegenseite je zugesagt hätte (Flotten-Fund).
+    // Ein einziger Tipp verschickte den Terminvorschlag - ohne Nachfrage, und der
+    // Sicherheitssatz stand erst DANACH da, 12,5 px, grau. Für eine App, die
+    // Treffen mit Fremden anbahnt, ist das die falsche Reihenfolge. Jetzt wählt
+    // der Chip nur aus; verschickt wird mit einem zweiten, bewussten Tipp.
+    let treffWahl = null;
+    c.querySelectorAll("[data-treff]").forEach((b) => b.onclick = () => {
+      treffWahl = b.dataset.treff;
+      treffEntwurf[id] = treffWahl;
+      c.querySelectorAll("[data-treff]").forEach((x) => { x.classList.toggle("chip-on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
+      let senden = c.querySelector("[data-treff-senden]");
+      if (!senden) {
+        senden = el(`<button class="btn btn-sun" data-treff-senden style="width:100%;margin-top:8px;min-height:44px"></button>`);
+        b.parentNode.appendChild(senden);
+        senden.onclick = () => treffVerschicken();
+      }
+      // Was der Ort kann, steht VOR dem Senden da - nach dem Senden wäre es
+      // eine Information über eine Entscheidung, die schon gefallen ist.
+      const slot = c.querySelector("[data-ortslot]");
+      if (slot) slot.innerHTML = treffOrtZeile(treffOrtZu(treffWahl));
+      senden.textContent = `Vorschlag senden: ${treffWahl.split(" · ").slice(0, 2).join(", ")}`;
+    });
+    // Nach dem Neuaufbau die gemerkte Wahl wieder setzen - über denselben
+    // Klickweg, damit Ortszeile und Sendeknopf entstehen wie bei einem echten Tipp.
+    if (treffEntwurf[id]) {
+      const wieder = [...c.querySelectorAll("[data-treff]")].find((b) => b.dataset.treff === treffEntwurf[id]);
+      if (wieder) wieder.click(); else delete treffEntwurf[id];
+    }
+    const treffVerschicken = () => {
+      if (!treffWahl) return;
+      const gewaehlt = treffWahl;
+      // Getippter Text geht nie stumm verloren (Interaktions-Gesetz 3): der
+      // Re-Render nach der Treff-Wahl nimmt alle offenen Chat-Entwürfe mit.
+      const tippt = {};
+      m.querySelectorAll("input[id^=feld-]").forEach((f) => { if (f.value) tippt[f.id] = f.value; });
+      const k2 = HUNDE.find((h) => h.id === id);
+      // Der Vorschlag geht als NACHRICHT raus und wird beantwortet - vorher stand
+      // „Spieltreff geplant" da, ohne dass im Verlauf ein Wort dazu fiel und ohne
+      // dass die Gegenseite je zugesagt hätte (Flotten-Fund).
+      // Der Vorschlag geht raus - „geplant" ist er damit noch nicht. Vorher stand
+      // die Karte sofort auf „Spieltreff geplant", und wer die App in den 900 ms
+      // bis zur Antwort schloss, hatte dauerhaft einen Termin, dem nie jemand
+      // zugestimmt hat (Zielnutzer-Fund Kollateralprüfung, 25.08.).
+      S.matches[id].nachrichten.push({ von: "ich", text: `Passt euch ${gewaehlt}?` });
+      delete treffEntwurf[id]; sichern(); zeigeChats();
+      Object.entries(tippt).forEach(([fid, v]) => { const f = document.getElementById(fid); if (f) f.value = v; });
+      setTimeout(() => {
+        const mt2 = S.matches[id];
+        if (!mt2 || mt2.treff) return;
+        // Nur zusagen, wenn der Vorschlag noch das Letzte ist, was gesagt wurde -
+        // wer inzwischen etwas anderes geschrieben hat, bekommt keine Zusage auf
+        // einen Termin untergeschoben.
+        const letzte = mt2.nachrichten[mt2.nachrichten.length - 1];
+        if (!letzte || letzte.von !== "ich" || letzte.text !== `Passt euch ${gewaehlt}?`) return;
+        mt2.treff = gewaehlt;
+        mt2.nachrichten.push({ von: "ihm", text: `Passt! ${k2 ? k2.hund : "Wir"} freut sich - bis dann.` });
+        // Voller Neuaufbau: mit der Zusage erscheint der „Spieltreff geplant"-Block.
+        // Getippte Nachrichten retten wie oben - der Neuaufbau darf sie nicht fressen.
+        const offen = {};
+        document.querySelectorAll("input[id^=feld-]").forEach((f) => { if (f.value) offen[f.id] = f.value; });
+        sichern();
+        // Gezeichnet wird nur, wo man hinschaut. Wer das Gespräch verlassen hat, findet die Zusage als
+        // Punkt in der Liste vor (und die Seite darunter wird nicht überbaut).
+        if (chatSichtbar(id)) zeigeChats();
+        else if (S.tab === "chats" && chatOffen === null) listeNeu();
+        Object.entries(offen).forEach(([fid, v]) => { const f = document.getElementById(fid); if (f) f.value = v; });
+      }, 900);
+    };
+    c.querySelector(`[data-senden]`).onclick = () => sende(id);
+    const feld = c.querySelector(`#feld-${id}`);
+    feld.addEventListener("keydown", (e) => { if (e.key === "Enter") sende(id); });
+    // Getippten Text über Tabwechsel und Neustart retten - im Onboarding gibt es
+    // das längst, im Chat fehlte es: ein halb getippter Satz war beim Zurückkommen
+    // weg (Doktrin „getippter Text geht nie verloren", Flotten-Fund HOCH).
+    if (S.chatEntwurf && S.chatEntwurf[id]) feld.value = S.chatEntwurf[id];
+    feld.addEventListener("input", () => {
+      if (!S.chatEntwurf) S.chatEntwurf = {};
+      if (feld.value) S.chatEntwurf[id] = feld.value; else delete S.chatEntwurf[id];
+      sichern();
+    });
+    zeichneChat(id);
+  }
+}
+function zeichneChat(id) {
+  const box = document.getElementById(`chat-${id}`); if (!box) return;
+  const mt = S.matches[id], k = HUNDE.find((h) => h.id === id);
+  box.innerHTML = mt.nachrichten.length
+    // WER etwas gesagt hat, stand nur in der Hintergrundfarbe - fuer einen
+    // Screenreader war der Verlauf eine Folge namenloser Saetze (Zielnutzer-Fund
+    // 06.09.). Der Sprecher steht jetzt als eigener, nur vorgelesener Knoten davor.
+    ? mt.nachrichten.map((n) => `<div class="blase ${n.von === "ich" ? "von-mir" : "von-ihm"}"><span class="nurlesen">${n.von === "ich" ? "Du" : esc(paarName(k))}: </span>${esc(n.text)}</div>`).join("")
+    : `<p class="klein" style="font-style:italic">Sag Hallo - ${esc(k.halter)} wartet.</p>`;
+  // Immer beim Neuesten stehen - wie in jedem Messenger.
+  box.scrollTop = box.scrollHeight;
+}
+function sende(id) {
+  const f = document.getElementById(`feld-${id}`); if (!f) return;
+  const t = f.value.trim(); if (!t) return;
+  const k = HUNDE.find((h) => h.id === id);
+  S.matches[id].nachrichten.push({ von: "ich", text: t }); f.value = "";
+  if (S.chatEntwurf) delete S.chatEntwurf[id];   // abgeschickt heißt: kein Entwurf mehr
+  sichern(); zeichneChat(id);
+  setTimeout(() => {
+    // ZWEI Dinge koennen sich in 900 ms geaendert haben, und beide sind gemessen
+    // (Zielnutzer-Funde 06.09.): der Kontakt kann beendet sein - dann wirft
+    // S.matches[id].nachrichten einen TypeError -, und der Mensch kann laengst in
+    // einem anderen Tab sein. Dort baute die Antwort die Chats-Seite ueber die
+    // gerade gewaehlte Seite, mitsamt Ueberschrift und Tab-Markierung.
+    if (!S.matches[id] || !Array.isArray(S.matches[id].nachrichten)) return;
+    const antwort = beispielAntwort(t, k, S.matches[id].nachrichten.length);
+    S.matches[id].nachrichten.push({ von: "ihm", text: antwort });
+    // Wird eine Absage angenommen, darf „Spieltreff geplant" nicht stehen
+    // bleiben - sonst sagt die Karte weiter einen Termin zu, den es nicht mehr
+    // gibt (Rückkehr-Fund Jana/Miriam). Beim Gegenvorschlag ebenso: der alte
+    // Termin gilt nicht mehr, der neue steht noch nicht.
+    // ANSAGEN. Die Antwort erschien im Chat, ohne dass ein Blinder davon erfuhr -
+    // eine Unterhaltung, in der die Gegenseite stumm bleibt (Zielnutzer-Fund
+    // 06.09.). Der Name gehoert dazu: sonst weiss man nicht, wer geantwortet hat.
+    const ansage = `${k ? k.dog_name || k.hund || "" : ""} antwortet: ${antwort}`.trim();
+    if (S.matches[id].treff && /Alles gut, kein Problem|klingt nach einem anderen Termin/.test(antwort)) {
+      S.matches[id].treff = null;
+      sichern();
+      if (chatSichtbar(id)) {
+        zeigeChats();
+        // Beim Absage-Pfad wird die ganze Karte neu gezeichnet: dort faellt der Fokus
+        // sonst auf BODY, und der Weg zurueck in den Chat ist weg.
+        fokusNach(`#feld-${id}`, ansage);
+      } else if (S.tab === "chats") {
+        if (chatOffen === null) listeNeu();
+        melde(ansage);
+      }
+      return;
+    }
+    // Wer im Gespraech ist, hat die Antwort gesehen; sonst bleibt sie ungelesen (Punkt in der Liste).
+    if (chatSichtbar(id)) S.matches[id].gelesen = S.matches[id].nachrichten.length;
+    sichern();
+    // Gespeichert wird immer, gezeichnet nur, wenn man noch hinschaut. Wer den Tab
+    // gewechselt hat, findet die Antwort beim naechsten Oeffnen des Chats vor.
+    if (chatSichtbar(id)) { zeichneChat(id); melde(ansage); }
+    else if (S.tab === "chats") {
+      if (chatOffen === null) listeNeu();
+      melde(ansage);
+    }
+  }, 900);
+}
+
+// ---------- Gassirunden-Sektion (Community-Tab) ----------
+// Die Karte ist reine Anzeige, die Auswahl läuft über die Chips (44px-Touch) -
+// eine Karte als einziges Bedienelement wäre auf dem Handy Glücksspiel.
+let gassiTicker = null;
+// Solange die Karte der FALSCHEN Stadt im Speicher liegt, wird gar nichts
+// gezeichnet - lieber der ehrliche Ladezustand als eine fremde Stadt.
+function karteGehoertZurStadt() { return !!window.KARTE && geladeneKarte === S.stadt; }
+// Runden ohne eigenen Namen in OpenStreetMap heißen nach Landnutzung und
+// Stadtteil („Waldrunde in Brand"). Dann das Viertel noch einmal anzuhängen ergäbe
+// „Waldrunde in Brand · Brand" - dieselbe Angabe zweimal, was wie zwei Orte aussieht.
+// Drei Zustände: in der Grenze, nah dran, oder zu weit weg zum Nennen. Der
+// mittlere Fall war früher der Sammelbehälter für alles, was nicht drin lag -
+// und ließ die App 116-mal „nahe" sagen, wo es bis zu 8,6 km waren.
+function ortsZusatz(r) {
+  if (!r || !r.viertel) return "";
+  if (String(r.name || "").includes(r.viertel)) return "";
+  // !== false, nicht truthy: Münchens KURATIERTE Runden tragen das Feld gar nicht,
+  // ihre Viertel sind von Hand gesetzt. Mit einer Wahrheitsprüfung hätten sie ihre
+  // Ortsangabe stillschweigend verloren - und keine Prüfung hätte es gemerkt.
+  if (r.viertelNah !== false) return ` · ${esc(r.viertel)}`;
+  // Erzeugte Runden ohne gemessene Entfernung: lieber nichts sagen als etwas Falsches.
+  if (typeof r.viertelKm !== "number") return "";
+  return r.viertelKm <= 1.5 ? ` · nahe ${esc(r.viertel)}` : "";
+}
+function gassiSVG(selKey, eigene, beispiele) {
+  const K = window.KARTE;
+  // Die Karte einer ANDEREN Stadt ist schlimmer als gar keine: sie zeigt fremde
+  // Wege und fremde Ortsnamen unter den richtigen Runden.
+  if (!K || !karteGehoertZurStadt()) return null;
+  // Nah dran, sobald eine Runde GEWÄHLT ist - nicht erst beim Losgehen. Wer die
+  // Stadt nicht kennt, sah vorher nur die Übersicht mit sieben dünnen Linien und
+  // konnte die gewählte Runde nicht lesen (Rückkehr-Fund Kevin: „Karte zoomt
+  // erst, wenn ich schon losgelaufen bin"). Ohne Auswahl bleibt die Übersicht.
+  // Nur bei EXPLIZITER Wahl: selKey fällt sonst auf die Tagesempfehlung zurück,
+  // und die Karte würde nie mehr die Übersicht mit allen sieben Runden zeigen -
+  // der erste Eindruck („so viel gibt es hier") ginge verloren.
+  const explizitGewaehlt = !!(S.gassi && S.gassi.route && gassiRoute(S.gassi.route));
+  const gewaehlteRoute = eigene ? eigene.route : (explizitGewaehlt ? gassiRouten().find((r) => r.key === selKey) : null);
+  const vb = gewaehlteRoute ? gassiViewBox(22, gewaehlteRoute) : gassiViewBox();
+  // Alle Strichstärken und Schriftgrößen stehen in SVG-Einheiten und würden beim
+  // Zoom mitwachsen - Ortsnamen wurden riesig, Wege zu Balken. Der Maßstab bindet
+  // sie an die Übersichtsansicht zurück, damit sie am Bildschirm gleich groß bleiben.
+  const sk = vb.w / gassiViewBox().w;
+  const s = (n) => Math.round(n * sk * 100) / 100;
+  const jetztMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const lebendig = new Set(beispiele.map((b) => b.route.key));
+  if (eigene) lebendig.add(eigene.route.key);
+  const pfad = (r) => "M" + r.punkte.map(([la, lo]) => lonLatXY(la, lo).map((n) => Math.round(n * 10) / 10).join(" ")).join("L");
+  // Die Beschriftungen gehören zur KARTE, nicht zur App: auf der Leipziger Karte
+  // standen sonst „Englischer Garten" und „Isar" (eigener Fund, 25.08.). Bis zum
+  // 30.08. brauchte München eine hartkodierte Notliste, weil seine Karte noch aus
+  // dem alten Dashboard-Generator stammte und gar keine Ortsnamen mitbrachte.
+  // Seit sie mit demselben Generator gebaut wird wie die anderen 82 Städte
+  // (scripts/muenchen-karte.mjs), bringt sie ihre eigenen mit - und die Notliste
+  // ist weg. Keine Stadt trägt mehr Ortsnamen aus dem App-Code.
+  const orte = (window.KARTE && Array.isArray(window.KARTE.orte)) ? window.KARTE.orte : [];
+  const routen = gassiRouten().map((r) => {
+    const sel = !eigene && r.key === selKey, own = eigene && eigene.route.key === r.key;
+    // Weißer Unter-Strich als Halo: die Route muss auch über Grün und Bebauung lesbar bleiben.
+    // Bei laufender Runde wird der GELAUFENE Teil solid übergezeichnet - man sieht,
+    // wie weit man ist, statt nur einen wandernden Punkt.
+    const geschafft = own && eigene.anteil > 0 ? gassiTeilPfad(r, eigene.anteil) : null;
+    // Nicht gewählte Runden waren mit stroke-dasharray „0.6 3.4" gezeichnet - bei
+    // Übersichts-Zoom verschmelzen so wenige Punkte mit großen Lücken zu grauen
+    // Klecksen, die aussehen wie Rauschen und nicht wie Wege (Felix, 30.08.).
+    // Jetzt durchgezogen, dünner, in einer Brandfarbe statt in Grau.
+    return `<path d="${pfad(r)}" fill="none" stroke="#FFFFFF" style="stroke-width:calc(${s(own || sel ? 5.5 : 4.2)}px * var(--kz,1))" stroke-linecap="round" stroke-linejoin="round" opacity="${own || sel ? .9 : .7}"/>
+      <path d="${pfad(r)}" data-runde="${esc(r.key)}" fill="none" stroke="${own || sel ? "var(--sun-deep)" : lebendig.has(r.key) ? "var(--meadow-deep)" : "var(--sun-deep)"}"
+        style="stroke-width:calc(${s(own || sel ? 3.2 : 2.4)}px * var(--kz,1))" stroke-linecap="round" stroke-linejoin="round"
+        ${own ? `stroke-dasharray="${s(1.2)} ${s(2.6)}"` : ""} opacity="${own ? .55 : sel ? 1 : lebendig.has(r.key) ? .9 : .7}"/>
+      ${geschafft ? `<path d="${geschafft}" fill="none" stroke="var(--sun-deep)" style="stroke-width:calc(${s(3.6)}px * var(--kz,1))" stroke-linecap="round" stroke-linejoin="round" data-geschafft="1"/>` : ""}`;
+  }).join("");
+  // Wo fängt die Runde an? Die Karte zeigte sieben Linien und keinen Anfang -
+  // wer die Stadt nicht kennt, stand mit dem Hund da und wusste nicht, wohin.
+  // Der erste Punkt der Geometrie IST der Start; er war nur nie markiert.
+  // Bewusst nur für die gewählte (oder laufende) Runde: sieben Marker wären Konfetti.
+  const startRoute = eigene ? eigene.route : gassiRouten().find((r) => r.key === selKey);
+  const start = (() => {
+    if (!startRoute || !startRoute.punkte || !startRoute.punkte.length) return "";
+    const [la, lo] = startRoute.punkte[0];
+    const [x, y] = lonLatXY(la, lo);
+    // NICHT aria-hidden. Der Startpunkt steht nirgends sonst - nicht im Steckbrief,
+    // nicht im Steuerblock. Mit aria-hidden war er fuer einen Screenreader gar nicht
+    // vorhanden, waehrend er sehend nur als 4,5-px-Label existierte: beide Tueren
+    // gleichzeitig zu (Zielnutzer-Fund 06.09.).
+    return `<g class="gassi-start" role="img" aria-label="Start der Runde"><title>Start der Runde</title>
+      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(3.4)}" style="r:calc(${s(3.4)}px * var(--kz,1))" fill="#FFFFFF" opacity=".95"/>
+      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(2.1)}" style="r:calc(${s(2.1)}px * var(--kz,1))" fill="var(--sun-deep)"/>
+      <text x="${x.toFixed(1)}" y="${(y - s(5.2)).toFixed(1)}" text-anchor="middle" fill="var(--ink)" stroke="var(--cream)" stroke-linejoin="round" style="font-weight:700;font-family:-apple-system,sans-serif;font-size:calc(0.75rem * var(--kpx,1));paint-order:stroke;stroke-width:calc(1.6px * var(--kpx,1))">Start</text></g>`;
+  })();
+
+  // Unsichtbare Tap-Bahnen GANZ OBEN (nach Punkten und Labels) - lägen sie bei ihrer
+  // Route, würden die später gezeichneten Ebenen den Finger abfangen; `pointer-events
+  // ="stroke"` macht das Treffen unabhängig von der Farbe. 20 Einheiten sind am Gerät
+  // gemessene ~30 px: bewusst UNTER der 44-px-Regel, weil die Runden im Englischen
+  // Garten dicht beieinanderliegen und ein zu fettes Ziel die Nachbarrunde wählt.
+  // Deshalb bleibt die Karte ein Bonus-Weg - die 44-px-Chips sind das Bedienelement.
+  const tapBahnen = gassiRouten().map((r) =>
+    `<path d="${pfad(r)}" fill="none" stroke="transparent" stroke-linecap="round" stroke-linejoin="round" pointer-events="stroke" data-route-tap="${r.key}" aria-hidden="true" style="stroke-width:calc(${s(20)}px * var(--kz,1));cursor:pointer"><title>${esc(r.name)} wählen</title></path>`).join("");
+  const punkte = beispiele.map((b) => {
+    const [x, y] = gassiPunkt(b.route, b.minuten + jetztMin);
+    return `<g class="gassi-punkt" data-beispiel="${esc(b.hund)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(5)}" style="r:calc(${s(5)}px * var(--kz,1))" fill="var(--meadow-deep)" class="puls"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(2.6)}" fill="var(--meadow-deep)" stroke="var(--cream)" style="r:calc(${s(2.6)}px * var(--kz,1));stroke-width:calc(${s(.9)}px * var(--kz,1))"/></g>`;
+  }).join("");
+  // Der eigene Punkt trägt das Hundefoto, wenn es eines gibt - auf der Karte läuft
+  // dann sichtbar EUER Hund, nicht ein anonymer Kreis.
+  const eigener = eigene ? (() => { const [x, y] = gassiPunkt(eigene.route, eigene.minuten, true);
+    const foto = S.profil && S.profil.hundFoto, rr = s(5.4);
+    const kopf = foto
+      ? `<clipPath id="gassi-clip"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rr}"/></clipPath>
+         <image href="${esc(foto)}" x="${(x - rr).toFixed(1)}" y="${(y - rr).toFixed(1)}" width="${rr * 2}" height="${rr * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#gassi-clip)"/>
+         <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rr}" fill="none" stroke="var(--sun-deep)" style="stroke-width:calc(${s(1.6)}px * var(--kz,1))"/>`
+      : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(3)}" fill="var(--sun-deep)" stroke="var(--cream)" style="r:calc(${s(3)}px * var(--kz,1));stroke-width:calc(${s(1)}px * var(--kz,1))"/>`;
+    return `<g class="gassi-punkt" data-eigen="1"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(foto ? 7 : 6)}" style="r:calc(${s(foto ? 7 : 6)}px * var(--kz,1))" fill="var(--sun-deep)" class="puls"/>${kopf}</g>`; })() : "";
+  // Die RUNDEN beschriften. Bis zum 30.08. musste man jede antippen, um zu wissen,
+  // welche sie ist - auf einer Karte mit sieben Linien ist das keine Karte, sondern
+  // ein Suchspiel. Der Name steht an der Mitte der Geometrie, kurz gehalten (der
+  // Zusatz „-Runde" sagt auf einer Karte voller Runden nichts) und mit demselben
+  // Ausblenden bei Überdeckung wie die Ortsnamen. Sie haben VORRANG vor den
+  // Stadtteilnamen: Sie sind der Inhalt, die Viertel nur die Orientierung.
+  const rundenLabels = gassiRouten().map((r) => {
+    if (!r.punkte || r.punkte.length < 2) return "";
+    const mitte = r.punkte[Math.floor(r.punkte.length / 2)];
+    const [x, y] = lonLatXY(mitte[0], mitte[1]);
+    const kurz = r.name.replace(/-?(Runde|Schleife|Weg|Tour)$/i, "").trim() || r.name;
+    const ist = !eigene && r.key === selKey;
+    return `<text class="karte-runde" data-runde-label="${esc(r.key)}" x="${x.toFixed(1)}" y="${(y - s(6.5)).toFixed(1)}"
+      text-anchor="middle" fill="${ist ? "var(--ink)" : "var(--ink2)"}"
+      style="font-weight:${ist ? 800 : 700};font-family:-apple-system,sans-serif;font-size:calc(0.75rem * var(--kpx,1));paint-order:stroke;stroke-width:calc(1.8px * var(--kpx,1))"
+      stroke="var(--cream)" stroke-linejoin="round">${esc(kurz)}</text>`;
+  }).join("");
+  // SPIELTREFFS auf der Karte. Sie standen nur als Text unter einer Karte, die
+  // ihre Orte längst kennt: Jeder Treff liegt auf einer geprüften Runde - erst
+  // diese Bindung gibt ihm Koordinaten, und nur mit ihr bekommt er einen Marker
+  // (kein Ort ohne Beleg). Der Punkt sitzt bei einem Viertel der Strecke: Anfang
+  // trägt den Start-Marker, Mitte den Rundennamen. Ein Tipp springt zur
+  // Treff-Karte weiter unten.
+  const treffMarken = (typeof spielTreffListe === "function" ? spielTreffListe() : [])
+    .map((t, i) => {
+      const r = t.route && gassiRoute(t.route);
+      if (!r || !r.punkte || r.punkte.length < 4) return "";
+      const [la, lo] = r.punkte[Math.floor(r.punkte.length * 0.25)];
+      const [x, y] = lonLatXY(la, lo);
+      // role="button" statt "img": das Abzeichen IST ein Bedienelement (Sprung zur
+      // Treff-Karte). Mit tabindex ist es auch ohne Maus erreichbar - vorher war es
+      // fuer Tastatur und Schaltersteuerung gar nicht da (Zielnutzer-Fund 05.09.).
+      return `<g class="treff-marke" data-treff-tap="${i}" style="cursor:pointer" pointer-events="all"
+        role="button" tabindex="0" aria-label="Spieltreff: ${esc(t.titel)}, ${esc(t.wann)} - zur Karte springen">
+        <title>Spieltreff: ${esc(t.titel)} - ${esc(t.wann)}</title>
+        ${(() => {
+          // ECKIG, nicht rund: Die Beispiel-Hunde sind runde Punkte. Ein Treffpunkt
+          // ist ein ORT, kein Wesen - bei zwei runden Klecksen in zwei Farben
+          // entscheidet die Farbe, und das ist auf einem Handy in der Sonne keine
+          // Entscheidung. Die Maße hängen wie alles andere an --kz, damit das
+          // Abzeichen beim Zoomen gleich groß bleibt.
+          const a2 = s(8.2), b2 = s(6.2), r2 = s(2);
+          // Die Ecke muss MITWANDERN: Wächst die Kante mit --kz, verschiebt sich der
+          // Mittelpunkt, wenn x/y fest bleiben - das Abzeichen wäre beim Zoomen
+          // nicht mehr dort, wo der Treff ist.
+          const masse = (br, hh, rr) => `x:calc(${x.toFixed(2)}px - (${br}px * var(--kz,1)) / 2);`
+            + `y:calc(${y.toFixed(2)}px - (${hh}px * var(--kz,1)) / 2);`
+            + `width:calc(${br}px * var(--kz,1));height:calc(${hh}px * var(--kz,1));rx:calc(${rr}px * var(--kz,1))`;
+          return `<rect x="${(x - a2 / 2).toFixed(1)}" y="${(y - a2 / 2).toFixed(1)}" width="${a2}" height="${a2}" rx="${r2 * 1.4}"
+              fill="#FFFFFF" opacity=".95" style="${masse(a2, a2, r2 * 1.4)}"/>
+            <rect x="${(x - b2 / 2).toFixed(1)}" y="${(y - b2 / 2).toFixed(1)}" width="${b2}" height="${b2}" rx="${r2}"
+              fill="var(--sky-deep)" style="${masse(b2, b2, r2)}"/>
+            <!-- Unsichtbare Trefferflaeche. Das gemalte Abzeichen misst 13 px (im
+                 verzerrten Stand vor dem 04.09. waren es 10,4) - weniger als ein
+                 Drittel der 44 px, die die Doktrin verlangt, und auf einem Handy in
+                 der Sonne kein Ziel, sondern Glueck. Die Flaeche liegt OBEN, damit
+                 sie den Tipp faengt, und haengt an --kz wie alles andere. -->
+            <rect class="treff-griff" x="${(x - a2 * 1.75).toFixed(1)}" y="${(y - a2 * 1.75).toFixed(1)}"
+              width="${(a2 * 3.5).toFixed(1)}" height="${(a2 * 3.5).toFixed(1)}" fill="transparent"
+              style="x:calc(${x.toFixed(2)}px - (44px * var(--kpx,1)) / 2);y:calc(${y.toFixed(2)}px - (44px * var(--kpx,1)) / 2);width:calc(44px * var(--kpx,1));height:calc(44px * var(--kpx,1))"/>`;
+        })()}
+      </g>`;
+    }).join("");
+  const labels = orte.map(([t, la, lo]) => {
+    // Zeichenbreite großzügiger geschätzt (1,25 war zu knapp: „Englischer Garten"
+    // ragte über den rechten Rand, „Hirschgarten" über den linken). Nach dem
+    // Rendern korrigiert gassiLabelsKlemmen() mit der ECHTEN Textbreite nach.
+    // Der Name steht an seinem ECHTEN Ort. Bis zum 30.08. wurde er an den Rand des
+    // Startbilds geklemmt - auf einer Karte, die man ziehen kann, wandert er dann
+    // mit dem Bild statt mit der Stadt, und „Schwabing" klebt im Nirgendwo. Wer
+    // aus dem Bild läuft, wird ausgeblendet (das macht karteLabelsSichten), nicht
+    // verschoben.
+    const [x, y] = lonLatXY(la, lo);
+    const cx = x, cy = y;
+    // Volle Deckkraft: mit opacity .85 lag der gemessene Kontrast bei 3,87:1 und
+    // damit unter WCAG AA (4,5:1 für kleine Schrift). Ohne Aufhellung sind es 4,9:1.
+    return `<text class="karte-ort" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" fill="var(--ink2)" stroke="var(--cream)" stroke-linejoin="round" style="font-weight:600;font-family:-apple-system,sans-serif;font-size:calc(0.6875rem * var(--kpx,1));letter-spacing:.06em;paint-order:stroke;stroke-width:calc(1.4px * var(--kpx,1))">${esc(t)}</text>`;
+  }).join("");
+  return `<svg id="gassi-svg" viewBox="${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}" style="display:block;width:100%" role="img"
+      aria-label="Karte von ${esc(stadtName())} mit Gassirunden - ${beispiele.length} Beispiel-${beispiele.length === 1 ? "Hund" : "Hunde"} unterwegs${eigene ? ", deine Runde läuft" : ""}">
+    <rect x="${vb.x.toFixed(1)}" y="${vb.y.toFixed(1)}" width="${vb.w.toFixed(1)}" height="${vb.h.toFixed(1)}" fill="var(--cream)"/>
+    <g fill="var(--sun-tint)" opacity=".75">${K.bebaut.map((d) => `<path d="${d}"/>`).join("")}</g>
+    <g fill="var(--meadow)" opacity=".7">${K.gruen.map((d) => `<path d="${d}"/>`).join("")}</g>
+    <g fill="var(--sky)" opacity=".5">${K.wasser.map((d) => `<path d="${d}"/>`).join("")}</g>
+    <g stroke="#FFFFFF" style="stroke-width:calc(${s(1.1)}px * var(--kz,1))" fill="none" stroke-linecap="round" opacity=".9">${K.strassen.map((d) => `<path d="${d}"/>`).join("")}</g>
+    <g stroke="var(--sky-deep)" style="stroke-width:calc(${s(2.4)}px * var(--kz,1))" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".95">${K.fluesse.map((d) => `<path d="${d}"/>`).join("")}</g>
+    ${routen}${start}${punkte}${eigener}${rundenLabels}${labels}${eigene ? "" : tapBahnen}${treffMarken}
+  </svg>`;
+}
+// Hinweis vor dem Losgehen (Laura, 17.10.2026: Schutz der Wohnadresse). Er erscheint bei JEDEM
+// Start und ist mit einem Tipp bestätigt, ohne „nicht mehr anzeigen". Er sagt nur, was stimmt:
+// die App fragt keinen Standort ab (kein GPS, Gesetz in AGENTS.md) und zeigt niemandem, wo man ist.
+// Der Rat betrifft, was der Mensch selbst in anderen Apps teilt. Abbrechen startet nichts.
+function gassiStartHinweis(start) {
+  const o = el(`<div class="ovl mitte" data-start-hinweis><div class="sheet" role="dialog" aria-modal="true" aria-label="Bevor ihr losgeht">
+    <p class="disp" style="font-size:1.25rem;margin:0">Bevor ihr losgeht</p>
+    <p style="margin:8px 0 0;font-size:0.875rem">${MARKE} fragt euren Standort nicht ab und zeigt niemandem, wo ihr seid.</p>
+    <div class="hinweis" style="margin:9px 0 0;font-size:0.7812rem"><b>Gut zu wissen:</b> Wenn ihr unterwegs in anderen Apps euren Standort teilt, dann nicht von der Haustür aus. Sonst weiß jeder, wo ihr wohnt.</div>
+    <button class="btn btn-sun" style="width:100%;margin-top:12px" id="gs-ok">Verstanden, losgehen</button>
+    <button class="btn btn-ghost" style="width:100%;margin-top:7px" id="gs-zu">Zurück</button>
+  </div></div>`);
+  document.body.appendChild(o); dialogFokus(o);
+  const zu = () => { o.remove(); fokusNach("#gassi-los", "Zurück, die Runde beginnt nicht."); };
+  o.querySelector("#gs-ok").onclick = () => { o.remove(); start(); };
+  o.querySelector("#gs-zu").onclick = zu;
+  o.addEventListener("click", (e) => { if (e.target === o) zu(); });
+  escFalle(o, zu);
+  o.querySelector("#gs-ok").focus();
+}
+// Abschluss-Moment: ruhige Rückschau statt Konfetti - was war, nicht was ihr
+// noch schafft (HUMANE-TECH: keine Streaks, kein Ziel, keine Scham).
+function gassiAbschluss(route, minuten) {
+  const woche = gassiWoche();
+  const o = el(`<div class="ovl mitte"><div class="sheet" role="dialog" aria-modal="true" aria-label="Runde beendet" style="text-align:center">
+    <img src="assets/logo.png" alt="" style="width:56px;height:auto;margin:0 auto 6px;display:block">
+    <p class="disp" style="font-size:1.4375rem;margin:0">Schön war's.</p>
+    <p style="margin:5px 0 0;font-size:0.875rem">${esc(route.name)} · ${minuten} Min · ca. ${esc(String(gassiKm(route, minuten)).replace(".", ","))} km</p>
+    <p class="klein" style="margin:4px 0 0">Die Strecke ist aus der Zeit geschätzt - ${MARKE} misst euren Weg nicht mit.</p>
+    ${woche.runden > 1 ? `<div class="grund" style="text-align:left"><b>Letzte 7 Tage:</b> ${woche.runden} Runden, ${woche.geschaetzt ? "ca. " : ""}${woche.minuten} Minuten draußen.${woche.geschaetzt ? ` (${woche.geschaetzt === 1 ? "Eine Runde lief" : woche.geschaetzt + " Runden liefen"} aus und ${woche.geschaetzt === 1 ? "wurde" : "wurden"} geschätzt.)` : ""} Kein Ziel, keine Serie - nur, damit du es weißt.</div>` : ""}
+    <button class="btn btn-sun" style="width:100%;margin-top:12px" id="ab-zu">Passt</button>
+  </div></div>`);
+  document.body.appendChild(o); dialogFokus(o);
+  // Der Abschluss-Dialog gibt den Fokus zurueck und sagt, was gezaehlt wurde -
+  // sonst endet die Runde, die zaehlt, in Stille am Dokumentanfang.
+  const zu = () => { o.remove(); fokusNach("#gassi-los", `Runde beendet nach ${minuten} Minuten.`); }; // der Ruhezustand steht schon dahinter
+  o.querySelector("#ab-zu").onclick = zu;
+  o.addEventListener("click", (e) => { if (e.target === o) zu(); });
+  escFalle(o, zu);
+  o.querySelector("#ab-zu").focus();
+}
+
+// Eine Quelle für die Stand-Zeile - sie wird beim Rendern UND im 60-s-Ticker
+// gebraucht, und sagt jetzt bei mehreren Umläufen die Wahrheit ("3× rum" statt
+// ewig "einmal rum", Flotten-Fund).
+// Eigene Runde und Beispiele stehen in GETRENNTEN Zeilen (Flotten-Fund: ein
+// einzelnes „Beispiel"-Badge am Ende einer Liste, die mit dem echten eigenen Hund
+// beginnt, kennzeichnet nichts). Und der Titel heißt „Auf diesen Runden" - „Jetzt
+// unterwegs" stand 200 px höher schon über einem anderen Pool mit anderer Zahl.
+function gassiListeText(eigene, beispiele) {
+  const zeilen = [];
+  if (eigene) zeilen.push(`<b style="color:var(--ink);font-size:0.7812rem">Ihr seid unterwegs:</b> ${esc(S.profil ? S.profil.hund : "Ihr")} · ${esc(eigene.route.name)}`);
+  if (beispiele.length) zeilen.push(`<b style="color:var(--ink);font-size:0.7812rem">Auf diesen Runden:</b> ${beispiele.map((b) => esc(b.hund)).join(" · ")} <span class="beispiel">Beispiel</span>`);
+  // Ohne Gegenüber weiß die App nicht, wer draußen ist: dann sagt sie nichts über andere,
+  // nur, was es hier gibt (Version 1.0, 17.10.2026; vorher stand hier ein Satz über „niemand").
+  if (!zeilen.length) return GEGENUEBER ? "Auf diesen Runden ist gerade niemand - geht doch ihr los." : "Wählt eine Runde, dann zeigt die Karte sie groß.";
+  if (beispiele.length) zeilen.push("Mit echten Nachbarn wird aus den Punkten eine Verabredung.");
+  return zeilen.join("<br>");
+}
+
+function gassiStandText(a) {
+  const runden = Math.floor(a.minuten / a.route.minuten);
+  // Kein zweiter Umlauf wird behauptet: die km-Schätzung ist auf eine Runde
+  // gedeckelt, also darf der Satz daneben nicht „3× rum" als Tatsache setzen
+  // (beide Hälften widersprachen sich, Flotten-Fund).
+  // KEINE Aussage darüber, wo jemand gerade ist. „die Runde habt ihr einmal rum"
+  // stand als Tatsache da - die App hat kein GPS und sagt im selben Kasten selbst,
+  // dass sie den Weg nicht misst. Beim Isarufer-Weg war es zusätzlich logisch
+  // unmöglich: den hatte sie zwei Bildschirme vorher als „kein Rundweg" bezeichnet
+  // (Zielnutzer-Fund, 30.08.). Der Mehrfach-Fall war schon richtig formuliert -
+  // jetzt sind es beide.
+  // Bei einer STRECKE zählt route.minuten EINE Richtung - „einmal hin und zurück"
+  // wären also zwei. Der Satz behauptete den doppelten Weg in derselben Zeile, die
+  // 4 km sagt (Rückkehr-Fund Tobias, 30.08.).
+  const strecke = a.route.art === "strecke";
+  const rum = !runden ? ""
+    : strecke
+    ? (runden === 1 ? " · in der Zeit wäre die Strecke einmal zu schaffen"
+      : runden === 2 ? " · in der Zeit wärt ihr einmal hin und zurück"
+      : ` · in der Zeit wäre die Strecke ${runden}× zu schaffen`)
+    : (runden === 1 ? " · in der Zeit wäre die Runde einmal zu schaffen"
+      : ` · in der Zeit wäre die Runde ${runden}× zu schaffen`);
+  // Bei einer Strecke sagen, auf welchem Bein man ist. Der Balken zaehlt hin und
+  // zurueck - ohne diese Angabe stand er auf 85 %, und niemand konnte wissen, ob
+  // das noch der Hinweg war (Zielnutzer-Fund 06.09.). Der Umkehrpunkt ist die
+  // einzige Zahl, die unterwegs wirklich zaehlt.
+  const zurueck = a.minuten - a.route.minuten;
+  const bein = !strecke ? ""
+    : a.minuten < a.route.minuten ? ` · Hinweg, Umkehrpunkt nach ca. ${a.route.minuten} Min`
+    : zurueck < 5 ? " · am Umkehrpunkt - ab hier geht es denselben Weg zurück"
+    : ` · Rückweg seit ca. ${zurueck} Min`;
+  // Neben der Bein-Angabe ist „in der Zeit waere die Strecke einmal zu schaffen"
+  // nur noch Rauschen - und bei „Rueckweg seit 30 Min" klingt es sogar falsch.
+  return `seit <b style="color:var(--ink)">${a.minuten} Min</b> · ca. ${esc(String(gassiKm(a.route, a.minuten)).replace(".", ","))} km geschätzt${bein}${bein ? "" : rum}`;
+}
+
+// Schätzen reicht nicht: erst im DOM kennt der Browser die echte Textbreite.
+// Danach jedes Label so weit hereinziehen, dass es vollständig im Bild liegt.
+// ---------- Die Karte anfassen ----------
+// Bis zum 30.08. war die Karte ein Bild: Sie zoomte selbst auf die gewählte Runde
+// und sonst passierte nichts. Felix: „zu wenig interaktiv - so Google-Maps-mäßig
+// wäre eigentlich das Beste." Genau das, aber ohne Kachel-Server: Die Geometrie
+// liegt eingebacken im SVG, es geht keine einzige Anfrage raus, und ohne
+// Standort-Berechtigung. Bewegt wird nur die viewBox.
+//
+// Was die Karte kann: ziehen, mit zwei Fingern zoomen, doppelt tippen, +/− und
+// „ganze Stadt". Am Rechner zusätzlich Mausrad und Pfeiltasten.
+const KARTE_MIN_TEIL = 0.035;   // höchstens ~28× hineinzoomen
+const KARTE_MAX_TEIL = 1.25;    // und nicht weiter heraus als die ganze Stadt
+// Die Ansicht überlebt einen Neuaufbau der Seite (der Ticker baut alle 10 s neu).
+// Beim Stadtwechsel und bei einer neuen Rundenwahl wird sie verworfen.
+let karteAnsicht = null, karteAnsichtFuer = "";
+// Hat der Mensch die Karte SELBST bewegt? Dann folgt sie der laufenden Runde nicht
+// mehr - wer hinschiebt, wo er hinschauen will, will nicht zurückgezogen werden.
+let karteSelbstBewegt = false;
+function karteAnsichtVergessen() { karteAnsicht = null; karteAnsichtFuer = ""; karteSelbstBewegt = false; }
+
+// Ortsnamen aus- und einblenden statt an den Rand zu klemmen. Zusätzlich werden
+// Namen versteckt, die einander überdecken würden - in Leipzig lagen
+// „Zentrum-Ost" und „Neustadt-Neuschönefeld" übereinander (Felix, 30.08.).
+function karteLabelsSichten(svg, vb) {
+  // Rundennamen ZUERST - sie sind der Inhalt der Karte, die Stadtteilnamen nur
+  // die Orientierung. Wer zuerst kommt, behält seinen Platz.
+  const namen = [...svg.querySelectorAll("text.karte-runde"), ...svg.querySelectorAll("text.karte-ort")];
+  if (!namen.length) return;
+  const belegt = [];
+  // Was ÜBER der Karte liegt, verdeckt sie auch: Knöpfe, Maßstab, Attribution.
+  // Die Kollisionsprüfung kennt nur das SVG - ohne diese Zeilen lag „Schwabing"
+  // unter dem Minus-Knopf (30.08.). Ihre Flächen werden in Kartenkoordinaten
+  // umgerechnet und gelten als besetzt.
+  const eigen = svg.getBoundingClientRect();
+  const feld = svg.closest(".karte-feld") || svg.parentElement;
+  // Und was AUF der Karte liegt, verdeckt sie genauso: der eigene Punkt, die
+  // Beispiel-Hunde, die Spieltreff-Abzeichen und das Start-Label. Die standen
+  // nicht in der Liste - „Flaucher" wurde quer ueber das eigene Hundefoto gemalt,
+  // „Die Probstei" las sich als „Die  obstei", und ueber „Start" lag der
+  // Rundenname (Zielnutzer-Funde 05.09.). Sie gehen VOR: sie zeigen auf einen
+  // konkreten Punkt, ein Name kann daneben.
+  const aufDerKarte = [...svg.querySelectorAll("g.gassi-punkt"),
+                       ...svg.querySelectorAll("g.treff-marke"),
+                       ...svg.querySelectorAll("g.gassi-start")];
+  if (eigen.width && feld) {
+    const dazu = (r) => {
+      if (!r || !r.width) return;
+      belegt.push({
+        x: vb.x + ((r.left - eigen.left) / eigen.width) * vb.w,
+        y: vb.y + ((r.top - eigen.top) / eigen.height) * vb.h,
+        width: (r.width / eigen.width) * vb.w,
+        height: (r.height / eigen.height) * vb.h,
+      });
+    };
+    // Knoepfe, Massstab und Attribution liegen als HTML UEBER der Karte. Ihre Lage
+    // haengt nicht von der viewBox ab, also ist der Bildschirm-Kasten hier richtig.
+    for (const el2 of feld.querySelectorAll(".karte-knoepfe button, .karte-massstab, .karte-quelle")) {
+      if (el2.hidden) continue;
+      dazu(el2.getBoundingClientRect());
+    }
+    // Was IM SVG liegt, wird ueber getBBox gemessen - nicht ueber den Bildschirm.
+    // Diese Funktion laeuft aus setzen(), also BEVOR der Browser die neue viewBox
+    // angewendet hat: ein Bildschirm-Kasten von jetzt, umgerechnet mit der viewBox
+    // von gleich, ergibt eine Lage, die es nie gab. Die Folge waren kleine, von der
+    // Uhrzeit abhaengige Ueberdeckungen (die Beispiel-Hunde stehen je nach Minute
+    // woanders) - mal 0,2 px, mal 3,5 px, und damit ein Waechter, der mal gruen und
+    // mal rot ist. getBBox liefert Nutzerkoordinaten und braucht keine Umrechnung.
+    // Beim Spieltreff zaehlt das GEMALTE Abzeichen, nicht die unsichtbare
+    // Trefferflaeche: sonst weichen die Namen einem Kasten aus, den niemand sieht
+    // (die Gruppe misst mit Griff 68 px statt 13).
+    // Was aus dem Ausschnitt gefallen ist, ist auch kein Tab-Stopp mehr: drei
+    // Spieltreff-Marken blieben nach dem Hineinzoomen erreichbar, obwohl sie
+    // nirgends zu sehen waren (Zielnutzer-Fund 06.09.).
+    for (const g of svg.querySelectorAll("g.treff-marke")) {
+      let k2 = null;
+      try { k2 = g.getBBox(); } catch { k2 = null; }
+      const drin2 = k2 && k2.width
+        && k2.x + k2.width > vb.x && k2.x < vb.x + vb.w
+        && k2.y + k2.height > vb.y && k2.y < vb.y + vb.h;
+      g.style.display = drin2 ? "" : "none";
+      if (drin2) g.setAttribute("tabindex", "0"); else g.removeAttribute("tabindex");
+    }
+    for (const g of aufDerKarte) {
+      const ziel = g.classList.contains("treff-marke") ? (g.querySelector("rect:not(.treff-griff)") || g) : g;
+      let k = null;
+      try { k = ziel.getBBox(); } catch { k = null; }
+      if (k && k.width) belegt.push({ x: k.x, y: k.y, width: k.width, height: k.height });
+    }
+  }
+  for (const t of namen) {
+    // IMMER von der Ursprungslage aus rechnen. Sonst wandert ein ausgewichener
+    // Name bei jedem Zoom-Schritt ein Stück weiter - die Verschiebung würde sich
+    // aufsummieren, bis er irgendwo im Nichts steht.
+    if (t.dataset.y0 === undefined) t.dataset.y0 = t.getAttribute("y");
+    if (t.dataset.x0 === undefined) t.dataset.x0 = t.getAttribute("x");
+    t.setAttribute("y", t.dataset.y0);
+    t.setAttribute("x", t.dataset.x0);
+    const x = Number(t.getAttribute("x")), y = Number(t.getAttribute("y"));
+    const drin = x > vb.x && x < vb.x + vb.w && y > vb.y && y < vb.y + vb.h;
+    if (!drin) { t.style.display = "none"; continue; }
+    t.style.display = "";
+    let kasten = null;
+    try { kasten = t.getBBox(); } catch { kasten = null; }
+    if (!kasten || !kasten.width) continue;
+    // DEN HALO MITRECHNEN. getBBox misst die Glyphen, gemalt wird aber mit einer
+    // Kontur in Cremeweiss um die Schrift (paint-order:stroke) - und die ist das,
+    // was der Mensch sieht. Ohne sie kam die Kollisionspruefung auf 2 px Luft, wo
+    // in Wirklichkeit 1,3 px Kontur auf jeder Seite lagen: die Namen ueberdeckten
+    // die Hundepunkte um 0,2 bis 3,4 px, je nach Uhrzeit (die Beispiel-Hunde stehen
+    // je nach Minute woanders). Der berechnete Stil kennt die Breite exakt und
+    // waechst mit dem Zoom mit - geraten wird hier nichts.
+    let halo = 0;
+    try { halo = (parseFloat(getComputedStyle(t).strokeWidth) || 0) / 2; } catch { halo = 0; }
+    if (halo > 0) kasten = { x: kasten.x - halo, y: kasten.y - halo,
+      width: kasten.width + 2 * halo, height: kasten.height + 2 * halo };
+    // Innerhalb des Bildes halten - in BEIDE Richtungen. Nur waagerecht zu prüfen
+    // ließ oben und unten angeschnittene Namen stehen.
+    // Mit etwas Rand: Der Halo um die Schrift (paint-order:stroke) ragt über den
+    // Kasten hinaus, und ohne Rand stand ein Name oben knapp angeschnitten da.
+    const rd = kasten.height * 0.35;
+    // KEINE Rand-Sperre vor dem Ausweichen. Hier stand die gleiche Bedingung, die
+    // imBild() weiter unten fuer JEDEN Kandidaten prueft - nur eben davor, und mit
+    // `continue`. Ein Name, der ein Pixel ueber den Rand ragte, war damit erledigt,
+    // BEVOR die Ausweichliste (und besonders der Kandidat, der ihn genau ins Bild
+    // rueckt) ihn retten konnte: 118 Namen in 61 von 83 Staedten fielen so weg,
+    // obwohl daneben Platz war (Zielnutzer-Fund 06.09.). Wer nirgends hinpasst,
+    // wird unten weiterhin ausgeblendet - nur eben erst dann.
+    // Etwas Luft zwischen den Namen: Kästen, die sich gerade so verfehlen, lesen
+    // sich trotzdem als ein Klumpen.
+    const luft = kasten.height * 0.3;
+    const frei = (k) => !belegt.some((b) => !(k.x + k.width + luft < b.x || k.x > b.x + b.width + luft
+      || k.y + k.height + luft < b.y || k.y > b.y + b.height + luft));
+    const imBild = (k) => k.x - rd >= vb.x && k.x + k.width + rd <= vb.x + vb.w
+      && k.y - rd >= vb.y && k.y + k.height + rd <= vb.y + vb.h;
+    // ERST AUSWEICHEN, dann verschwinden. „Flaucher" - der Name der empfohlenen
+    // Runde - fiel weg, weil er unter der Attribution lag; ein Name, der ein Stück
+    // weicht, ist besser als einer, der fehlt. Versucht werden nach oben, nach
+    // unten und leicht zur Seite; erst wenn nichts passt, wird er ausgeblendet.
+    const hoehe = kasten.height, breite = kasten.width;
+    // WAAGERECHT MIT AUSWEICHEN. Bisher wurde nur nach oben und unten probiert -
+    // und weil `imBild` den ganzen Kasten samt Halo verlangt, fielen Namen wegen
+    // rund einem Pixel Ueberstand komplett weg, obwohl daneben Platz war
+    // („Volkspark Kleinzschocher" ragte 1,4 px ueber den linken Rand,
+    // Zielnutzer-Fund 05.09.). Der erste Kandidat je Richtung ist deshalb genau
+    // der Ruck, der den Kasten hereinholt - nicht ein geratener Betrag.
+    const reinX = Math.max(0, vb.x + rd - kasten.x) - Math.max(0, kasten.x + breite + rd - (vb.x + vb.w));
+    const reinY = Math.max(0, vb.y + rd - kasten.y) - Math.max(0, kasten.y + hoehe + rd - (vb.y + vb.h));
+    const versuche = [[0, 0], [reinX, reinY],
+      [0, -hoehe * 1.5], [0, hoehe * 1.5], [0, -hoehe * 2.8], [0, hoehe * 2.8],
+      [-breite * 0.6, 0], [breite * 0.6, 0],
+      [-breite * 0.6, -hoehe * 1.5], [breite * 0.6, -hoehe * 1.5],
+      [-breite * 0.6, hoehe * 1.5], [breite * 0.6, hoehe * 1.5]];
+    let platz = null;
+    for (const [dx, dy] of versuche) {
+      const k = { x: kasten.x + dx, y: kasten.y + dy, width: breite, height: hoehe };
+      if (frei(k) && imBild(k)) { platz = { dx, dy, k }; break; }
+    }
+    if (!platz) { t.style.display = "none"; continue; }
+    // Auch x IMMER von der Ursprungslage aus rechnen, sonst summiert sich der
+    // Versatz ueber die Zoomschritte auf - derselbe Grund wie bei y.
+    if (t.dataset.x0 === undefined) t.dataset.x0 = t.getAttribute("x");
+    t.setAttribute("x", (Number(t.dataset.x0) + platz.dx).toFixed(1));
+    if (platz.dy) t.setAttribute("y", (Number(t.getAttribute("y")) + platz.dy).toFixed(1));
+    belegt.push(platz.k);
+  }
+}
+
+// Die Knopfleiste hängt AM ELTERNKNOTEN, das SVG wird beim Ticker ersetzt -
+// beides muss nach jedem Neuaufbau wieder zusammenfinden.
+// Ein Tipp auf den Treff-Marker springt zur Treff-Karte weiter unten - die Karte
+// zeigt den Ort, die Karte darunter das Wer und Wann. Nach einem Ziehen gilt der
+// Tipp nicht (derselbe Schutz wie bei den Rundenlinien), und wer weniger Bewegung
+// eingestellt hat, springt hart statt zu gleiten.
+function karteTreffTaps(svg) {
+  const springen = (g, ev) => {
+    if (svg.dataset.gezogen === "1") return;
+    ev.stopPropagation();
+    // Die Treff-Karten liegen im Reiter Treffs: erst dorthin umschalten.
+    setzeCReiter("treffs");
+    const ziel = document.querySelector(`[data-treff-nr="${g.dataset.treffTap}"]`);
+    if (!ziel) return;
+    const wenig = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    ziel.scrollIntoView({ behavior: wenig ? "auto" : "smooth", block: "center" });
+    ziel.focus({ preventScroll: true });
+  };
+  svg.querySelectorAll("[data-treff-tap]").forEach((g) => {
+    g.addEventListener("click", (ev) => {
+      // Das Abzeichen sitzt KONSTRUKTIONSBEDINGT auf einer Rundenlinie (bei 25 %
+      // der Strecke). Sein 44-px-Griff nahm den drei Muenchner Runden mit Treff
+      // damit die Antippbarkeit weg: „Englischer Garten Sued" hatte danach keinen
+      // einzigen tippbaren Punkt mehr (selbst gemessen). Statt eines der beiden
+      // Ziele zu opfern, entscheidet die NAEHE: dicht am Abzeichen gewinnt der
+      // Treff, weiter draussen im Griff gewinnt die Linie, wenn dort eine liegt.
+      const marke = g.querySelector("rect:not(.treff-griff)");
+      const rb = marke && marke.getBoundingClientRect();
+      if (rb && Math.hypot(ev.clientX - (rb.left + rb.width / 2), ev.clientY - (rb.top + rb.height / 2)) > 11) {
+        const unten = (document.elementsFromPoint ? document.elementsFromPoint(ev.clientX, ev.clientY) : [])
+          .find((e) => e !== g && e.getAttribute && e.getAttribute("data-route-tap"));
+        if (unten && typeof unten.onclick === "function") { ev.stopPropagation(); unten.onclick(ev); return; }
+      }
+      springen(g, ev);
+    });
+    // Ohne Tastenbedienung waere das Abzeichen ein Ziel, das nur der Finger kennt.
+    g.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" && ev.key !== " " && ev.key !== "Spacebar") return;
+      ev.preventDefault(); springen(g, ev);
+    });
+  });
+}
+
+function karteKnoepfeVerdrahten(svg) {
+  const leiste = svg.closest(".karte-feld") && svg.closest(".karte-feld").querySelector(".karte-knoepfe");
+  if (!leiste) return;
+  leiste.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b || !svg.__karte) return;
+    // Nicht durchreichen: sonst zählt der Tipp auf „+" als Doppeltipp auf die Karte.
+    e.stopPropagation();
+    svg.__karte[b.dataset.karte] && svg.__karte[b.dataset.karte]();
+  };
+}
+
+function karteBedienbar(svg) {
+  if (!svg || svg.dataset.bedienbar === "1") return;
+  svg.dataset.bedienbar = "1";
+  const grund = (svg.getAttribute("viewBox") || "").split(" ").map(Number);
+  if (grund.length !== 4 || !Number.isFinite(grund[2]) || !grund[2]) return;
+  const voll = gassiViewBox();
+  // Bezugsgröße ZUERST festhalten: Sie ist die Breite, mit der gerendert wurde -
+  // dort stimmen alle Werte aus s(). Eine gemerkte Ansicht darf sie nicht
+  // verschieben, sonst wachsen Schriften und Striche bei jedem Neuaufbau.
+  const grundBreite0 = grund[2];
+  // Merker: welche Stadt + welche Rundenwahl. Ändert sich das, fängt die Karte neu an.
+  const merk = `${(S && S.stadt) || ""}|${(S && S.gassi && S.gassi.route) || ""}|${!!(S && S.gassi && S.gassi.seit)}`;
+  if (karteAnsicht && karteAnsichtFuer === merk) grund.splice(0, 4, ...karteAnsicht);
+  let vb = { x: grund[0], y: grund[1], w: grund[2], h: grund[3] };
+  // `let`, weil „Stadt" die Uebersicht mit einem ANDEREN Verhaeltnis wiederherstellt
+  // als dem, mit dem die Karte gerade steht: wurde beim Rendern schon eine Runde
+  // gezeigt, gilt deren Zuschnitt, und „Stadt" rechnete die Uebersichtshoehe damit
+  // falsch - 71 % der Flaeche, zwei Runden aus dem Bild (Zerstoerer-Fund 06.09.).
+  let seite = vb.h / vb.w;
+
+  // Beschriftungen und Marker sollen am Bildschirm gleich groß bleiben. Sie hängen
+  // an EINER CSS-Variablen statt an hunderten Attributen - sonst kostet jeder
+  // Zoomschritt einen Durchlauf über 3.378 Straßen.
+  const grundBreite = grundBreite0;
+  // Beim ERSTEN Lauf steht die Breite des SVG noch nicht fest - getBoundingClientRect
+  // liefert dann 0, und --kpx bliebe ungesetzt. Genau daran ist der erste Versuch
+  // gescheitert: der Griff fiel auf den Rueckfallwert 1 zurueck und war wieder
+  // stadtabhaengig (39,9 bis 121 px). Deshalb eine eigene Funktion, die auch aus
+  // dem requestAnimationFrame und bei jeder Groessenaenderung laeuft.
+  const kpxSetzen = () => {
+    const b = svg.getBoundingClientRect().width;
+    if (b > 0) svg.style.setProperty("--kpx", String(vb.w / b));
+  };
+  const setzen = () => {
+    // In den Grenzen der Stadt bleiben - man soll sich nicht verlieren können.
+    const minW = voll.w * KARTE_MIN_TEIL, maxW = voll.w * KARTE_MAX_TEIL;
+    vb.w = Math.min(maxW, Math.max(minW, vb.w)); vb.h = vb.w * seite;
+    const rand = voll.w * 0.35;
+    vb.x = Math.min(Math.max(vb.x, voll.x - rand), voll.x + voll.w + rand - vb.w);
+    vb.y = Math.min(Math.max(vb.y, voll.y - rand), voll.y + voll.h + rand - vb.h);
+    svg.setAttribute("viewBox", `${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}`);
+    // Strichstärken, Schriften und Punktgrößen hängen an dieser einen Variablen -
+    // sonst würden Straßen beim Hineinzoomen zu Balken und Ortsnamen riesig.
+    svg.style.setProperty("--kz", String(vb.w / grundBreite));
+    // ZWEITE Variable: Karteneinheiten je Bildschirmpixel. --kz haelt Dinge beim
+    // Zoomen gleich gross, misst aber relativ zum Kartenausschnitt der STADT - und
+    // der ist ueberall anders. Derselbe Ausdruck ergab deshalb in Wolfsburg 32 px
+    // und in Reutlingen 133 px (Zielnutzer-Funde 06.09.: der 44-px-Griff hielt in
+    // 70 von 83 Staedten seine 44 px nicht, und die Kartenschrift lag zwischen 4,5
+    // und 13,75 px). Wer eine Angabe in ECHTEN Pixeln braucht, rechnet sie mit
+    // --kpx: `calc(44px * var(--kpx,1))` sind ueberall 44 Bildschirmpixel.
+    kpxSetzen();
+    karteAnsicht = [vb.x, vb.y, vb.w, vb.h]; karteAnsichtFuer = merk;
+    karteLabelsSichten(svg, vb);
+    if (typeof massstabZeichnen === "function") massstabZeichnen();
+    // „Stadt" ist in der Übersicht sinnlos und verdeckt dort nur einen Ortsnamen.
+    // Er kommt erst, wenn es etwas zurückzuholen gibt.
+    const leiste = svg.closest(".karte-feld") && svg.closest(".karte-feld").querySelector(".karte-knoepfe");
+    if (leiste) {
+      // Der Knopf hing allein am Zoom - man konnte in der Uebersicht ein Drittel
+      // der Stadt aus dem Bild ziehen, und der einzige Ein-Tipp-Rueckweg blieb
+      // trotzdem versteckt (Zerstoerer-Fund 05.09.). Es gibt auch dann etwas
+      // zurueckzuholen, wenn nur verschoben wurde.
+      const versetzt = Math.abs(vb.x - voll.x) > voll.w * 0.06 || Math.abs(vb.y - voll.y) > voll.h * 0.06;
+      const ganz = leiste.querySelector('[data-karte="ganz"]');
+      // Auch das Verstecken nimmt den Fokus mit ins Grab - genau wie das Abschalten
+      // bei „+"/„−". Wer mit der Tastatur „Ganze Stadt zeigen" drueckt, erreicht
+      // damit sein Ziel UND verliert den Fokus an BODY: sieben Tab-Stopps zurueck
+      // (Zielnutzer-Fund 06.09.). Der Fokus wandert deshalb vorher auf die Karte,
+      // die ja gerade das Ergebnis zeigt.
+      if (ganz) {
+        const weg = vb.w >= voll.w * 0.92 && !versetzt;
+        if (weg && !ganz.hidden && typeof document !== "undefined" && document.activeElement === ganz
+            && svg && svg.focus) svg.focus({ preventScroll: true });
+        ganz.hidden = weg;
+      }
+      const rein = leiste.querySelector('[data-karte="rein"]');
+      const raus = leiste.querySelector('[data-karte="raus"]');
+      // Ein Knopf, der unter dem eigenen Finger deaktiviert wird, kann den Fokus
+      // nicht halten - er faellt auf BODY zurueck, und wer mit der Tastatur
+      // arbeitet, muss sich vom Seitenanfang neu durchtabben. Beim „−" passierte
+      // das schon beim allerersten Druck (Zielnutzer-Fund 05.09.). Deshalb wandert
+      // der Fokus vorher auf den Nachbarn, der noch etwas tut.
+      const abschalten = (knopf, aus, ersatz) => {
+        if (!knopf) return;
+        if (aus && !knopf.disabled && typeof document !== "undefined" && document.activeElement === knopf) {
+          const ziel = (ersatz && !ersatz.disabled && !ersatz.hidden) ? ersatz : svg;
+          if (ziel && ziel.focus) ziel.focus({ preventScroll: true });
+        }
+        knopf.disabled = aus;
+      };
+      abschalten(rein, vb.w <= voll.w * KARTE_MIN_TEIL * 1.02, raus);
+      abschalten(raus, vb.w >= voll.w * KARTE_MAX_TEIL * 0.98, rein);
+    }
+  };
+  // Bildschirmpunkt → Kartenpunkt
+  const zuKarte = (ev) => {
+    const r = svg.getBoundingClientRect();
+    return { x: vb.x + ((ev.clientX - r.left) / r.width) * vb.w,
+             y: vb.y + ((ev.clientY - r.top) / r.height) * vb.h };
+  };
+  // Um einen festen Punkt zoomen - der Finger bleibt auf derselben Stelle der Karte.
+  const zoomAuf = (faktor, punkt) => {
+    // Die Breite ZUERST klemmen. Vorher wurden x und y aus der UNGEKLEMMTEN neuen
+    // Breite gerechnet und erst danach klemmte setzen() nur w zurueck - am
+    // Zoom-Anschlag blieb der Versatz stehen und summierte sich pro Radtick. 400
+    // Ticks schoben die Karte um 5 Bildschirmbreiten ins vollstaendig Leere,
+    // waehrend der Balken weiter „50 m" behauptete (Zerstoerer-Fund 05.09.).
+    // Eine Geste, die an der Grenze NICHTS tun soll, darf nicht schieben.
+    const neuW = Math.min(voll.w * KARTE_MAX_TEIL, Math.max(voll.w * KARTE_MIN_TEIL, vb.w * faktor));
+    // Aendert sich die Breite nicht, wird NICHT verschoben - aber sehr wohl
+    // gezeichnet: beim Zwei-Finger-Schwenk mit konstantem Abstand ist der Faktor
+    // genau 1, und ein blosses `return` hier verschluckte den Schwenk desselben
+    // Ereignisses (gemessen: nur 88 % des Fingerwegs kamen an).
+    if (neuW === vb.w) { setzen(); return; }
+    vb.x = punkt.x - (punkt.x - vb.x) * (neuW / vb.w);
+    vb.y = punkt.y - (punkt.y - vb.y) * (neuW / vb.w);
+    vb.w = neuW; vb.h = neuW * seite; setzen();
+  };
+  // Weicher Übergang für die SPRÜNGE (Knopf, Doppeltipp, „Stadt"). Beim Ziehen und
+  // beim Zwei-Finger-Zoom nicht: da folgt die Karte dem Finger, jede Verzögerung
+  // wäre dort ein Fehler. Wer Bewegung reduziert haben will, bekommt den Sprung -
+  // die Einstellung des Geräts hat Vorrang.
+  let lauf = null;
+  const weich = (ziel) => {
+    if (lauf) { cancelAnimationFrame(lauf); lauf = null; }
+    const wenig = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (wenig || typeof requestAnimationFrame !== "function") { vb = { ...ziel }; setzen(); return; }
+    const von = { ...vb }, t0 = Date.now(), dauer = 220;
+    const schritt = () => {
+      const t = Math.min(1, (Date.now() - t0) / dauer);
+      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;   // easeInOutQuad
+      vb = { x: von.x + (ziel.x - von.x) * e, y: von.y + (ziel.y - von.y) * e,
+             w: von.w + (ziel.w - von.w) * e, h: von.h + (ziel.h - von.h) * e };
+      setzen();
+      if (t < 1) lauf = requestAnimationFrame(schritt); else lauf = null;
+    };
+    lauf = requestAnimationFrame(schritt);
+  };
+  // Zielausschnitt für einen Sprung berechnen, ohne ihn zu setzen.
+  const zielFuer = (faktor, punkt) => {
+    const neuW = vb.w * faktor;
+    return { x: punkt.x - (punkt.x - vb.x) * (neuW / vb.w),
+             y: punkt.y - (punkt.y - vb.y) * (neuW / vb.w),
+             w: neuW, h: neuW * seite };
+  };
+
+  const zeiger = new Map();
+  let letzteMitte = null, letzterAbstand = 0, gezogen = 0, letzterTipp = 0;
+  // pan-y, nicht none. Die Karte nimmt 46 % des Bildschirms ein - mit touch-action
+  // none schluckte sie dort JEDEN Wisch, auch den senkrechten, mit dem man die Seite
+  // weiterliest. Wer beim Gehen mit einer Hand kurz auf die laufende Runde schaut,
+  // sass fest und musste den Daumen erst seitlich herausfuehren (Zielnutzer-Fund
+  // 06.09.). Mit pan-y scrollt die Seite senkrecht weiter; waagerecht ziehen und
+  // die Zwei-Finger-Gesten bleiben der Karte.
+  svg.style.touchAction = "pan-y";
+  svg.style.cursor = "grab";
+
+  svg.addEventListener("pointerdown", (e) => {
+    // Eine laufende Bewegung sofort abbrechen: Wer anfasst, hat Vorrang.
+    if (lauf) { cancelAnimationFrame(lauf); lauf = null; }
+    zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    gezogen = 0; svg.dataset.gezogen = "0";
+    // Solange ein Finger liegt, darf der 60-s-Ticker das SVG nicht austauschen.
+    svg.dataset.geste = "1";
+    // KEIN setPointerCapture beim Aufsetzen: Es zieht auch den Klick auf das SVG,
+    // und der Tipp auf eine Rundenlinie kommt dann nie bei ihr an. Der Zeiger wird
+    // erst eingefangen, wenn wirklich gezogen wird.
+    if (zeiger.size === 1) svg.style.cursor = "grabbing";
+    if (zeiger.size === 2) {
+      const [a, b2] = [...zeiger.values()];
+      letzterAbstand = Math.hypot(a.x - b2.x, a.y - b2.y);
+      letzteMitte = { clientX: (a.x + b2.x) / 2, clientY: (a.y + b2.y) / 2 };
+    }
+  });
+  svg.addEventListener("pointermove", (e) => {
+    if (!zeiger.has(e.pointerId)) return;
+    const vorher = zeiger.get(e.pointerId);
+    zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const r = svg.getBoundingClientRect();
+    if (zeiger.size === 1) {
+      const dx = (e.clientX - vorher.x) / r.width * vb.w;
+      // Mit EINEM Finger gehoert die senkrechte Achse der Seite (touch-action:pan-y).
+      // Zoege die Karte trotzdem mit, wuerde beides gleichzeitig laufen: die Seite
+      // scrollt UND die Karte wandert. Waagerecht ziehen bleibt der Karte, senkrecht
+      // schwenken geht mit zwei Fingern oder den Pfeiltasten. Die Maus ist davon
+      // nicht betroffen - dort gibt es kein Scrollen durch Ziehen.
+      const dy = (e.pointerType === "touch" ? 0 : (e.clientY - vorher.y) / r.height * vb.h);
+      gezogen += Math.abs(e.clientX - vorher.x) + Math.abs(e.clientY - vorher.y);
+      vb.x -= dx; vb.y -= dy; setzen();
+      if (gezogen > 8 && svg.dataset.gezogen !== "1") {
+        karteSelbstBewegt = true;
+        svg.dataset.gezogen = "1";
+        try { svg.setPointerCapture(e.pointerId); } catch { /* egal */ }
+      }
+    } else if (zeiger.size === 2) {
+      const [a, b2] = [...zeiger.values()];
+      const abstand = Math.hypot(a.x - b2.x, a.y - b2.y);
+      const mitte = { clientX: (a.x + b2.x) / 2, clientY: (a.y + b2.y) / 2 };
+      gezogen += 20;
+      karteSelbstBewegt = true;
+      // Zwei Finger ZOOMTEN nur. Die Verschiebung der Mitte zwischen zwei Ereignissen
+      // wurde nie als Schwenk angewendet - wer nach dem Aufziehen weiterschob, bekam
+      // 4 % Antwort. Und der Zoom lief um eine Bildrate ALTE Mitte, wodurch der Punkt
+      // unter dem ruhenden Finger um 119 px wegrutschte, genau entgegen der Zusage
+      // „der Finger bleibt auf derselben Stelle der Karte" (Zerstoerer-Fund 05.09.).
+      // Jetzt erst schwenken, dann um die AKTUELLE Mitte skalieren.
+      if (letzteMitte) {
+        vb.x -= (mitte.clientX - letzteMitte.clientX) / r.width * vb.w;
+        vb.y -= (mitte.clientY - letzteMitte.clientY) / r.height * vb.h;
+      }
+      if (letzterAbstand > 0 && abstand > 0) zoomAuf(letzterAbstand / abstand, zuKarte(mitte));
+      else setzen();
+      letzterAbstand = abstand; letzteMitte = mitte;
+    }
+  });
+  const loslassen = (e) => {
+    zeiger.delete(e.pointerId);
+    if (zeiger.size < 2) { letzterAbstand = 0; letzteMitte = null; }
+    if (!zeiger.size) { svg.style.cursor = "grab"; svg.dataset.geste = "0"; }
+  };
+  svg.addEventListener("pointerup", loslassen);
+  svg.addEventListener("pointercancel", loslassen);
+  svg.addEventListener("pointerleave", loslassen);
+  // Doppeltipp zoomt hinein - der zweite Tipp muss dieselbe Stelle treffen.
+  svg.addEventListener("click", (e) => {
+    if (gezogen > 8) return;
+    const jetzt = Date.now();
+    if (jetzt - letzterTipp < 320) { karteSelbstBewegt = true; weich(zielFuer(0.55, zuKarte(e))); letzterTipp = 0; }
+    else letzterTipp = jetzt;
+  });
+  // Das Rad zog das Scrollen der Seite bedingungslos an sich: wer mit Trackpad
+  // arbeitet, kam an einem Kartenfeld von einem Drittel Bildschirmhoehe nicht
+  // vorbei und musste erst seitlich herausfahren - angesagt war das nirgends
+  // (Zielnutzer-Fund 05.09.). Gezoomt wird jetzt nur mit Zusatztaste; die
+  // Trackpad-Kneifgeste schickt ohnehin ctrlKey, sie funktioniert also weiter.
+  svg.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;      // ohne Zusatztaste scrollt die Seite
+    e.preventDefault(); karteSelbstBewegt = true;
+    zoomAuf(e.deltaY > 0 ? 1.12 : 0.89, zuKarte(e));
+    zoomAnsagen();
+  }, { passive: false });
+  // Tastatur: die Karte ist fokussierbar, damit sie auch ohne Finger bedienbar ist.
+  svg.setAttribute("tabindex", "0");
+  svg.addEventListener("keydown", (e) => {
+    const schritt = vb.w * 0.18;
+    const mitte = { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 };
+    if (e.key === "ArrowLeft") vb.x -= schritt;
+    else if (e.key === "ArrowRight") vb.x += schritt;
+    else if (e.key === "ArrowUp") vb.y -= schritt;
+    else if (e.key === "ArrowDown") vb.y += schritt;
+    // Tastatur-„+" sprang frueher mit return an der Zeile darunter vorbei und liess
+    // karteSelbstBewegt auf false stehen: dieselbe Handlung hatte je nach Weg zwei
+    // Folgen - nach dem Knopf hoerte die Karte auf, der laufenden Runde zu folgen,
+    // nach der Taste nicht (Zielnutzer-Fund 05.09.).
+    else if (e.key === "+" || e.key === "=") { e.preventDefault(); karteSelbstBewegt = true; zoomAuf(0.7, mitte); zoomAnsagen(); return; }
+    else if (e.key === "-" || e.key === "_") { e.preventDefault(); karteSelbstBewegt = true; zoomAuf(1.4, mitte); zoomAnsagen(); return; }
+    else return;
+    e.preventDefault(); karteSelbstBewegt = true;
+    // Am Rand bewegt sich nichts mehr - sichtbar merkt man das, ohne Augen nicht.
+    // Angesagt wird NUR dieser Fall: jeden Schwenk anzusagen waere Geplapper.
+    const vorher = `${vb.x}|${vb.y}`;
+    setzen();
+    if (`${vb.x}|${vb.y}` === vorher) melde("Kartenrand erreicht.");
+  });
+  // Maßstab: Wie weit ist das, was man sieht? Ohne ihn ist eine Karte, die man
+  // zoomen kann, eine Karte ohne Bezug. Die Zahl ist gerechnet, nicht geschätzt -
+  // aus der Bounding-Box der eingebackenen Geometrie und dem Breitengrad.
+  const balken = svg.closest(".karte-feld") && svg.closest(".karte-feld").querySelector(".karte-massstab");
+  const bb = (window.KARTE && window.KARTE.bbox) || null;
+  const groesse = (window.KARTE && window.KARTE.size) || { w: 320 };
+  const meterProEinheit = bb
+    ? ((bb.e - bb.w) * 111320 * Math.cos(((bb.n + bb.s) / 2) * Math.PI / 180)) / groesse.w
+    : 0;
+  // Die Stufen fingen bei 50 m an - und wenn schon 50 m breiter als der Deckel
+  // waren, blieb der Anfangswert stehen, statt dass etwas griff: in Heidelberg
+  // wurde der Balken am Zoom-Anschlag 688 px breit auf einer 356 px breiten Karte
+  // und lief quer durch die Attribution (Zielnutzer-Fund 05.09.). Unter 50 m fehlten
+  // schlicht die Stufen. Der Deckel richtet sich jetzt zusätzlich nach der
+  // Kartenbreite: auf einem schmalen Schirm darf der Balken nicht die halbe
+  // Unterkante belegen, weil daneben die Lizenzangabe stehen muss.
+  const STUFEN = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+  // Breite der beiden Endstriche zusammen (border-left + border-right in
+  // .karte-massstab). Sie wird ERST BEIM ZEICHNEN geholt, nicht beim Aufbau: dort
+  // gibt es noch kein Layout, getComputedStyle liefert nichts, und der Wert fiel
+  // immer auf die Ersatzzahl zurueck - die Messung war Theater, und eine Sabotage
+  // an ihr konnte gar nichts bewirken (eigene Sabotage-Probe 07.09.). Einmal
+  // gelesen, bleibt sie stehen; wer das CSS aendert, aendert damit auch den Balken.
+  let endstriche = 0;
+  const endstricheHolen = () => {
+    if (endstriche) return endstriche;
+    if (!balken || typeof getComputedStyle !== "function") return 4;
+    const st = getComputedStyle(balken);
+    const l = parseFloat(st.borderLeftWidth), r = parseFloat(st.borderRightWidth);
+    if (!Number.isFinite(l) || !Number.isFinite(r)) return 4;
+    endstriche = l + r;
+    return endstriche;
+  };
+  let letzteStufe = "";
+  const massstabZeichnen = () => {
+    if (!balken || !meterProEinheit) return;
+    const r = svg.getBoundingClientRect();
+    if (!r.width) return;
+    const pxProMeter = (r.width / vb.w) / meterProEinheit;
+    const deckel = Math.max(40, Math.min(120, r.width * 0.45));
+    let gewaehlt = 0;
+    for (const m of STUFEN) { if (m * pxProMeter <= deckel) gewaehlt = m; }
+    const breite = Math.round(gewaehlt * pxProMeter);
+    // Kein Balken ist ehrlicher als ein abgeschnittener: lieber nichts behaupten.
+    if (!gewaehlt || breite < 24) { balken.hidden = true; letzteStufe = ""; return; }
+    balken.hidden = false;
+    // Die zwei Endstriche sind je 2 px breit und liegen AUSSERHALB der Strecke
+    // (box-sizing:content-box). Gezeichnet wurde deshalb von Aussenkante zu
+    // Aussenkante 4 px mehr, als drangeschrieben stand - 3,2 bis 7,6 % zu viel, in
+    // allen 83 Staedten. Drei Zielnutzer haben das unabhaengig gefunden, nachdem
+    // ich es beim Bauen selbst gesehen und als "nicht der Rede wert" abgetan hatte.
+    // Es IST der Rede wert: der Balken ist der einzige Beleg fuer Entfernung auf
+    // einer Karte ohne GPS, und wer ihn abmisst, misst die Aussenkanten.
+    balken.style.width = Math.max(0, breite - endstricheHolen()) + "px";
+    letzteStufe = gewaehlt >= 1000 ? `${String(gewaehlt / 1000).replace(".", ",")} km` : `${gewaehlt} m`;
+    balken.textContent = letzteStufe;
+  };
+  // Der Maßstab ist die fertige Antwort auf „wie weit ist das", steht aber mit
+  // aria-hidden vor dem Screenreader verborgen - und die Zoom-Knöpfe meldeten gar
+  // nichts zurück: Sebastian drückte „Karte vergrößern" und VoiceOver schwieg
+  // (Zielnutzer-Fund 05.09.). Angesagt wird NUR beim Zoomen, nicht beim Schieben:
+  // sonst redet die Karte bei jedem Fingerstrich dazwischen.
+  const ansage = svg.closest(".karte-feld") && svg.closest(".karte-feld").querySelector(".karte-ansage");
+  let ansageZeit = 0;
+  const zoomAnsagen = () => {
+    if (!ansage) return;
+    clearTimeout(ansageZeit);
+    ansageZeit = setTimeout(() => {
+      massstabZeichnen();
+      const ganz = vb.w >= voll.w * 0.92;
+      ansage.textContent = ganz
+        ? `Ganze Stadt${letzteStufe ? `, Maßstab ${letzteStufe}` : ""}`
+        : (letzteStufe ? `Maßstab ${letzteStufe}` : "Maßstab nicht darstellbar");
+    }, 260);
+  };
+
+  setzen();
+  massstabZeichnen();
+  // Beim ersten Lauf steht die Breite des SVG noch nicht fest - dann rechnet der
+  // Maßstab mit null und bleibt leer. Einen Frame später ist das Layout da.
+  // Dasselbe gilt für die Ortsnamen: Ihre Breite kennt der Browser erst nach dem
+  // Layout. Vorher liefert getBBox() Nullen, und zwei Namen konnten sich
+  // überdecken, ohne dass die Kollisionsprüfung etwas sah („Zentrum-Ost" über
+  // „Neustadt-Neuschönefeld" in Leipzig).
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => {
+    kpxSetzen(); massstabZeichnen(); karteLabelsSichten(svg, vb);
+  });
+  // Und bei jeder Groessenaenderung des Kartenfelds: dreht sich das Geraet oder
+  // waechst die Systemschrift, aendert sich die Pixelbreite ohne dass setzen() laeuft.
+  if (typeof ResizeObserver === "function") {
+    try { new ResizeObserver(() => { kpxSetzen(); massstabZeichnen(); }).observe(svg); } catch { /* egal */ }
+  }
+  // Die Knöpfe liegen NEBEN dem SVG, nicht darin: im SVG würden sie mitzoomen.
+  svg.__karte = {
+    rein: () => { karteSelbstBewegt = true; weich(zielFuer(0.65, { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 })); zoomAnsagen(); },
+    raus: () => { karteSelbstBewegt = true; weich(zielFuer(1.55, { x: vb.x + vb.w / 2, y: vb.y + vb.h / 2 })); zoomAnsagen(); },
+    ganz: () => { karteSelbstBewegt = true; const v = gassiViewBox(); seite = v.h / v.w; weich({ x: v.x, y: v.y, w: v.w, h: v.h }); zoomAnsagen(); },
+    istGanz: () => vb.w >= voll.w * 0.92,
+    // Neu messen, wenn die Karte erst sichtbar wird: unter einem versteckten Reiter
+    // liefert das Layout Nullen (Breite, Beschriftungen), und die Namen lägen übereinander.
+    messen: () => { kpxSetzen(); massstabZeichnen(); karteLabelsSichten(svg, vb); },
+    // Der laufenden Runde folgen: die Mitte wandert auf den aktuellen Punkt, der
+    // Zoom bleibt. Nur solange niemand die Karte selbst bewegt hat.
+    folgen: (x, y) => {
+      if (karteSelbstBewegt) return;
+      vb.x = x - vb.w / 2; vb.y = y - vb.h / 2; setzen();
+    },
+  };
+}
+
+function gassiLabelsKlemmen(svg) {
+  if (!svg) return;
+  const vb = svg.getAttribute("viewBox").split(" ").map(Number);
+  svg.querySelectorAll("text").forEach((t) => {
+    let breite;
+    try { breite = t.getComputedTextLength(); } catch { return; }
+    if (!breite) return;
+    const anker = t.getAttribute("text-anchor");
+    const halb = anker === "middle" ? breite / 2 : anker === "end" ? breite : 0;
+    const rechts = anker === "middle" ? breite / 2 : anker === "end" ? 0 : breite;
+    const x = Number(t.getAttribute("x"));
+    const min = vb[0] + halb + 1, max = vb[0] + vb[2] - rechts - 1;
+    if (x < min) t.setAttribute("x", min.toFixed(1));
+    else if (x > max) t.setAttribute("x", max.toFixed(1));
+  });
+}
+
+function gassiSektion() {
+  // Geprüfte Gassirunden gibt es bisher nur für München. In jeder anderen Stadt
+  // sagt die App das - statt die Münchner Runden auf einer Münchner Karte zu
+  // zeigen, während im Profil Berlin steht. Genau diese Sorte Behauptung ist der
+  // Grund, warum die Runden nicht generiert werden (siehe MUENCHEN_ROUTEN).
+  if (!gassiGibtEs()) {
+    // Das Register verspricht Runden, sie sind nur noch nicht da: dann sagen, dass
+    // geladen wird - nicht, dass es hier keine gibt.
+    if (gassiVersprochen()) {
+      // „Werden geladen" darf nicht für immer stehen bleiben: schlug der Abruf
+      // fehl, stand der Satz auch nach einem Neustart noch da, ohne Ausweg
+      // (Zielnutzer-Fund, 25.08.).
+      return el(`<section class="card" style="padding:16px;margin-bottom:13px">
+        <p class="caps">Gassirunden</p>
+        ${rundenKaputt
+          ? `<p class="klein" style="margin:6px 0 0">Die Runden für ${esc(stadtName())} konnten nicht geladen werden.
+             Alles andere funktioniert - Nachbarn entdecken, schreiben, Spontan-Runde.</p>
+             <button class="btn btn-ghost" style="width:100%;margin-top:10px;min-height:44px" onclick="location.reload()">Nochmal versuchen</button>`
+          : `<p class="klein" style="margin:6px 0 0">Die Runden für ${esc(stadtName())} werden geladen …</p>`}
+      </section>`);
+    }
+    return el(`<section class="card" style="padding:16px;margin-bottom:13px">
+      <p class="caps">Gassirunden</p>
+      <p class="disp" style="font-size:1.0625rem;margin:2px 0 6px">Für ${esc(stadtName())} haben wir noch keine.</p>
+      <p class="klein" style="margin:0">Eine Runde entsteht hier aus echten Fuß- und Waldwegen
+      in OpenStreetMap: Sie muss als Schleife aufgehen, mindestens 1,2 km lang sein und in
+      einer Grünfläche liegen, die einen Namen trägt. Länge und Untergrund sind gerechnet,
+      nicht geschätzt, und ein Ortshinweis steht nur da, wo er in den Daten belegt ist.
+      Für ${esc(stadtName())} sind wir damit noch nicht durch - in ${stadtMitRunden()} anderen
+      deutschen Städten schon. Eine Linie ins Blaue wäre schneller und schlechter als keine.</p>
+      <p class="klein" style="margin:8px 0 0">Alles andere funktioniert hier schon: Nachbarn entdecken,
+      schreiben, Spieltreffs und die Spontan-Runde.</p>
+    </section>`);
+  }
+  const eigene = gassiAktiv();
+  // Ein über Nacht gemerkter Plan wählt seine Runde vor - die Wahl von gestern
+  // Abend ist am Morgen noch da.
+  // Den Plan nur EINMAL in die Wahl übernehmen. Vorher setzte jeder Neuaufbau der
+  // Seite die Wahl wieder aus dem Merker - wer eine Runde vorgemerkt hatte, kam über
+  // „nochmal tippen zeigt wieder alle" nie zur Übersicht, obwohl genau das eine
+  // Zeile darüber steht (Rückkehr-Fund Mira, 30.08.). Und die Route muss es geben:
+  // beim Start ist sie noch nicht geladen, hier schon.
+  if (S.gassiPlan && !S.gassi.route && !gassiAktiv() && !planUebernommen && gassiRoute(S.gassiPlan.route)) {
+    S.gassi = { route: S.gassiPlan.route, seit: null }; planUebernommen = true; sichern();
+  }
+  const beispiele = HUNDE.length ? gassiBeispiele() : [];
+  const tages = gassiTagesRunde(gassiPlanZeit);
+  // Ohne eigene Wahl steht die Empfehlung des Tages oben - nicht stur Route 1.
+  const selKey = (S.gassi && S.gassi.route && gassiRoute(S.gassi.route)) ? S.gassi.route : tages.route.key;
+  const sel = gassiRoute(selKey);
+  // Die Runde, die der Stapel gerade zeigt. Blättern ändert sie, ohne die Seite neu aufzubauen;
+  // Karte, Ticker, Vormerken und Losgehen lesen sie von hier, nicht aus selKey.
+  let wahlKey = selKey;
+  const svg = gassiSVG(selKey, eigene, beispiele);
+  // Ohne Karte: entweder sie lädt gerade (dann kommt gleich ein Rerender) oder sie
+  // ist gescheitert - beides ehrlich benennen, statt eine leere Fläche zu zeigen.
+  const kartePlatz = (window.KARTE || karteKaputt)
+    ? `<p class="klein" style="padding:14px;margin:0">Die Karte konnte nicht geladen werden - die Runden unten funktionieren trotzdem.</p>`
+    : `<p class="klein" style="padding:14px;margin:0" aria-live="polite">Karte wird geladen …</p>`;
+  // Runde der Woche: am Ende des Abschnitts Gassirunden (oben schob sie Karte, Attribution und die
+  // Fokusziele der Bedienhilfen aus dem Bild), nur mit gekennzeichneter Runde. Ohne laufende Runde
+  // mit Knopf, der sie wie jede andere Runde wählt. Kein Zähler, kein Abzeichen, nichts gespeichert.
+  const wochenRunde = rundeDerWoche();
+  const wochenKarte = wochenRunde ? `<div class="card" data-runde-woche="${esc(wochenRunde.key)}" style="padding:14px;margin-top:9px">
+      <p class="caps">Runde der Woche</p>
+      <p class="disp" style="font-size:1.0625rem;margin:2px 0 3px">${esc(wochenRunde.name)}</p>
+      <p class="klein" style="margin:0">${wochenRunde.viertel ? `${esc(wochenRunde.viertel)} · ` : ""}${wochenRunde.minuten} Min · ca. ${esc(String(wochenRunde.km).replace(".", ","))} km</p>
+      ${wochenRunde.charakter ? `<p style="margin:7px 0 0;font-size:0.875rem">${esc(wochenRunde.charakter)}</p>` : ""}
+      <p class="klein" style="margin:7px 0 0">Eine Runde, die man nicht so kennt. Jede Woche kommt eine andere.</p>
+      ${eigene ? "" : `<button type="button" class="btn btn-ghost" data-woche-auf style="width:100%;margin-top:10px;min-height:44px">Auf der Karte zeigen</button>`}
+    </div>` : "";
+  const s = el(`<section style="margin-bottom:13px"><h2 class="caps">Gassirunden</h2>
+    <p class="disp" style="margin:2px 0 8px;font-size:1.1875rem">${GEGENUEBER ? "Nie wieder allein Gassi gehen." : "Nie wieder dieselbe Runde."}</p>
+    <div class="card karte-karte">
+      <div class="karte-feld">
+        <div class="karte-clip">${svg || kartePlatz}</div>
+        ${svg ? `<div class="karte-fuss">
+          <div class="karte-massstab" aria-hidden="true"></div>
+          <p class="karte-quelle">${esc((window.KARTE && window.KARTE.attribution) || "© OpenStreetMap-Mitwirkende")}</p>
+        </div>
+        <p class="karte-ansage nurlesen" aria-live="polite"></p>
+        <div class="karte-knoepfe" role="group" aria-label="Karte bedienen">
+          <button type="button" data-karte="rein" aria-label="Karte vergrößern"><span>+</span></button>
+          <button type="button" data-karte="raus" aria-label="Karte verkleinern"><span>−</span></button>
+          <button type="button" data-karte="ganz" aria-label="Ganze Stadt zeigen"><span>Stadt</span></button>
+        </div>` : ""}
+      </div>
+      <div style="border-top:1px solid var(--edge);padding:9px 13px" class="klein" id="gassi-liste">${gassiListeText(eigene, beispiele)}</div>
+    </div>
+    <div class="card" style="padding:14px;margin-top:9px" id="gassi-steuer"></div>
+    ${wochenKarte}
+  </section>`);
+  // Beim Blättern gleicht svgErsetzen() die Höhe der Karte selbst aus. Das Scroll-Ankern des Browsers
+  // (Chrome, nicht Safari) würde dieselbe Verschiebung ein zweites Mal ausgleichen: hier abgeschaltet.
+  s.style.overflowAnchor = "none";
+  // Route auch auf der Karte antippbar (Bonus - die Chips bleiben das Hauptbedienelement)
+  const wocheAuf = s.querySelector("[data-woche-auf]");
+  if (wocheAuf) wocheAuf.onclick = () => {
+    karteAnsichtVergessen();
+    S.gassi = { route: wochenRunde.key, seit: null }; sichern(); zeigeCommunity();
+  };
+  const svgEl = s.querySelector("#gassi-svg");
+  if (svgEl) { karteBedienbar(svgEl); karteKnoepfeVerdrahten(svgEl); karteTreffTaps(svgEl); }
+  if (svgEl && !eigene) svgEl.querySelectorAll("[data-route-tap]").forEach((p) => p.onclick = (ev) => {
+    // Nach einem ZIEHEN ist der Klick kein Tipp auf die Runde. Ohne das wählte
+    // jedes Verschieben der Karte die Runde unter dem Finger.
+    if (svgEl.dataset.gezogen === "1") return;
+    ev.stopPropagation();
+    karteAnsichtVergessen();
+    // KEIN Umschalter hier. Ein Zielnutzer-Fund verlangte ihn (\"nochmal tippen zeigt
+    // wieder alle\"), aber dieser Satz steht ueber der CHIP-Reihe und beschreibt die
+    // Chips; die Skeptiker haben den Fund widerlegt. Wichtiger: der Tipp auf die
+    // schon gewaehlte Linie holt sie ueber karteAnsichtVergessen() zurueck ins Bild,
+    // wenn man weggeschoben hat - ein Umschalter loescht genau das. Der sichtbare
+    // Rueckweg ist der Knopf \"Stadt\", und der kommt seit dem 05.09. auch nach
+    // blossem Verschieben.
+    S.gassi = { route: p.dataset.routeTap, seit: null }; sichern(); zeigeCommunity();
+    const neu = document.querySelector(`[data-route="${p.dataset.routeTap}"]`);
+    if (neu) neu.focus({ preventScroll: true });
+  });
+  const steuer = s.querySelector("#gassi-steuer");
+  if (eigene) {
+    const proz = Math.round((eigene.weg !== undefined ? eigene.weg : eigene.anteil) * 100);
+    steuer.innerHTML = `<p style="margin:0;font-size:0.875rem;font-weight:700">Unterwegs: ${esc(eigene.route.name)}</p>
+      <p class="klein" style="margin:3px 0 9px" id="gassi-stand">${gassiStandText(eigene)}</p>
+      ${eigene.route.art === "strecke"
+        // Die Warnung stand VOR dem Losgehen da und verschwand genau dann, wenn sie
+        // Folgen hat. Sie gehoert hierher, nicht nur in die Auswahl.
+        ? `<p class="klein" style="margin:-6px 0 9px"><b>Kein Rundweg</b> - zurück geht es denselben Weg, ca. ${eigene.route.minuten} Min pro Richtung. Der Balken zählt hin UND zurück.</p>`
+        : ""}
+      <div class="fortschritt" aria-hidden="true"><span id="gassi-balken" style="width:${proz}%"></span></div>
+      ${eigene.route.hinweis
+        ? `<div class="hinweis" style="margin:9px 0 0;font-size:0.7812rem"><b>Gut zu wissen:</b> ${esc(eigene.route.hinweis)}
+        ${eigene.route.boden ? `<br><span class="klein"><b>Untergrund:</b> ${esc(eigene.route.boden)}</span>` : ""}</div>`
+        : eigene.route.boden ? `<p class="klein" style="margin:9px 0 0"><b>Untergrund:</b> ${esc(eigene.route.boden)}</p>` : ""}
+      <p class="klein" style="margin:7px 0 0">Nach 2 Stunden endet die Runde von selbst. ${MARKE} nutzt kein GPS und zeichnet keinen Weg auf - für die Rückschau merkt sich die App nur, welche Runde ihr gewählt habt, wie lange und wann.</p>
+      <button class="btn btn-ghost" style="margin-top:11px;width:100%" id="gassi-ende">Runde beenden</button>`;
+    steuer.querySelector("#gassi-ende").onclick = () => {
+      // JETZT frisch messen statt `eigene` aus der Closure zu lesen (Flotten-Fund
+      // HOCH, selbst gebaut): der 60-s-Ticker schreibt nur Text und Balken, der
+      // Steuer-Block bleibt auf dem Render-Stand. Wer losging und 50 Minuten auf
+      // dem Screen blieb, verlor beim Beenden die komplette Runde - ohne ein Wort.
+      const jetzt = gassiAktiv();
+      if (!jetzt) { zeigeCommunity(); return; }
+      // Gezählt wird beim GEHEN, nicht beim Startknopf (früherer Fund: ein
+      // Sofort-Abbruch stand für immer als "Gassirunde gegangen" in der Bilanz).
+      const echt = jetzt.minuten >= 10;
+      if (echt) { S.gassiGesamt += 1; gassiLogSchreiben(jetzt.route.key, jetzt.minuten); }
+      S.gassi = { route: S.gassi.route, seit: null }; sichern();
+      // Erst den Ruhezustand rendern, dann das Sheet darüber - sonst widerspricht
+      // der Hintergrund („Unterwegs … seit 26 Min") dem Sheet („Schön war's").
+      zeigeCommunity();
+      // Den Fokus mitnehmen. zeigeCommunity() baut die Seite neu auf; der gedrueckte
+      // Knopf existiert danach nicht mehr, und der Fokus faellt auf BODY - sieben
+      // Tab-Stopps zurueck, ohne dass irgendetwas gesagt wird (Zielnutzer-Fund
+      // 06.09.). Nach dem Beenden ist der Startknopf der naechste sinnvolle Halt.
+      // Unter zehn Minuten zaehlt die Runde nicht - das gehoert in die Ansage. Sie
+      // bestaetigte nur das Ende und verschwieg das Verwerfen; die Schwelle stand in
+      // keiner Ansage (Zielnutzer-Fund 06.09.).
+      if (!echt) fokusNach("#gassi-los",
+        `Runde beendet nach ${jetzt.minuten} ${jetzt.minuten === 1 ? "Minute" : "Minuten"} - unter 10 Minuten zählt sie nicht mit.`);
+      if (echt) gassiAbschluss(jetzt.route, jetzt.minuten);
+    };
+  } else {
+    const woche = gassiWoche();
+    const alleRunden = gassiRouten();
+    const spaeterOffen = !!gassiPlanZeit || gassiSpaeterOffen;
+    // Der Stapel: nur Runden, die in die gewählte Zeit passen. Das Budget filtert, es markiert nicht nur.
+    // Passt keine, bleibt der Stapel leer und die Karte zeigt die Kurzfassung statt einer Sackgasse.
+    const stapelListe = () => (gassiBudgetMin ? alleRunden.filter((r) => r.minuten <= gassiBudgetMin) : alleRunden);
+    steuer.innerHTML = `
+      <p class="caps" style="margin:0 0 6px">Vorschlag für ${gassiPlanZeit ? esc(L(GASSI_ZEITEN, gassiPlanZeit)) : "jetzt"}</p>
+      <div data-chips="gassizeit" role="group" aria-label="Wann geht ihr?" style="display:flex;gap:6px;align-items:center;margin:0 0 9px;flex-wrap:wrap">
+        <span class="klein" style="margin-right:2px">Wann?</span>
+        <button class="chip ${!gassiPlanZeit ? "chip-on" : ""}" data-zeit="" aria-pressed="${!gassiPlanZeit}" style="margin:0">Jetzt</button>
+        <button class="chip ${gassiPlanZeit ? "chip-on" : ""}" data-spaeter="1" aria-pressed="${!!gassiPlanZeit}" aria-expanded="${spaeterOffen}" style="margin:0">Später</button></div>` +
+      // „Später" zeigt zu jeder Uhrzeit ALLE fünf Tageszeiten, auch die gerade laufende.
+      (spaeterOffen ? `<div data-chips="gassitageszeit" role="group" aria-label="Tageszeit wählen" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 9px">` +
+        GASSI_ZEITEN.map(([k, wort]) =>
+          `<button class="chip ${gassiPlanZeit === k ? "chip-on" : ""}" data-zeit="${k}" aria-pressed="${gassiPlanZeit === k}" style="margin:0">${esc(wort.charAt(0).toUpperCase() + wort.slice(1))}</button>`).join("") + `</div>` : "") + `
+      <div data-chips="gassibudget" role="group" aria-label="Wie viel Zeit hast du?" style="display:flex;gap:6px;align-items:center;margin:0 0 9px;flex-wrap:wrap">
+        <span class="klein" style="margin-right:2px">Zeit?</span>
+        <button class="chip ${!gassiBudgetMin ? "chip-on" : ""}" data-budget="" aria-pressed="${!gassiBudgetMin}" style="margin:0">egal</button>` +
+        GASSI_BUDGETS.map((b) => `<button class="chip ${gassiBudgetMin === b ? "chip-on" : ""}" data-budget="${b}" aria-pressed="${gassiBudgetMin === b}" style="margin:0">bis ${b} Min</button>`).join("") + `</div>
+      <div id="gassi-stapel"></div>` +
+      (alleRunden.length > 1 ? `
+      <details class="auf" data-liste style="margin-top:11px"><summary>Alle ${alleRunden.length} Runden als Liste</summary>
+        <div data-chips="gassiroute" role="group" aria-label="Runde wählen" style="display:flex;flex-direction:column;align-items:stretch;gap:6px;margin:6px 0 4px">` +
+        alleRunden.map((r) => `<button class="chip ${r.key === selKey ? "chip-on" : ""}" data-route="${r.key}" aria-pressed="${r.key === selKey}" style="margin:0;text-align:left;border-radius:16px">${r.key === tages.route.key ? "★ " : ""}${esc(r.name)} · ${String(r.km).replace(".", ",")} km${r.art === "strecke" ? " einfach" : ""}</button>`).join("") + `</div></details>` : "") + `
+      ${S.gassiPlan && !gassiPlanZeit ? `<div class="grund" style="margin-top:9px"><b>Vorgemerkt:</b> ${esc((gassiRoute(S.gassiPlan.route) || {}).name || "")} ${esc(L(GASSI_ZEITEN, S.gassiPlan.zeit) || "")}
+        <button class="chip" id="gassi-plan-weg" style="margin-left:6px">Verwerfen</button></div>` : ""}
+      ${woche.runden > 0
+        // „ca." allein sagt nicht, dass hier gar nichts gemessen wurde. Bei EINER
+        // Runde blieb der erklärende Satz weg (die lange Fassung zeigt ihn erst ab
+        // zwei), und die geschätzten Minuten standen als Tatsache da
+        // (Zielnutzer-Fund Rückkehrerin, 25.08.).
+        ? `<p class="klein" style="margin:9px 0 0">Letzte 7 Tage: ${woche.runden} ${woche.runden === 1 ? "Runde" : "Runden"} · ${woche.geschaetzt ? "ca. " : ""}${woche.minuten} Minuten draußen.${woche.geschaetzt ? ` ${woche.geschaetzt === 1 ? "Eine Runde lief" : woche.geschaetzt + " Runden liefen"} aus und ${woche.geschaetzt === 1 ? "wurde" : "wurden"} geschätzt.` : ""}</p>`
+        : S.gassiGesamt > 0 ? `<p class="klein" style="margin:9px 0 0">${S.gassiGesamt} ${S.gassiGesamt === 1 ? "Gassirunde" : "Gassirunden"} mit ${MARKE} gegangen.</p>` : ""}`;
+    // ---- Der Stapel: eine Runde als Karte, blättern per Pfeil oder Wisch ----
+    // Blättern tauscht nur die Karte und die Kartenansicht, nicht die ganze Seite (kein Neuaufbau,
+    // keine Sprünge). Am ersten und am letzten Eintrag ist Schluss: kein Endlos-Blättern.
+    const stapelEl = steuer.querySelector("#gassi-stapel");
+    let mehrOffen = false;
+    const stapelHTML = () => {
+      const r = gassiRoute(wahlKey);
+      const liste = stapelListe();
+      const nr = liste.findIndex((x) => x.key === r.key);
+      const kurz = !!gassiBudgetMin && r.minuten > gassiBudgetMin;
+      const istTages = r.key === tages.route.key && alleRunden.length > 1;
+      const strecke = r.art === "strecke";
+      const kmText = String(r.km).replace(".", ",");
+      // Wenn hin UND zurück länger dauert als das 2-Stunden-Fenster, gehört das VOR das Losgehen
+      // (Zielnutzer-Fund 06.09.). Über ein Drittel derselbe Weg zurück ist kein Rundweg mehr
+      // (Zielnutzer-Fund Tobias, 30.08.): die Länge stimmt, nur „Rundweg" wäre gelogen.
+      const zeilen = [];
+      if (strecke) zeilen.push(`Einfache Strecke, kein Rundweg: zurück geht es denselben Weg${
+        r.minuten * 2 > GASSI_MAX_MIN
+          ? `. Hin und zurück ca. ${r.minuten * 2} Min - länger als die ${GASSI_MAX_MIN / 60} Stunden, nach denen die Runde von selbst endet`
+          : ""}`);
+      else if (typeof r.doppeltAnteil === "number" && r.doppeltAnteil >= 0.35) zeilen.push("Ein gutes Stück davon denselben Weg zurück");
+      const ort = ortsZusatz(r).replace(/^ · /, "");
+      if (ort) zeilen.push(ort);
+      const mitNav = alleRunden.length > 1;
+      const zaehler = !mitNav ? "Die einzige geprüfte Runde hier"
+        : !liste.length ? `Keine Runde unter ${gassiBudgetMin} Minuten`
+        : nr < 0 ? `${liste.length} ${liste.length === 1 ? "Runde passt" : "Runden passen"}`
+        : `Runde ${nr + 1} von ${liste.length}`;
+      const zurueckAus = nr <= 0, weiterAus = !liste.length || (nr >= 0 && nr >= liste.length - 1);
+      const kopf = `<div class="stapel-kopf">
+        ${mitNav ? `<button type="button" class="stapel-pfeil" data-stapel="zurueck" aria-label="Vorherige Runde" ${zurueckAus ? "disabled" : ""}>‹</button>` : ""}
+        <span class="klein stapel-zaehler" aria-live="polite">${esc(zaehler)}</span>
+        ${mitNav ? `<button type="button" class="stapel-pfeil" data-stapel="weiter" aria-label="Nächste Runde" ${weiterAus ? "disabled" : ""}>›</button>` : ""}
+      </div>`;
+      // Kein Teilstück erfinden: die Runde bleibt die Runde. Gesagt wird, was in der Zeit drin ist,
+      // ein Stück hin und zurück, ehrlich als Schätzung. Das ist die Kurzfassung, keine Sackgasse.
+      const kurzBlock = kurz ? (() => {
+        const halb = Math.round(gassiBudgetMin / 2);
+        const kmHin = Math.round(r.km * (gassiBudgetMin / r.minuten) / 2 * 10) / 10;
+        return `<div class="sicher" data-kurzfassung style="margin:9px 0 0"><b>Kurzfassung:</b> ${halb} Min hinein, ${halb} Min zurück.<br>In ${gassiBudgetMin} Minuten schafft ihr davon etwa ${String(kmHin).replace(".", ",")} km hin und wieder zurück - die ganze Runde braucht ca. ${r.minuten}.</div>`;
+      })() : "";
+      const losText = kurz ? "Kurzfassung starten" : "Jetzt losgehen";
+      return kopf + `
+      <div class="stapel-karte" data-stapel-karte tabindex="-1" role="group" aria-label="${esc(r.name)}">
+        ${istTages ? `<p class="caps" style="margin:0 0 3px">${gassiPlanZeit ? "empfohlen " + esc(L(GASSI_ZEITEN, gassiPlanZeit)) : "heute empfohlen"}</p>` : ""}
+        <p class="disp" style="margin:0;font-size:1.1875rem">${esc(r.name)}</p>
+        <div class="stapel-zahlen">
+          <div><b>${r.minuten}</b><span>${strecke ? "Min je Richtung" : "Min"}</span></div>
+          <div><b>${esc(kmText)}</b><span>${strecke ? "km einfach" : "km"}</span></div>
+        </div>
+        ${zeilen.length ? `<p class="klein" style="margin:0 0 6px">${zeilen.join(" · ")}</p>` : ""}
+        <div>${r.merkmale.slice(0, 3).map((mm) => `<span class="chip" style="pointer-events:none;font-size:0.7188rem;padding:4px 10px;min-height:0">${esc(L(GASSI_MERKMALE, mm))}</span>`).join("")}</div>
+        ${istTages ? `<p style="margin:4px 0 0;font-size:0.8438rem"><b>Warum:</b> ${esc(tages.grund)}</p>` : ""}
+        ${kurzBlock}
+        <details class="auf" data-mehr ${mehrOffen ? "open" : ""} style="margin-top:8px"><summary>Mehr zur Runde</summary>
+          <div style="padding-bottom:8px">
+            <p style="margin:0;font-size:0.8438rem">${esc(r.charakter)}</p>
+            <p class="klein" style="margin:8px 0 0"><b>Untergrund:</b> ${esc(r.boden)}</p>
+            ${r.hinweis ? `<div class="hinweis" style="margin:9px 0 0;font-size:0.7812rem"><b>Gut zu wissen:</b> ${esc(r.hinweis)}
+              <br><span class="klein">Ortskenntnis, keine amtliche Auskunft - Schilder vor Ort gelten.</span></div>` : ""}
+          </div>
+        </details>
+      </div>
+      ${gassiPlanZeit
+        ? `<button class="btn btn-sun" style="width:100%;margin-top:11px" id="gassi-vormerken">Für ${esc(L(GASSI_ZEITEN, gassiPlanZeit))} vormerken</button>
+           <p class="klein" style="margin:6px 0 0;text-align:center">Du planst für ${esc(L(GASSI_ZEITEN, gassiPlanZeit))} - losgehen kannst du natürlich trotzdem jederzeit.</p>
+           <button class="btn btn-ghost" style="width:100%;margin-top:7px" id="gassi-los">${losText}</button>`
+        : `<button class="btn btn-sun" style="width:100%;margin-top:11px" id="gassi-los">${losText}</button>`}`;
+    };
+    // Das SVG wird ersetzt wie im Ticker; alles, was daran hing, muss neu verdrahtet werden.
+    const svgErsetzen = () => {
+      const alt = document.getElementById("gassi-svg");
+      if (!alt) return;
+      const neu = gassiSVG(wahlKey, null, HUNDE.length ? gassiBeispiele() : []);
+      if (!neu) return;
+      const box = document.createElement("div"); box.innerHTML = neu;
+      const frisch = box.firstElementChild;
+      // Die Karte ändert mit der Wahl ihr Seitenverhältnis. Der Stapel soll dabei nicht unter dem
+      // Finger wegrutschen: die Höhendifferenz oberhalb wird durch Scrollen ausgeglichen.
+      const vor = stapelEl.getBoundingClientRect().top;
+      alt.replaceWith(frisch);
+      karteBedienbar(frisch);
+      gassiLabelsKlemmen(frisch);
+      karteKnoepfeVerdrahten(frisch);
+      karteTreffTaps(frisch);
+      frisch.querySelectorAll("[data-route-tap]").forEach((p) => p.onclick = (ev) => {
+        if (frisch.dataset.gezogen === "1") return;
+        ev.stopPropagation();
+        karteAnsichtVergessen();
+        S.gassi = { route: p.dataset.routeTap, seit: null }; sichern(); zeigeCommunity();
+      });
+      const nach = stapelEl.getBoundingClientRect().top;
+      if (Math.abs(nach - vor) > 1) window.scrollBy(0, nach - vor);
+    };
+    const listeMarkieren = () => {
+      steuer.querySelectorAll("[data-route]").forEach((b) => {
+        const an = b.dataset.route === wahlKey;
+        b.classList.toggle("chip-on", an); b.setAttribute("aria-pressed", String(an));
+      });
+    };
+    const waehle = (key, fokusAuf) => {
+      if (key === wahlKey) return;
+      karteAnsichtVergessen();
+      wahlKey = key;
+      S.gassi = { route: key, seit: null }; sichern();
+      stapelZeichnen(fokusAuf);
+      svgErsetzen();
+      listeMarkieren();
+    };
+    const blaettern = (richtung) => {
+      const liste = stapelListe();
+      if (!liste.length) return;
+      const nr = liste.findIndex((x) => x.key === wahlKey);
+      const ziel = nr < 0 ? (richtung > 0 ? 0 : -1) : nr + richtung;
+      if (ziel < 0 || ziel >= liste.length) return;
+      waehle(liste[ziel].key, richtung > 0 ? "weiter" : "zurueck");
+    };
+    function stapelZeichnen(fokusAuf) {
+      stapelEl.innerHTML = stapelHTML();
+      stapelEl.querySelectorAll("[data-stapel]").forEach((b) => b.onclick = () => blaettern(b.dataset.stapel === "weiter" ? 1 : -1));
+      const karte = stapelEl.querySelector("[data-stapel-karte]");
+      // Wisch: deutlich mehr seitwärts als senkrecht. touch-action:pan-y (CSS) lässt das Scrollen nach
+      // oben und unten dem Browser; die Seite scrollt dadurch nie seitwärts.
+      // Das Ende lauscht am Dokument, nicht an der Karte: ein Zug, der über den Kartenrand hinausläuft,
+      // soll trotzdem zählen. Pointer-Capture bliebe auf der Karte hängen und finge die Klicks auf
+      // „Mehr zur Runde" ab.
+      karte.addEventListener("pointerdown", (e) => {
+        if (e.button > 0) return;
+        const x0 = e.clientX, y0 = e.clientY;
+        const ab = () => { document.removeEventListener("pointerup", ende); document.removeEventListener("pointercancel", ab); };
+        const ende = (ev) => {
+          ab();
+          const dx = ev.clientX - x0, dy = ev.clientY - y0;
+          if (Math.abs(dx) >= STAPEL_WISCH_PX && Math.abs(dx) > Math.abs(dy) * 1.5) blaettern(dx < 0 ? 1 : -1);
+        };
+        document.addEventListener("pointerup", ende);
+        document.addEventListener("pointercancel", ab);
+      });
+      const mehr = karte.querySelector("[data-mehr]");
+      mehr.addEventListener("toggle", () => { mehrOffen = mehr.open; });
+      // Die gedrückte Taste gibt es nach dem Zeichnen neu; der Fokus geht mit.
+      if (fokusAuf) {
+        const taste = stapelEl.querySelector(`[data-stapel="${fokusAuf}"]`);
+        const ziel = taste && !taste.disabled ? taste : karte;
+        ziel.focus({ preventScroll: true });
+      }
+      const vormerkenKnopf = stapelEl.querySelector("#gassi-vormerken");
+      if (vormerkenKnopf) vormerkenKnopf.onclick = () => {
+        // Der Plan überlebt die Nacht: „Vorschlag für Früh" war vorher nur eine
+        // Variable im Speicher der Seite - am Morgen war alles weg, und der einzige
+        // Knopf darunter startete die Runde SOFORT (Rückkehr-Fund HOCH).
+        S.gassiPlan = { route: wahlKey, zeit: gassiPlanZeit, seit: Date.now() };
+        sichern();
+        gassiPlanZeit = null; gassiSpaeterOffen = false;
+        zeigeCommunity();
+        statusBand("Vorgemerkt. Die Runde wartet hier, bis ihr loszieht.");
+        // Der Knopf loescht sich mit dem Neuaufbau selbst; ohne Uebergabe faellt der
+        // Fokus auf BODY und der Weg zurueck ist 25 Tab-Stopps lang.
+        fokusNach("#gassi-los", "Vorgemerkt.");
+      };
+      stapelEl.querySelector("#gassi-los").onclick = () => gassiStartHinweis(() => {
+        S.gassi = { route: wahlKey, seit: new Date().toISOString() };
+        sichern(); zeigeCommunity();
+        // Nach dem Losgehen ist „Runde beenden" der Knopf, der jetzt zaehlt.
+        fokusNach("#gassi-ende", "Runde gestartet.");
+        // Die Karte mit Start-Marker und Ortshinweis ins Bild holen: nach dem
+        // Neuaufbau stand sie ÜBER dem Bildrand - genau der Moment, in dem man
+        // wissen will, wo es losgeht (Rückkehr-Fund Kevin).
+        requestAnimationFrame(() => {
+          const svgNeu = document.querySelector("#gassi-svg");
+          if (svgNeu) svgNeu.scrollIntoView({ block: "start", behavior: "smooth" });
+        });
+      });
+    }
+    stapelZeichnen();
+
+    // Der Zeit-Umschalter: die Empfehlung rechnet neu. Passt die gewählte Runde nicht in die neue Zeit,
+    // fällt die Wahl weg, sonst bliebe der Filter eine Markierung ohne Wirkung.
+    steuer.querySelectorAll("[data-budget]").forEach((b) => b.onclick = () => {
+      gassiBudgetMin = b.dataset.budget ? Number(b.dataset.budget) : null;
+      const gewaehlt = S.gassi && S.gassi.route && !S.gassi.seit ? gassiRoute(S.gassi.route) : null;
+      if (gewaehlt && gassiBudgetMin && gewaehlt.minuten > gassiBudgetMin && alleRunden.some((r) => r.minuten <= gassiBudgetMin)) {
+        S.gassi = { route: null, seit: null }; sichern();
+      }
+      zeigeCommunity();
+      const neu = document.querySelector(`[data-budget="${b.dataset.budget}"]`);
+      if (neu) neu.focus({ preventScroll: true });
+    });
+    steuer.querySelectorAll("[data-zeit]").forEach((b) => b.onclick = () => {
+      gassiPlanZeit = b.dataset.zeit || null;
+      gassiSpaeterOffen = !!gassiPlanZeit;
+      zeigeCommunity();
+      const neu = document.querySelector(`[data-zeit="${b.dataset.zeit}"]`);
+      if (neu) neu.focus({ preventScroll: true });
+    });
+    const spaeterKnopf = steuer.querySelector("[data-spaeter]");
+    if (spaeterKnopf) spaeterKnopf.onclick = () => {
+      // Zuklappen heißt zurück zu „Jetzt": ein geplanter Zeitraum ohne sichtbare Auswahl wäre verwirrend.
+      if (spaeterOffen) { gassiSpaeterOffen = false; gassiPlanZeit = null; } else gassiSpaeterOffen = true;
+      zeigeCommunity();
+      const neu = document.querySelector("[data-spaeter]");
+      if (neu) neu.focus({ preventScroll: true });
+    };
+    steuer.querySelectorAll("[data-route]").forEach((b) => b.onclick = () => {
+      // Nochmal auf die GEWÄHLTE Runde tippen hebt die Wahl auf und bringt die
+      // Übersicht zurück. Vorher war der Zoom eine Einbahnstraße: S.gassi.route
+      // wurde nie zurückgesetzt, und nach dem Zoom stand auf der Karte nur noch
+      // „Start" - kein einziger Ortsname, keine Möglichkeit zurück. Ausgerechnet
+      // für den Menschen, für den die Ortsnamen da sind: den Neuzugezogenen
+      // (Zielnutzer-Fund Mira, 30.08.). Läuft gerade eine Runde, bleibt sie stehen.
+      const schonGewaehlt = S.gassi && S.gassi.route === b.dataset.route && !S.gassi.seit;
+      S.gassi = schonGewaehlt ? { route: null, seit: null } : { route: b.dataset.route, seit: null };
+      sichern(); zeigeCommunity();
+      // Fokus auf die Karte der Wahl: zeigeCommunity() baut alles neu (die Liste ist danach
+      // zugeklappt), und ohne das steht die Tastatur-/VoiceOver-Navigation wieder ganz oben.
+      const neu = document.querySelector("[data-stapel-karte]");
+      if (neu) neu.focus({ preventScroll: true });
+    });
+    const planWeg = steuer.querySelector("#gassi-plan-weg");
+    if (planWeg) planWeg.onclick = () => {
+      S.gassiPlan = null; sichern(); zeigeCommunity();
+      fokusNach("#gassi-los", "Vormerkung verworfen.");
+    };
+  }
+  // Uhr-Ticker (60s): bewegt nur die Punkte und die Minutenzahl - kein Daten-Pull,
+  // kein Neuaufbau (der würde die Scroll-Position fressen). Stirbt mit dem Tab.
+  if (gassiTicker) { clearInterval(gassiTicker); gassiTicker = null; }
+  if (svg) gassiTicker = setInterval(() => {
+    const alt = document.getElementById("gassi-svg");
+    if (!alt) { clearInterval(gassiTicker); gassiTicker = null; return; }
+    // NICHT mitten in einer Geste austauschen. Der Austausch riss sie ab: der Finger
+    // lag noch auf dem Glas, die Karte stand still und reagierte bis zum Loslassen
+    // nicht mehr - ohne dass irgendetwas erkennbar passiert waere (Zerstoerer-Fund
+    // 05.09.). Der Ticker bewegt nur Punkte und Minutenzahl; er darf warten.
+    if (alt.dataset.geste === "1") return;
+    const akt = gassiAktiv();
+    if (!akt && eigene) { zeigeCommunity(); return; } // 2h-Verfall sichtbar machen
+    const neu = gassiSVG(wahlKey, akt, HUNDE.length ? gassiBeispiele() : []);
+    if (neu) {
+      const box = document.createElement("div"); box.innerHTML = neu;
+      const frisch = box.firstElementChild;
+      // Fokus mitnehmen. Ein ersetzter Knoten nimmt den Fokus mit ins Grab; er fiel
+      // auf BODY zurueck, und wer mit der Tastatur arbeitet, war alle 60 s aus der
+      // Karte geworfen und musste sich vom Seitenanfang neu durchtabben.
+      const hatteFokus = typeof document !== "undefined" && document.activeElement
+        && (document.activeElement === alt || alt.contains(document.activeElement));
+      // Stand der Fokus auf einer Spieltreff-Marke, gehoert er DORTHIN zurueck und
+      // nicht auf die Kartenwurzel: sonst verliert man alle 60 s stumm die Stelle,
+      // an der man war (Zerstoerer-Fund 06.09.).
+      const alteMarke = hatteFokus && document.activeElement.closest
+        ? (document.activeElement.closest("[data-treff-tap]") || {}).dataset : null;
+      const marke = alteMarke ? alteMarke.treffTap : null;
+      alt.replaceWith(frisch);
+      // Das SVG wurde ERSETZT - alles, was daran hing, hängt am alten Knoten und
+      // wäre ohne diese Zeilen nach 60 s tot (klassische Re-Render-Falle). Genau
+      // das ist der BEDIENUNG passiert, eine Zeile unter dem Kommentar, der davor
+      // warnt: Nach einer Minute ließ sich die Karte nicht mehr ziehen oder zoomen.
+      karteBedienbar(frisch);
+      // ERST NACH karteBedienbar klemmen. karteBedienbar ruft setzen(), und
+      // karteLabelsSichten merkt sich dort die Ursprungslage jedes Namens. Lief das
+      // Klemmen davor, war der GEKLEMMTE Wert die gemerkte Ursprungslage - aus der
+      // Notloesung „an den Rand ziehen" wurde dauerhaft der „echte Ort", und der
+      // Name wanderte mit jedem Tick weiter (Bogenhausen 1043 m nach EINEM Tick,
+      // Zerstoerer-Fund 06.09.).
+      gassiLabelsKlemmen(frisch);
+      karteKnoepfeVerdrahten(frisch);
+      karteTreffTaps(frisch);
+      // ERST JETZT den Fokus zurueckgeben: vor karteBedienbar() hat der frische
+      // Knoten noch kein tabindex und kann ihn gar nicht annehmen - der Fokus fiel
+      // dann trotzdem auf BODY (selbst gefunden, als der neue Waechter rot blieb).
+      if (hatteFokus) {
+        const zurueckAuf = marke != null ? frisch.querySelector(`[data-treff-tap="${marke}"]`) : null;
+        const ziel = zurueckAuf || frisch;
+        if (ziel && ziel.focus) ziel.focus({ preventScroll: true });
+      }
+      // Unterwegs folgt die Karte der Runde: Der Ausschnitt wandert auf den
+      // aktuellen Punkt, der Zoom bleibt. Vorher stand sie still, während der
+      // Punkt an den Rand lief - bei einer 4-km-Strecke ist er dann nicht mehr
+      // im Bild. Wer die Karte selbst bewegt hat, wird nicht zurückgezogen.
+      if (akt && frisch.__karte) {
+        const [px, py] = gassiPunkt(akt.route, akt.minuten, true);
+        frisch.__karte.folgen(px, py);
+      }
+      if (!akt) frisch.querySelectorAll("[data-route-tap]").forEach((p) => p.onclick = (ev) => {
+        if (frisch.dataset.gezogen === "1") return;
+        ev.stopPropagation();
+        karteAnsichtVergessen();
+        S.gassi = { route: p.dataset.routeTap, seit: null }; sichern(); zeigeCommunity();
+      });
+    }
+    const stand = document.getElementById("gassi-stand"), balken = document.getElementById("gassi-balken");
+    if (akt && stand) stand.innerHTML = gassiStandText(akt);
+    if (akt && balken) balken.style.width = Math.round((akt.weg !== undefined ? akt.weg : akt.anteil) * 100) + "%";
+    // Die Namensliste hängt außerhalb von SVG und Steuerblock - ohne diese Zeile
+    // blieb sie nach der 22-Uhr-Grenze stehen, während die Punkte verschwanden.
+    const liste = document.getElementById("gassi-liste");
+    if (liste) { const b = HUNDE.length ? gassiBeispiele() : []; liste.innerHTML = gassiListeText(akt, b); }
+  }, 60000);
+  return s;
+}
+
+// ---------- Matches (Felix 16.08.: "das matches feld in der leiste unten muss wieder rein") ----------
+// Felix, 16.10.2026: Bei den Matches steht, wie viele euch schon gewufft haben, als kleine Kachel mit Zahl.
+// Wer es ist, zeigt sie bewusst nicht: das zeigt sich erst beim Wischen. In der Beispiel-Runde wuffen alle
+// Beispiele ab 55 % Passung zurück, also sind das genau die noch nicht gesehenen Karten ab 55 %.
+function wuffZaehlerKachel() {
+  const n = offeneKarten().filter((k) => k.score >= 55).length;
+  return `<div class="wuff-kachel" role="status"><span class="wuff-zahl">${n}</span>
+    <span class="wuff-text"><b>${n === 1 ? "Ein Profil hat" : "Profile haben"} euch schon gewufft</b><br>
+    <span class="klein">Wer, zeigt sich beim Wischen. Beispiel-Runde.</span></span></div>`;
+}
+function zeigeMatches() {
+  const m = $("main");
+  $("#kopfrechts").textContent = "";
+  let ids = matchIdsSortiert();
+  // Verwaiste IDs selbstheilen - gleiche Härtung wie im Chats-Tab.
+  const verwaist = ids.filter((id) => !HUNDE.some((h) => h.id === id));
+  if (verwaist.length) { verwaist.forEach((id) => delete S.matches[id]); sichern(); ids = matchIdsSortiert(); }
+  if (!ids.length) {
+    const anderswo = anderswoGespeichert();
+    m.innerHTML = wuffZaehlerKachel() + `<div class="card deck-leer"><p class="gross">Noch kein Doppel-Wuff.</p>
+      <p>Wisch unter <b>Entdecken</b> - wenn es beidseitig funkt, landet euer Match hier.</p>
+      ${anderswo.length ? `<p class="klein" style="margin-top:10px">In ${esc(aufzaehlung(anderswo.map((x) => x.stadt), "und"))} ${anderswo.reduce((a, b) => a + b.n, 0) === 1 ? "liegt ein Match" : "liegen " + anderswo.reduce((a, b) => a + b.n, 0) + " Matches"} - sie sind wieder da, wenn du die Stadt zurückwechselst.</p>` : ""}</div>`;
+    const knopf = el(`<button class="btn btn-sun" style="width:100%;margin-top:12px">Zum Entdecken</button>`);
+    m.querySelector(".deck-leer").appendChild(knopf); // nicht firstElementChild: das ist seit 16.10.2026 die Zähler-Kachel
+    knopf.onclick = () => wechsle("entdecken");
+    return;
+  }
+  m.innerHTML = wuffZaehlerKachel() + `<p class="caps" style="margin-bottom:8px">Doppel-Wuff · ${ids.length}</p>`;
+  ids.forEach((id) => {
+    const k = HUNDE.find((h) => h.id === id); if (!k) return;
+    const mt = S.matches[id];
+    // Passung live rechnen (deterministisch) - so bleibt die Karte auch nach einer
+    // Profil-Änderung ehrlich, statt einen eingefrorenen Alt-Wert zu zeigen.
+    const pa = passung(k);
+    const c = el(`<section class="card" style="padding:14px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:11px">
+        ${k.foto ? `<img src="${k.foto}" alt="" style="width:54px;height:54px;border-radius:16px;object-fit:cover">` : ""}
+        <div style="min-width:0">
+          <p class="disp" style="margin:0;font-size:1.0625rem">${esc(paarName(k))}</p>
+          <p class="klein" style="margin:1px 0 0">${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))} · <b style="color:var(--ink)">${pa.score} % Passung</b></p>
+          <span class="beispiel">Beispiel</span>
+        </div>
+      </div>
+      ${(() => {
+        // Erst filtern, DANN auf Länge prüfen: sonst stand „Warum ihr passt:" mit
+        // gar nichts dahinter, wenn nur ein Hinweis übrig war (Flotten-Fund).
+        const echt = pa.gruende.filter((g) => !g.startsWith("Hinweis")).slice(0, 2);
+        return echt.length ? `<div class="grund" style="margin-top:10px"><b>Warum ihr passt:</b> ${echt.map(esc).join(" · ")}</div>` : "";
+      })()}
+      ${pa.gruende.filter((g) => g.startsWith("Hinweis")).map((h) => `<p class="klein" style="margin:7px 0 0;color:var(--alert)">${esc(h)}</p>`).join("")}
+      <p class="klein" style="margin:9px 0 0">${mt.treff
+        ? `Spieltreff geplant: ${esc(mt.treff)}`
+        : mt.nachrichten.length ? `${mt.nachrichten.length} ${mt.nachrichten.length === 1 ? "Nachricht" : "Nachrichten"} - plant doch einen Spieltreff.` : "Noch keine Nachricht - brich das Eis."}</p>
+      <button class="btn btn-sun" style="width:100%;margin-top:10px" data-schreiben="${id}">${mt.nachrichten.length ? "Weiterschreiben" : "Schreiben"}</button>
+    </section>`);
+    m.appendChild(c);
+    // Direkt IM gewählten Gespräch landen, nicht in der Liste (seit 17.10.2026 die Einzelansicht).
+    c.querySelector("[data-schreiben]").onclick = () => wechsle("chats", id);
+  });
+}
+
+// Match-Badge an der Tab-Leiste - zentral über sichern() aktuell gehalten,
+// damit kein Pfad (Wischen, Reset, Selbstheilung) das Nachziehen vergessen kann.
+function badgeMatches() {
+  const b = document.getElementById("badge-matches");
+  if (!b) return;
+  const n = S.matches && typeof S.matches === "object" ? Object.keys(S.matches).length : 0;
+  b.textContent = n > 9 ? "9+" : n > 0 ? String(n) : "";
+  b.style.display = n > 0 ? "" : "none";
+  // Das Badge steckt im aria-hidden-Emblem - der Zähler muss trotzdem hörbar sein.
+  const knopf = document.querySelector('nav.leiste .n[data-tab="matches"]');
+  if (knopf) knopf.setAttribute("aria-label", n > 0 ? `Matches, ${n} ${n === 1 ? "Match" : "Matches"}` : "Matches");
+  badgeChats();
+}
+// Chats-Badge: zählt Chats mit Ungelesenem, nicht Nachrichten. Ohne Ungelesenes steht kein Badge da.
+function badgeChats() {
+  const b = document.getElementById("badge-chats");
+  if (!b) return;
+  const n = (S.matches && typeof S.matches === "object"
+    ? Object.values(S.matches).filter((mt) => ungelesenZahl(mt) > 0).length : 0)
+    + (DOGWALKER ? dwUngelesen() : 0);
+  b.textContent = n > 9 ? "9+" : n > 0 ? String(n) : "";
+  b.style.display = n > 0 ? "" : "none";
+  const knopf = document.querySelector('nav.leiste .n[data-tab="chats"]');
+  if (knopf) knopf.setAttribute("aria-label", n > 0 ? `Chats, ${n} ${n === 1 ? "Chat" : "Chats"} mit Ungelesenem` : "Chats");
+}
+
+// ---------- Community ----------
+// Die 36-Stunden-Frist der Vormerkung wurde bisher NUR beim Start geprüft. Bei
+// offener App stand „Vorgemerkt: …" darüber hinaus stehen (Zielnutzer-Fund 25.08.).
+function gassiPlanRaeumen() {
+  if (!S.gassiPlan) return false;
+  if (Date.now() - (S.gassiPlan.seit || 0) <= 36 * 3600 * 1000) return false;
+  S.gassiPlan = null; sichern(); return true;
+}
+
+let gemeinschaftTicker = null;
+// Ob der vorgemerkte Plan in dieser Sitzung schon in die Rundenwahl übernommen
+// wurde. Ohne diesen Merker holt ihn jeder Neuaufbau zurück (siehe unten).
+let planUebernommen = false;
+// Ein Dialog muss den Fokus HALTEN und ihn beim Schliessen zurueckgeben. Vorher
+// tat er beides nicht: mit der Tastatur tabbte man aus dem offenen Dialog heraus in
+// die Seite dahinter, und nach dem Schliessen stand der Fokus auf BODY - man fing
+// am Seitenanfang wieder an (Zielnutzer-Fund 06.09.). Betrifft alle fuenf Dialoge
+// der App, deshalb ein gemeinsamer Helfer statt fuenf Einzelloesungen.
+function dialogFokus(o) {
+  if (!o || typeof document === "undefined") return;
+  const vorher = document.activeElement;
+  const erreichbar = () => [...o.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter((e) => !e.disabled && !e.hidden && e.getClientRects().length);
+  const erste = erreichbar()[0];
+  if (erste && erste.focus) erste.focus({ preventScroll: true });
+  o.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const f = erreichbar();
+    if (f.length < 2) { if (f.length === 1) { e.preventDefault(); f[0].focus(); } return; }
+    const a = f[0], z = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+  });
+  if (typeof MutationObserver !== "function") return;
+  // Der Dialog wird an verschiedenen Stellen entfernt (eigener Knopf, Tabwechsel,
+  // Escape) - statt jede davon anzufassen, wird sein Verschwinden beobachtet.
+  // Die KENNUNG merken, nicht nur den Knoten: viele Dialoge bauen die Seite dahinter
+  // neu auf, der alte Knoten ist dann weg - und der Fokus fiel auf BODY, obwohl es
+  // denselben Knopf laengst wieder gibt (selbst gemessen, 06.09.).
+  const wahl = vorher && vorher.id ? `#${vorher.id}` : null;
+  const wache = new MutationObserver(() => {
+    if (document.body.contains(o)) return;
+    wache.disconnect();
+    // BODY ist kein Rueckgabeziel. Oeffnet ein Dialog, waehrend niemand den Fokus
+    // haelt (nach einem Neuaufbau der Normalfall), war `vorher` BODY - und der
+    // Fokus wurde brav dorthin „zurueckgegeben": ans Dokumentende, 25 Tab-Stopps
+    // vom Inhalt entfernt (Zielnutzer-Fund 06.09.).
+    const taugt = (e) => e && e !== document.body && e.focus && document.body.contains(e);
+    const ziel = taugt(vorher) ? vorher : (wahl ? document.querySelector(wahl) : null);
+    if (taugt(ziel)) { ziel.focus({ preventScroll: true }); return; }
+    // Nichts Passendes mehr da: dann wenigstens an den Anfang des Inhalts, nicht
+    // an den Anfang des Dokuments.
+    const m = document.getElementById("main");
+    if (m && m.focus) { m.setAttribute("tabindex", "-1"); m.focus({ preventScroll: true }); }
+  });
+  wache.observe(document.body, { childList: true, subtree: true });
+}
+
+// Kurz sagen, was passiert ist - nur fuer den Screenreader. Vorher wurde nichts
+// angesagt: die Antwort des Gegenuebers erschien im Chat, ohne dass ein Blinder
+// davon erfuhr, und nach jedem Knopf, der die Seite neu zeichnet, war es still
+// (Zielnutzer-Fund 06.09.). Erst leeren, dann setzen: gleicher Text zweimal
+// hintereinander wird sonst nicht noch einmal vorgelesen.
+let ansageWeg = 0;
+function melde(text) {
+  const a = document.getElementById("ansage");
+  if (!a || !text) return;
+  clearTimeout(ansageWeg);
+  a.textContent = "";
+  setTimeout(() => {
+    a.textContent = text;
+    // Eine DURCHSAGE, kein Aushang. Der Text blieb stehen und wurde danach auf
+    // jeder Seite als vierter Knoten mitgelesen - „Runde gestartet" noch im Profil,
+    // Minuten spaeter (Zerstoerer-Fund 06.09.). Nach acht Sekunden ist sie gesagt.
+    ansageWeg = setTimeout(() => { if (a.textContent === text) a.textContent = ""; }, 8000);
+  }, 50);
+}
+
+// Nach einem Neuaufbau den Fokus auf das Element setzen, das jetzt an der Reihe
+// ist. Ein Knopf, der die Seite neu zeichnet, loescht sich selbst - der Fokus faellt
+// dann auf BODY, und wer mit der Tastatur arbeitet, faengt am Seitenanfang wieder
+// an. Der Rueckweg wird angesagt, damit ein Screenreader nicht raten muss, was
+// passiert ist. Ein Bildlauf findet NICHT statt: die Seite soll unter dem Finger
+// nicht springen.
+function fokusNach(wahl, ansage) {
+  requestAnimationFrame(() => {
+    const el2 = document.querySelector(wahl);
+    if (el2 && el2.focus) {
+      el2.focus({ preventScroll: true });
+      // Liegt das Ziel ausserhalb des Bildes, ist der Fokusring nirgends zu sehen -
+      // wer mit einer Schaltersteuerung arbeitet, sieht dann gar nichts und haelt
+      // die App fuer haengengeblieben (Zielnutzer-Fund 06.09.). Nur dann scrollen,
+      // sonst springt die Seite unter dem Finger.
+      // ZWEIMAL nachsehen. Der erste Blick kommt zu frueh: die Karte baut sich nach
+      // dem Rendern noch fertig (SVG, Beschriftungen) und schiebt alles darunter
+      // weg - der Fokus lag danach 53 px hinter der Tab-Leiste, obwohl gerade
+      // hingescrollt worden war (selbst gemessen, 07.09.).
+      // NUR SO WEIT WIE NOETIG. `scrollIntoView({block:"center"})` warf die Karte aus
+      // dem Bild - und dass sie nach dem Losgehen sichtbar ist, ist eine eigene,
+      // aeltere Zusage (Rueckkehr-Fund Kevin). Zwei berechtigte Regeln, die sich
+      // widersprachen, sobald ich die zweite grob umsetzte: hier reicht der
+      // kleinste Ruck, der den Fokus hinter der Leiste hervorholt.
+      const holen = () => {
+        const r = el2.getBoundingClientRect();
+        const leiste = document.querySelector("nav.leiste");
+        const unten = leiste ? leiste.getBoundingClientRect().top : window.innerHeight;
+        if (r.bottom > unten) window.scrollBy(0, r.bottom - unten + 8);
+        else if (r.top < 0) window.scrollBy(0, r.top - 8);
+      };
+      holen();
+      setTimeout(holen, 300);
+    }
+    if (ansage) melde(ansage);
+  });
+}
+
+function zeigeCommunity() {
+  const m = $("main");
+  $("#kopfrechts").textContent = "";
+  const stunde = new Date().getHours();
+  // Gleiches Nachtfenster wie die Gassi-Karte (Flotten-Fund: zwischen 22 und 23 Uhr
+  // widersprachen sich Spontan-Pool "voll" und Karte "niemand unterwegs" auf EINEM Screen).
+  const nacht = stunde >= 22 || stunde < 7;
+  const aktiv = spontanAktiv();
+  // ABRUNDEN, nicht aufrunden. Es geht um Sichtbarkeit für Fremde - die Angabe, bei
+  // der man im Zweifel zu wenig verspricht, nicht zu viel. Math.ceil machte aus
+  // 67 Sekunden „noch 2 Min" (Zielnutzer-Fund, 30.08.).
+  const restMin = aktiv ? Math.max(1, Math.floor((Date.parse(S.spontanBis) - Date.now()) / 60000)) : 0;
+  // Beispiel-Pool: deterministisch pro Stunde (rotiert), nachts leer - ehrlich.
+  const stundenKey = `${heuteISO()}T${String(stunde).padStart(2, "0")}`;
+  // Nur die Nähe: „Spontan jetzt" mit jemandem 8 km weiter ist kein spontanes
+  // Treffen. Der Pool zeigte ungewischte Fremde STADTWEIT - und sagte nirgends,
+  // was die eigene Sichtbarkeit bedeutet. Jetzt gilt: gleiche Ecke der Stadt,
+  // höchstens 2,5 km, und der Text sagt, wer einen sieht.
+  const SPONTAN_RADIUS_KM = 2.5;
+  const inDerNaehe = (h) => { const km = distanzKm(S.profil.viertel, h.viertel); return km != null && km <= SPONTAN_RADIUS_KM; };
+  const pool = nacht || !S.profil ? [] : HUNDE.filter((h) => !S.gesehen.includes(h.id) && !S.beendet.includes(h.id) && inDerNaehe(h) && hash32(`${h.id}|${stundenKey}`) % 100 < 30)
+    .slice(0, 6).map((h) => ({ ...h, ...passung(h) }));
+
+  m.innerHTML = "";
+  // Version 1.0 ohne Gegenüber (GEGENUEBER = false): nur die Gassirunden, ohne Reiterleiste, ohne
+  // Spontan, ohne Treffs. Der Ticker darunter hält nur noch Tageszeit und vorgemerkte Runde frisch.
+  if (!GEGENUEBER) {
+    if (gassiGibtEs() && (!window.KARTE || geladeneKarte !== S.stadt) && !karteKaputt)
+      karteLaden().then(() => { if (S.tab === "community") zeigeCommunity(); });
+    m.appendChild(gassiSektion());
+    if (REITER_LEER) reiterLeerUmhuellen(m);
+    karteMessen();
+    if (gemeinschaftTicker) { clearInterval(gemeinschaftTicker); gemeinschaftTicker = null; }
+    const standVorher = { stunde, plan: !!S.gassiPlan };
+    gemeinschaftTicker = setInterval(() => {
+      if (S.tab !== "community") { clearInterval(gemeinschaftTicker); gemeinschaftTicker = null; return; }
+      const planWeg = gassiPlanRaeumen();
+      if (new Date().getHours() !== standVorher.stunde || planWeg) zeigeCommunity();
+    }, 10000);
+    return;
+  }
+  // Drei Reiter statt einer Endlosseite (Felix 16.10.2026: Umschalten statt Scrollen). ALLE drei
+  // Felder stehen im Dokument, nur das gewählte ist sichtbar: so geht keine Information
+  // verloren, und jeder Knopf (#spontan, Treff-Karten, Karte) existiert unverändert.
+  const REITER_NAMEN = { runden: "Runden", spontan: "Spontan", treffs: "Treffs", dogwalker: "Dogwalker", schulen: "Anlaufstellen", ratgeber: "Ratgeber" };
+  const leiste = el(`<div class="reiter"${DOGWALKER ? " data-viele" : ""} role="tablist" aria-label="Community-Bereiche">` +
+    C_REITER.map((r) => {
+      const an = S.cReiter === r;
+      // Der Punkt sagt „läuft", ohne zu blinken oder zu zählen. Der Name beginnt mit dem
+      // sichtbaren Wort, damit Sprachsteuerung („Tippe Spontan") weiter greift.
+      const punkt = r === "spontan" && aktiv;
+      return `<button type="button" role="tab" id="reiter-${r}" data-reiter="${r}" aria-controls="feld-${r}"
+        aria-selected="${an}" tabindex="${an ? 0 : -1}"${punkt ? ' aria-label="Spontan, läuft"' : ""}>${REITER_NAMEN[r]}${punkt ? '<span class="livepunkt" aria-hidden="true"></span>' : ""}</button>`;
+    }).join("") + `</div>`);
+  m.appendChild(leiste);
+  const felder = {};
+  for (const r of C_REITER) {
+    felder[r] = el(`<div class="reiterfeld" role="tabpanel" id="feld-${r}" aria-labelledby="reiter-${r}"></div>`);
+    felder[r].hidden = S.cReiter !== r;
+    m.appendChild(felder[r]);
+  }
+  leiste.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-reiter]"); if (!b) return;
+    setzeCReiter(b.dataset.reiter);
+    window.scrollTo(0, 0);
+  });
+  leiste.addEventListener("keydown", (ev) => {
+    const i = C_REITER.indexOf(document.activeElement && document.activeElement.dataset.reiter);
+    if (i < 0) return;
+    const ziel = ev.key === "ArrowRight" ? (i + 1) % C_REITER.length
+      : ev.key === "ArrowLeft" ? (i + C_REITER.length - 1) % C_REITER.length
+      : ev.key === "Home" ? 0 : ev.key === "End" ? C_REITER.length - 1 : -1;
+    if (ziel < 0) return;
+    ev.preventDefault();
+    setzeCReiter(C_REITER[ziel]);
+    document.getElementById("reiter-" + C_REITER[ziel]).focus();
+  });
+  const sp = el(`<section class="card" style="padding:15px;margin-bottom:13px${aktiv ? ";border-color:var(--meadow-deep)" : ""}">
+    <!-- Umbrechend: bei großer Systemschrift wuchs der Knopf mit und drückte den
+         Text in eine halbe Spalte - elf Zeilen neben einer leeren Fläche (nativ
+         auf dem Simulator gesehen, 25.08.). 13rem wachsen mit der Schrift mit:
+         bei normaler Größe steht der Knopf daneben, bei großer rutscht er unter
+         den Text und der bekommt die volle Breite. -->
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-start">
+      <div style="min-width:0;flex:1 1 13rem"><h2 class="caps">Spontan</h2>
+        <p class="disp" style="margin:2px 0 3px;font-size:1.0625rem">Jetzt gerade Gassi?</p>
+        <p class="klein" style="margin:0" id="spontan-stand" aria-live="polite">${aktiv
+          ? `Du bist dabei - noch ${restMin} Min, dann schaltet es sich von selbst ab.${pool.length ? " Der Streifen darunter zeigt Beispiel-Profile; echte Nachbarn kommen in einer späteren Version." : ""}`
+          // KEIN Verweis auf einen Streifen, der hier nicht steht. Im Ruhezustand
+          // gibt es ihn gar nicht, und wer nach unten sah, fand „Für Siegen haben
+          // wir noch keine" und hielt das dafür (Zielnutzer-Fund Anke, 30.08.).
+          : `Zeig Leuten im Umkreis von ${String(SPONTAN_RADIUS_KM).replace(".", ",")} km ${SPONTAN_MINUTEN === 60 ? "eine Stunde" : SPONTAN_MINUTEN + " Minuten"} lang, dass ihr jetzt rausgeht. Hier siehst du das an Beispiel-Profilen.`}</p></div>
+      <button class="btn ${aktiv ? "btn-ghost" : "btn-sun"}" id="spontan" aria-pressed="${aktiv}">${aktiv ? "Ich bin raus" : "Jetzt dabei"}</button>
+    </div>
+    ${aktiv ? (pool.length
+      ? `<div style="border-top:1px solid var(--edge);margin-top:12px;padding-top:11px">
+          <p class="caps" style="margin-bottom:7px">Jetzt auch unterwegs · ${pool.length}</p><div class="pool">` +
+          pool.map((k) => `<div class="p">${k.foto ? `<img src="${k.foto}" alt="">` : ""}
+            <div><b style="font-size:0.7812rem">${esc(k.hund)}</b> <span class="livepunkt"></span><span class="klein" style="font-size:0.6875rem">${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</span></div></div>`).join("") + `</div>
+          <p class="klein" style="margin:8px 0 0">Beispiel-Profile - mit echten Nachbarn wird dieser Streifen zur Verabredung.</p></div>`
+      // KEINE Aussage über andere Menschen. Hier stand „Um diese Uhrzeit ist niemand
+      // spontan draußen" und „In deiner Ecke ist gerade sonst niemand draußen. Du
+      // bist die/der Erste." - beides Tatsachenbehauptungen über Dritte, die eine App
+      // ohne Konto, ohne Server und ohne andere Nutzer nicht treffen kann. Um 6:30 Uhr
+      // war sie zusätzlich sachlich verkehrt herum: das ist die Stunde, in der auf
+      // deutschen Hundewiesen am meisten los ist (Zielnutzer-Fund Tobias, 30.08.).
+      // Was die App WIRKLICH weiß, ist ihr eigener Beispiel-Streifen.
+      : `<p class="klein" style="border-top:1px solid var(--edge);margin:12px 0 0;padding-top:11px;font-style:italic">Gerade ist kein Beispiel-Profil unterwegs${nacht ? " - die schlafen um diese Uhrzeit" : ""}. Wer draußen wirklich mit Hund läuft, weiß ${MARKE} nicht: kein Konto, kein Server, noch keine echten Nachbarn. Das kommt in einer späteren Version.</p>`) : ""}
+  </section>`);
+  felder.spontan.appendChild(sp);
+  sp.querySelector("#spontan").onclick = () => {
+    const an = !spontanAktiv();
+    S.spontanBis = an ? new Date(Date.now() + SPONTAN_MINUTEN * 60000).toISOString() : null;
+    sichern(); zeigeCommunity();
+    // Derselbe Knopf steht danach wieder da, nur mit anderer Aufschrift - aber es
+    // ist ein neuer Knoten. Ohne Uebergabe faellt der Fokus auf BODY, und ob der
+    // Schalter nun an oder aus ist, erfaehrt ein Screenreader gar nicht.
+    fokusNach("#spontan", an
+      ? `Du bist jetzt ${SPONTAN_MINUTEN} Minuten lang für Leute im Umkreis sichtbar.`
+      : "Du bist wieder unsichtbar.");
+  };
+
+  // Laden ANSTOSSEN, bevor die Sektion gebaut wird: sonst ist kartePromise noch
+  // null und der Platzhalter behauptet ein Scheitern, das gar nicht stattfindet
+  // (auf langsamem Netz stand die Falschmeldung über vier Sekunden da).
+  // Genau EIN Nachziehen: bei Erfolg für die Karte, beim ersten Fehlschlag für
+  // die ehrliche Zeile. Danach greift der karteKaputt-Riegel in karteLaden().
+  // Ohne Runden gibt es nichts zu zeichnen - dann auch keine 228-KB-Karte holen.
+  // Sie zeigt München; für eine andere Stadt wäre sie nicht nur nutzlos, sondern
+  // falsch.
+  // NICHT nur „ist eine Karte da" fragen, sondern „ist es DIE der Stadt": nach
+  // einem Stadtwechsel blieb die Münchner im Speicher, und weil die kuratierte
+  // Karte keine eigenen Ortsnamen mitbringt, standen „Flaucher" und „Englischer
+  // Garten" ueber den Leipziger Runden (Zielnutzer-Fund, schwer, 25.08.).
+  if (gassiGibtEs() && (!window.KARTE || geladeneKarte !== S.stadt) && !karteKaputt)
+    karteLaden().then(() => { if (S.tab === "community") zeigeCommunity(); });
+  felder.runden.appendChild(gassiSektion());
+  if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());
+  felder.schulen.appendChild(schulenSektion());
+  felder.schulen.appendChild(tierheimeSektion());
+  if (felder.ratgeber) felder.ratgeber.appendChild(ratgeberSektion());
+  karteMessen();
+
+  // Die Gastgeber hängen an den Beispiel-Profilen (gastId): ein beendeter Kontakt
+  // darf keinen Treff mehr leiten, zu dem man „Wir kommen" tippen kann - sonst
+  // steht der Kontakt, den man gerade losgeworden ist, als Gastgeber im Kalender
+  // (Rückkehr-Fund HOCH). Der Name kommt aus dem Profil, damit er nie abweicht.
+  const treffs = spielTreffListe();
+  // Eine Überschrift über null Karten ist eine Ankündigung ohne Inhalt
+  // (Zielnutzer-Fund, 25.08.) - ohne Treffs bleibt die Sektion ganz weg.
+  // Im Reiter Treffs steht ohne Treffs eine ehrliche Zeile statt einer leeren Fläche.
+  const tr = treffs.length ? el(`<section style="margin-bottom:13px"><h2 class="caps">Spieltreffs in ${esc(stadtName())}</h2>
+    <p class="klein" style="margin:3px 0 0">Beispiel-Treffs zeigen, wie Verabredungen aussehen - echte entstehen mit echten Nachbarn.</p>
+    <div style="margin-top:7px"></div></section>`)
+    : el(`<section style="margin-bottom:13px"><p class="klein" style="margin:3px 0 0">Für ${esc(stadtName())} gibt es gerade keine Beispiel-Treffs.</p></section>`);
+  if (tr) {
+  felder.treffs.appendChild(tr);
+  const box = tr.querySelector("div");
+  treffs.forEach((t, i) => {
+    const dabei = S.rsvp.includes(t.titel);
+    const a = el(`<article class="card" data-treff-nr="${i}" tabindex="-1" style="padding:14px;margin-bottom:9px">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+        <p class="disp" style="margin:0;font-size:1rem">${esc(t.titel)}</p>
+        ${t.viertel && S.profil && t.viertel === S.profil.viertel ? `<span class="chip chip-on" style="margin:0;font-size:0.625rem;padding:3px 8px">dein Viertel</span>` : ""}
+      </div>
+      <p class="klein" style="margin:2px 0 0;font-size:0.7188rem">${esc(t.wann)} · ${esc(t.ort)}</p>
+      <p class="klein" style="margin:5px 0 0">mit ${esc(t.gast)} <span class="beispiel">Beispiel</span></p>
+      <!-- Drei Spieltreffs, dreimal derselbe Name "Wir kommen": beim Springen von
+           Knopf zu Knopf nicht unterscheidbar. Der Titel gehoert in die Beschriftung. -->
+      <button class="chip ${dabei ? "chip-on" : ""}" style="margin-top:9px" aria-pressed="${dabei}"
+        aria-label="${dabei ? "Zugesagt - wir kommen" : "Wir kommen"}: ${esc(t.titel)}, ${esc(t.wann)}">${dabei ? "Zugesagt - wir kommen" : "Wir kommen"}</button>
+    </article>`);
+    box.appendChild(a);
+    a.querySelector("button").onclick = () => {
+      const p = S.rsvp.indexOf(t.titel);
+      const zu = p < 0;
+      if (zu) S.rsvp.push(t.titel); else S.rsvp.splice(p, 1);
+      sichern(); zeigeCommunity();
+      // zeigeCommunity() baut die Seite neu auf - der gedrueckte Knopf ist danach
+      // weg, der Fokus fiel auf BODY, und es wurde nichts gesagt: fuer jemanden mit
+      // Screenreader war nicht erkennbar, ob die Zusage angekommen ist
+      // (Zielnutzer-Fund 06.09.). Der Knopf existiert unter derselben Treff-Nummer
+      // wieder, also kommt der Fokus dorthin zurueck.
+      fokusNach(`[data-treff-nr="${i}"] button`,
+        zu ? `Zugesagt: ${t.titel}, ${t.wann}.` : `Zusage zurückgenommen: ${t.titel}.`);
+    };
+  });
+  }
+
+  // Alles Zeitabhängige verfällt beim LESEN - eine offene Seite liest aber nie
+  // neu. Drei Prüfer fanden unabhängig dasselbe: „noch 60 Min" stand 95 Minuten
+  // später unverändert da und die App behauptete weiter Sichtbarkeit; die
+  // Empfehlung blieb um 00:20 auf dem Stand des Vortags (Zielnutzer-Runde 25.08.).
+  // Der Ticker rechnet die Eingaben nach und baut NUR bei einem echten Wechsel
+  // neu - ein Neuaufbau im Minutentakt würde die Scroll-Position fressen.
+  if (gemeinschaftTicker) { clearInterval(gemeinschaftTicker); gemeinschaftTicker = null; }
+  const standVorher = { aktiv, stunde, plan: !!S.gassiPlan };
+  gemeinschaftTicker = setInterval(() => {
+    if (S.tab !== "community" || !document.getElementById("spontan")) {
+      clearInterval(gemeinschaftTicker); gemeinschaftTicker = null; return;
+    }
+    // spontanAktiv() räumt den abgelaufenen Wert gleich mit weg - genau das ist
+    // die Lese-Operation, die einer offenen Seite bisher fehlte.
+    const jetztAktiv = spontanAktiv();
+    const planWeg = gassiPlanRaeumen();
+    if (jetztAktiv !== standVorher.aktiv || new Date().getHours() !== standVorher.stunde || planWeg) {
+      zeigeCommunity(); return;
+    }
+    const z = document.getElementById("spontan-stand");
+    if (jetztAktiv && z) {
+      const rest = Math.max(1, Math.floor((Date.parse(S.spontanBis) - Date.now()) / 60000));
+      // Denselben Satz wie beim Rendern bauen - auch hier nur mit Streifen darunter.
+      const streifenDa = !!document.querySelector(".pool");
+      const satz = `Du bist dabei - noch ${rest} Min, dann schaltet es sich von selbst ab.${streifenDa ? " Der Streifen darunter zeigt Beispiel-Profile; echte Nachbarn kommen in einer späteren Version." : ""}`;
+      // NUR bei echter Aenderung schreiben. Der Ticker laeuft alle 10 Sekunden, die
+      // Minutenzahl aendert sich aber nur sechsmal pro Stunde - dieser aria-live-
+      // Bereich wurde 358-mal je Stunde neu geschrieben, davon 299-mal wortgleich.
+      // Ein Screenreader liest jede dieser Schreibungen vor (Zielnutzer-Fund 06.09.).
+      if (z.textContent !== satz) z.textContent = satz;
+    }
+  }, 10000);
+
+  // „roodle gibt zurück" wohnt seit 16.10.2026 im Profil unter „Über roodle".
+}
+
+// ---------- Leere Reiter ----------
+// Version 1.0 hat keine Gegenüber (GEGENUEBER = false), zeigt die Bereiche aber ehrlich leer: ein Satz,
+// was dort später steht, ein Satz, dass es heute niemanden gibt, und ein Link zur Vormerkung. Die App
+// sendet dabei nichts und speichert nichts; der Link öffnet roodle-app.de im Browser.
+const LEER_TEXTE = {
+  entdecken: ["Noch keine Nachbarn zu entdecken.", `Hier schlägt ${MARKE} später Hunde aus deinem Viertel vor, passend nach Größe, Energie und Spielweise.`],
+  matches: ["Noch keine Matches.", "Wenn zwei Hunde zueinander passen und beide Menschen zustimmen, steht das Match hier."],
+  chats: ["Noch keine Chats.", "Geschrieben wird erst nach einem Match. Die Gespräche stehen dann hier, eine Zeile pro Match."],
+  spontan: ["Gerade ist niemand spontan unterwegs.", "Hier siehst du später, wer in deiner Nähe jetzt Zeit für eine Runde hat."],
+  treffs: ["Noch keine Spieltreffs.", "Hier stehen später Treffen in deiner Stadt, zu denen du zu- oder absagen kannst."],
+  dwchats: ["Noch keine Gespräche mit Dogwalkern.", "Gespräche mit Dogwalkern stehen später hier, eine Zeile pro Gespräch."],
+};
+function leererReiter(art) {
+  const [kopf, was] = LEER_TEXTE[art];
+  return el(`<div class="card deck-leer" data-leer="${art}">
+    <p class="gross">${kopf}</p>
+    <p>${was}</p>
+    <p>Das kommt in einer späteren Version, mit echten Menschen. Heute gibt es in der App noch keine Nachbarn, und ${MARKE} erfindet keine.</p>
+    <a class="btn btn-sun" href="${esc(VORMERK_URL)}" target="_blank" rel="noopener" data-vormerken
+      style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:12px;text-decoration:none;box-sizing:border-box">Für meine Stadt vormerken</a>
+    <p class="klein" style="margin-top:8px">Der Link öffnet ${MARKE}-app.de im Browser. Die App selbst sendet nichts.</p></div>`);
+}
+function zeigeLeer(art) {
+  const m = $("main");
+  $("#kopfrechts").textContent = "";
+  document.body.classList.remove("deck-fest");
+  m.innerHTML = "";
+  m.appendChild(leererReiter(art));
+}
+// Packt die fertige Rundenseite in das Feld „Runden“ und stellt Spontan und Treffs daneben.
+function reiterLeerUmhuellen(m) {
+  const NAMEN = { runden: "Runden", spontan: "Spontan", treffs: "Treffs", dogwalker: "Dogwalker", schulen: "Anlaufstellen", ratgeber: "Ratgeber" };
+  const felder = {
+    ...(DOGWALKER ? { dogwalker: el(`<div class="reiterfeld" role="tabpanel" id="feld-dogwalker" aria-labelledby="reiter-dogwalker"></div>`) } : {}),
+    ratgeber: el(`<div class="reiterfeld" role="tabpanel" id="feld-ratgeber" aria-labelledby="reiter-ratgeber"></div>`),
+    schulen: el(`<div class="reiterfeld" role="tabpanel" id="feld-schulen" aria-labelledby="reiter-schulen"></div>`),
+    runden: el(`<div class="reiterfeld" role="tabpanel" id="feld-runden" aria-labelledby="reiter-runden"></div>`),
+    spontan: el(`<div class="reiterfeld" role="tabpanel" id="feld-spontan" aria-labelledby="reiter-spontan"></div>`),
+    treffs: el(`<div class="reiterfeld" role="tabpanel" id="feld-treffs" aria-labelledby="reiter-treffs"></div>`),
+  };
+  while (m.firstChild) felder.runden.appendChild(m.firstChild);
+  felder.spontan.appendChild(leererReiter("spontan"));
+  felder.treffs.appendChild(leererReiter("treffs"));
+  if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());
+  felder.schulen.appendChild(schulenSektion());
+  felder.schulen.appendChild(tierheimeSektion());
+  felder.ratgeber.appendChild(ratgeberSektion());
+  const leiste = el(`<div class="reiter"${DOGWALKER ? " data-viele" : ""} role="tablist" aria-label="Community-Bereiche">` +
+    C_REITER.map((r) => `<button type="button" role="tab" id="reiter-${r}" data-reiter="${r}" aria-controls="feld-${r}"
+      aria-selected="${S.cReiter === r}" tabindex="${S.cReiter === r ? 0 : -1}">${NAMEN[r]}</button>`).join("") + `</div>`);
+  m.appendChild(leiste);
+  for (const r of C_REITER) { felder[r].hidden = S.cReiter !== r; m.appendChild(felder[r]); }
+  leiste.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-reiter]"); if (!b) return;
+    setzeCReiter(b.dataset.reiter);
+    window.scrollTo(0, 0);
+  });
+  leiste.addEventListener("keydown", (ev) => {
+    const i = C_REITER.indexOf(document.activeElement && document.activeElement.dataset.reiter);
+    if (i < 0) return;
+    const ziel = ev.key === "ArrowRight" ? (i + 1) % C_REITER.length
+      : ev.key === "ArrowLeft" ? (i + C_REITER.length - 1) % C_REITER.length
+      : ev.key === "Home" ? 0 : ev.key === "End" ? C_REITER.length - 1 : -1;
+    if (ziel < 0) return;
+    ev.preventDefault();
+    setzeCReiter(C_REITER[ziel]);
+    document.getElementById("reiter-" + C_REITER[ziel]).focus();
+  });
+}
+
+// ---------- Dogwalker ----------
+// Laura/Felix, 18.10.2026. Ein Dogwalker ist ein Mensch ohne Hund, der fremde Hunde ausführt; ob gegen
+// Bezahlung oder nicht, gibt die App nicht vor. Hundebesitzer tragen ein, wann sie jemanden brauchen
+// (Tage, Zeitfenster, eine Zeile), und sehen die Dogwalker ihrer Stadt, deren Zeiten passen. Ohne Server
+// kommen die Dogwalker aus `window.DOGWALKER_LISTE`, einer Quelle, die es heute nicht gibt: die Liste
+// bleibt leer, und die App sagt das, statt jemanden zu erfinden. Keine Bewertung, keine Rangfolge, keine
+// Zahl: die Treffer stehen alphabetisch. Hier steht auch der Satz, dass roodle nur den Kontakt vermittelt.
+const dwGueltig = (d) => !!d && typeof d === "object" && typeof d.name === "string" && !!d.name.trim()
+  && !!STAEDTE[d.stadt] && Array.isArray(d.tage) && Array.isArray(d.zeiten);
+const dwQuelle = () => (typeof window !== "undefined" && Array.isArray(window.DOGWALKER_LISTE) ? window.DOGWALKER_LISTE : [])
+  .filter((d) => dwGueltig(d) && d.stadt === S.stadt);
+// Passt, wenn mindestens ein Tag UND mindestens ein Zeitfenster übereinstimmen; „flexibel“ passt zu jedem Fenster.
+const dwPasst = (d, g) => d.tage.some((t) => g.tage.includes(t))
+  && (d.zeiten.includes("flexibel") || g.zeiten.includes("flexibel") || d.zeiten.some((z) => g.zeiten.includes(z)));
+const dwTreffer = (g) => dwQuelle().filter((d) => dwPasst(d, g)).sort((a, b) => a.name.localeCompare(b.name, "de"));
+const dwNamen = (liste, schluessel) => schluessel.map((k) => (liste.find((x) => x[0] === k) || [k, k])[1]).join(", ");
+const DW_HINWEIS = `${MARKE} vermittelt nur den Kontakt. Wer einen fremden Hund betreut und was dabei abgesprochen wird, klärt ihr unter euch.`;
+function dogwalkerSektion() {
+  const sek = el(`<section data-dogwalker style="margin-bottom:13px"></section>`);
+  const kopf = `<h2 class="caps">Dogwalker gesucht</h2>
+    <p class="klein" style="margin:3px 0 0">Trag ein, wann du jemanden brauchst. Gezeigt werden Dogwalker aus ${esc(stadtName())}, die sich selbst eingetragen haben.</p>`;
+  if (nurDogwalker()) {
+    sek.innerHTML = kopf + `<div class="card" data-dw-eigen style="padding:14px;margin-top:9px">
+      <p class="disp" style="margin:0;font-size:1rem">Du bist als Dogwalker eingetragen.</p>
+      <p class="klein" style="margin:5px 0 0">Das Gesuch ist für Menschen mit Hund. Dein Eintrag steht unter Profil; sichtbar wird er für andere erst mit echten Nachbarn.</p></div>
+      <p class="klein" style="margin:9px 0 0">${DW_HINWEIS}</p>`;
+    return sek;
+  }
+  const g = S.dwGesuch;
+  sek.innerHTML = kopf + `<div class="card" style="padding:14px;margin-top:9px">
+    <div class="feld"><label>An welchen Tagen?</label>${chipGruppe("dwtage", TAGE, g ? g.tage : [])}</div>
+    <div class="feld"><label>Zu welcher Zeit?</label>${chipGruppe("dwzeiten", ZEITEN, g ? g.zeiten : [])}</div>
+    <div class="feld"><label for="dw-text">Noch etwas? <span class="optional">(optional)</span></label>
+      <input id="dw-text" maxlength="100" value="${esc(g ? g.text : "")}" placeholder="z. B. ein ruhiger Hund, zweimal pro Woche"></div>
+    <p class="fehler" data-dw-fehler role="alert" style="display:none"></p>
+    <button type="button" class="btn btn-sun" id="dw-suchen" style="width:100%">Dogwalker anzeigen</button>
+    ${g ? `<button type="button" class="btn btn-ghost" id="dw-weg" style="width:100%;margin-top:8px">Gesuch zurücknehmen</button>` : ""}
+    <p class="klein" style="margin:8px 0 0">Das Gesuch bleibt auf diesem Gerät. ${MARKE} sendet es nirgendwohin.</p></div>
+    <div data-dw-ergebnis aria-live="polite" style="margin-top:9px"></div>
+    <p class="klein" style="margin:9px 0 0">${DW_HINWEIS}</p>`;
+  chipsVerdrahten(sek, ["dwtage", "dwzeiten"]);
+  const zeigeErgebnis = (gesuch) => {
+    const box = sek.querySelector("[data-dw-ergebnis]");
+    const treffer = dwTreffer(gesuch);
+    if (!treffer.length) {
+      box.innerHTML = `<div class="card" data-dw-leer style="padding:14px">
+        <p class="disp" style="margin:0;font-size:1rem">${dwQuelle().length
+          ? "Zu diesen Zeiten ist gerade niemand eingetragen."
+          : `In ${esc(stadtName())} hat sich noch niemand als Dogwalker eingetragen.`}</p>
+        <p class="klein" style="margin:5px 0 0">${MARKE} zeigt nur Menschen, die es gibt, und erfindet keine. Das Gesuch bleibt gespeichert.</p></div>`;
+      return;
+    }
+    box.innerHTML = treffer.map((d) => `<article class="card" data-dw-treffer style="padding:14px;margin-bottom:9px">
+      <p class="disp" style="margin:0;font-size:1rem">${esc(d.name)}</p>
+      ${d.bio ? `<p style="margin:4px 0 0">${esc(String(d.bio).slice(0, 200))}</p>` : ""}
+      <p class="klein" style="margin:5px 0 0">${esc(dwNamen(TAGE, dwListe(d.tage, TAGE_KEYS)))} · ${esc(dwNamen(ZEITEN, dwListe(d.zeiten, ZEITEN_KEYS)))}</p></article>`).join("");
+  };
+  sek.querySelector("#dw-suchen").onclick = () => {
+    const tage = chipsLesen(sek, "dwtage"), zeiten = chipsLesen(sek, "dwzeiten");
+    const f = sek.querySelector("[data-dw-fehler]");
+    if (!tage.length || !zeiten.length) {
+      f.style.display = ""; f.textContent = "Wähl mindestens einen Tag und eine Zeit.";
+      return;
+    }
+    f.style.display = "none"; f.textContent = "";
+    S.dwGesuch = { tage, zeiten, text: sek.querySelector("#dw-text").value.trim().slice(0, 100) };
+    sichern();
+    zeigeErgebnis(S.dwGesuch);
+    // Der Knopf zum Zurücknehmen erscheint erst jetzt: neu zeichnen wäre falsch, es löschte das Ergebnis.
+    if (!sek.querySelector("#dw-weg")) {
+      const w = el(`<button type="button" class="btn btn-ghost" id="dw-weg" style="width:100%;margin-top:8px">Gesuch zurücknehmen</button>`);
+      sek.querySelector("#dw-suchen").after(w);
+      w.onclick = weg;
+    }
+  };
+  const weg = () => {
+    S.dwGesuch = null; sichern();
+    const feld = document.getElementById("feld-dogwalker");
+    if (feld) { feld.innerHTML = ""; feld.appendChild(dogwalkerSektion()); }
+    fokusNach("#dw-suchen", "Gesuch zurückgenommen.");
+  };
+  const w0 = sek.querySelector("#dw-weg"); if (w0) w0.onclick = weg;
+  if (g) zeigeErgebnis(g);
+  return sek;
+}
+
+// Anmeldung ohne Hund: eine Seite, kein Hundeformular. Pflicht sind Vorname, Alter (ab 18), Stadt und ein
+// Satz über dich; Foto und Zeiten sind freiwillig. Das Profil bleibt auf diesem Gerät.
+function zeigeDogwalkerAnmeldung(entwurf = {}) {
+  const m = $("main");
+  document.body.classList.remove("deck-fest");
+  const t = $("#seitentitel"); if (t) t.textContent = "Dogwalker anmelden";
+  if (obListener) obListener.abort();
+  obListener = new AbortController();
+  window.scrollTo({ top: 0, behavior: "instant" });
+  $("nav.leiste").style.display = "none";
+  $("#kopfrechts").textContent = "";
+  const bearbeiten = !!entwurf._bearbeiten;
+  const stadt0 = STAEDTE[entwurf.stadt] ? entwurf.stadt : S.stadt;
+  const staedte = stadtKeys().sort((a, b) => STAEDTE[a].name.localeCompare(STAEDTE[b].name, "de"));
+  let foto = entwurf.foto || null;
+  m.innerHTML = `<div class="ob-schritt" data-dw-anmeldung>
+    <h2 class="disp" style="font-size:1.625rem;margin:0 0 2px">${bearbeiten ? "Dein Dogwalker-Profil." : "Dogwalker, ohne Hund."}</h2>
+    <p class="klein" style="margin:0 0 18px">${bearbeiten ? "Ändere, was du möchtest - alles andere bleibt, wie es ist."
+      : "Du brauchst keinen Hund. Dein Profil bleibt auf diesem Gerät; für andere sichtbar wird es erst mit echten Nachbarn."}</p>
+    <div class="feld"><label for="dw-name">Wie heißt du? <span class="pflicht">*</span></label>
+      <input id="dw-name" maxlength="30" value="${esc(entwurf.name || "")}" placeholder="Dein Vorname reicht"></div>
+    <div class="feld"><label for="dw-alter">Dein Alter <span class="pflicht">*</span></label>
+      <input id="dw-alter" inputmode="numeric" value="${esc(entwurf.halterAlter ?? "")}" placeholder="${MARKE} ist ab 18"></div>
+    <div class="feld"><label for="dw-stadt">Deine Stadt <span class="pflicht">*</span></label>
+      <select id="dw-stadt">${staedte.map((k) => `<option value="${esc(k)}"${k === stadt0 ? " selected" : ""}>${esc(STAEDTE[k].name)}</option>`).join("")}</select></div>
+    <div class="feld"><label for="dw-bio">Kurz gesagt: Wer bist du? <span class="pflicht">*</span></label>
+      <input id="dw-bio" maxlength="200" value="${esc(entwurf.bio || "")}" placeholder="z. B. Ich gehe gern lange Runden und mag große Hunde."></div>
+    <div class="feld"><label for="dw-foto">Ein Foto von dir <span class="optional">(freiwillig)</span></label>
+      <input type="file" id="dw-foto" accept="image/*" class="datei-echt">
+      <label for="dw-foto" class="datei-knopf">${foto ? "Anderes Foto wählen" : "Foto auswählen"}</label>
+      <div id="dw-foto-vorschau" style="margin-top:6px">${foto ? '<img src="' + esc(foto) + '" alt="Dein Foto" style="width:56px;height:56px;border-radius:50%;object-fit:cover">' : ""}</div></div>
+    <div class="feld"><label>An welchen Tagen hast du Zeit? <span class="optional">(freiwillig)</span></label>${chipGruppe("dwtage", TAGE, entwurf.tage || [])}</div>
+    <div class="feld"><label>Zu welcher Zeit? <span class="optional">(freiwillig)</span></label>${chipGruppe("dwzeiten", ZEITEN, entwurf.zeiten || [])}</div>
+    <p class="fehler" id="f-fehler" role="alert" style="display:none"></p>
+    <div class="aktionen">
+      <button class="btn btn-ghost" id="dw-zurueck">${bearbeiten ? "Abbrechen" : "Zurück"}</button>
+      <button class="btn btn-sun" id="dw-fertig">${bearbeiten ? "Speichern" : "Als Dogwalker anmelden"}</button>
+    </div>
+    <p class="klein" style="margin:12px 0 0">${DW_HINWEIS} ${MARKE} ist ab 18.</p>
+  </div>`;
+  chipsVerdrahten(m, ["dwtage", "dwzeiten"]);
+  fotoFeld("#dw-foto", "#dw-foto-vorschau", (d) => { foto = d; }, "50%");
+  $("#dw-zurueck").onclick = () => {
+    if (bearbeiten) { S.tab = "profil"; sichern(); starteApp(); } else zeigeOnboarding(0);
+  };
+  m.addEventListener("input", (e) => fehlerRaeumen(e.target), { signal: obListener.signal });
+  $("#dw-fertig").onclick = () => {
+    const name = $("#dw-name").value.trim();
+    const halterAlter = parseInt($("#dw-alter").value, 10);
+    const bio = $("#dw-bio").value.trim();
+    const probleme = [];
+    if (!name) probleme.push(["#dw-name", "dein Vorname"]);
+    if (!Number.isFinite(halterAlter)) probleme.push(["#dw-alter", "dein Alter"]);
+    else if (halterAlter < 18) probleme.push(["#dw-alter", `${MARKE} ist ab 18 - trag bitte dein echtes Alter ein.`, "passt"]);
+    else if (halterAlter > 99) probleme.push(["#dw-alter", "Beim Alter erwarten wir eine Zahl bis 99 - magst du das nochmal prüfen?", "passt"]);
+    if (!bio) probleme.push(["#dw-bio", "ein Satz über dich"]);
+    if (probleme.length) { fehlerZeigen(m, probleme); return; }
+    const zielStadt = STAEDTE[$("#dw-stadt").value] ? $("#dw-stadt").value : STADT_STANDARD;
+    S.dogwalker = { name, halterAlter, bio: bio.slice(0, 200), foto, tage: chipsLesen(m, "dwtage"), zeiten: chipsLesen(m, "dwzeiten") };
+    // Mit Hundeprofil bleibt die Stadt des Profils; ohne eines gilt die hier gewählte.
+    if (!S.profil) S.stadt = zielStadt;
+    else if (zielStadt !== S.stadt) stadtWechseln(zielStadt);
+    sichern();
+    starteApp();
+  };
+}
+
+// Das Profil eines Menschen ohne Hund: die eigene Karte, eine Zeile zu Tagen und Zeiten, Bearbeiten.
+function zeigeDogwalkerProfil() {
+  const m = $("main");
+  $("#kopfrechts").textContent = "";
+  const d = S.dogwalker;
+  m.innerHTML = "";
+  m.appendChild(el(`<section class="card" data-dw-profil style="margin-bottom:13px;padding:15px">
+    <div style="display:flex;gap:12px;align-items:center">
+      ${d.foto ? `<img src="${esc(d.foto)}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover">`
+        : `<span class="zfoto zleer" aria-hidden="true" style="width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:var(--sun-tint)">${PFOTE_SVG}</span>`}
+      <div><h2 class="disp" style="margin:0;font-size:1.1875rem">${esc(d.name)} (${d.halterAlter})</h2>
+        <p class="klein" style="margin:2px 0 0">Dogwalker · ${esc(stadtName())}</p></div></div>
+    <p style="margin:10px 0 0">${esc(d.bio)}</p>
+    <p class="klein" style="margin:8px 0 0">${d.tage.length || d.zeiten.length
+      ? `${esc(dwNamen(TAGE, d.tage) || "Tage offen")} · ${esc(dwNamen(ZEITEN, d.zeiten) || "Zeiten offen")}` : "Tage und Zeiten sind nicht angegeben."}</p>
+    <button type="button" class="btn btn-ghost" id="dw-bearbeiten" style="width:100%;margin-top:12px">Profil bearbeiten</button></section>`));
+  m.appendChild(el(`<p class="klein" style="margin:0 0 13px">Dein Eintrag bleibt auf diesem Gerät. Andere sehen ihn erst, wenn es echte Nachbarn gibt. ${DW_HINWEIS}</p>`));
+  $("#dw-bearbeiten").onclick = () => zeigeDogwalkerAnmeldung({ ...d, stadt: S.stadt, _bearbeiten: true });
+  const ende = el(`<section class="card" style="padding:4px 16px;margin-top:26px"><button type="button" class="zeile" style="width:100%;background:none;border:0;font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>Alles zurücksetzen</b><span>Dogwalker-Profil und Gesuch löschen - nur auf diesem Gerät</span></div><span aria-hidden="true">›</span></button></section>`);
+  ende.querySelector("button").onclick = () => {
+    if (!confirm("Wirklich alles löschen? Das betrifft nur dieses Gerät.")) return;
+    localStorage.removeItem("roodle-app"); entwurfLoeschen(); location.reload();
+  };
+  m.appendChild(ende);
+}
+
+// ---------- Hundeschulen ----------
+// Ein Verzeichnis, kein Urteil (Laura/Felix, 18.10.2026). Die Einträge stehen fest in assets/schulen.js,
+// von Hand geprüft: Name, Stadt, Webseite, Quelle und Prüfdatum. Es gibt keine Bewertung, keine Zahl,
+// keine Rangfolge und keinen Kontakt über die App; ein Tipp öffnet die Webseite der Schule im Browser.
+// Ein Eintrag, dem eines der fünf Felder fehlt, wird nicht gezeigt: lieber leer als ungeprüft.
+const schuleGueltig = (s) => !!s && typeof s === "object"
+  && ["name", "quelle"].every((k) => typeof s[k] === "string" && s[k].trim())
+  && !!STAEDTE[s.stadt]
+  && typeof s.web === "string" && /^https:\/\/[^\s"<>]+$/.test(s.web)
+  && typeof s.geprueft === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.geprueft);
+const schulenListe = () => {
+  const d = (typeof window !== "undefined" && window.SCHULEN) || {};
+  return (Array.isArray(d.eintraege) ? d.eintraege : [])
+    .filter((s) => schuleGueltig(s) && s.stadt === S.stadt)
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
+};
+const datumDe = (iso) => iso.split("-").reverse().join(".");
+function schulenSektion() {
+  const liste = schulenListe();
+  const kopf = `<h2 class="caps">Hundeschulen in ${esc(stadtName())}</h2>
+    <p class="klein" style="margin:3px 0 0">Ein Verzeichnis, kein Urteil: ${MARKE} bewertet und empfiehlt keine Schule und vermittelt nichts.</p>`;
+  if (!liste.length) return el(`<section data-schulen style="margin-bottom:13px">${kopf}
+    <div class="card" data-schulen-leer style="padding:14px;margin-top:9px">
+      <p class="disp" style="margin:0;font-size:1rem">Noch keine Hundeschulen eingetragen.</p>
+      <p class="klein" style="margin:5px 0 0">Für ${esc(stadtName())} ist noch keine Schule von Hand geprüft. ${MARKE} trägt nur ein, was geprüft ist, und erfindet nichts.</p></div></section>`);
+  const sek = el(`<section data-schulen style="margin-bottom:13px">${kopf}<div style="margin-top:9px"></div></section>`);
+  const box = sek.querySelector("div");
+  for (const s of liste) box.appendChild(el(`<article class="card" data-schule style="padding:14px;margin-bottom:9px">
+    <p class="disp" style="margin:0;font-size:1rem">${esc(s.name)}</p>
+    <p class="klein" style="margin:2px 0 0;font-size:0.7188rem">${esc(stadtName())}${s.ort ? " · " + esc(s.ort) : ""}</p>
+    <a class="btn btn-sun" href="${esc(s.web)}" target="_blank" rel="noopener" data-schule-web aria-label="Webseite öffnen: ${esc(s.name)}"
+      style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:9px;text-decoration:none;box-sizing:border-box">Webseite öffnen</a>
+    <p class="klein" style="margin:7px 0 0">Quelle: ${esc(s.quelle)} · geprüft am ${esc(datumDe(s.geprueft))}</p>
+  </article>`));
+  return sek;
+}
+
+// ---------- Tierheime ----------
+// Steht im Reiter „Anlaufstellen“ unter den Hundeschulen (Laura/Felix, 18.10.2026). Gleiche Regeln wie dort:
+// feste, von Hand geprüfte Einträge in assets/tierheime.js (Name, Stadt, Webseite, Quelle, Prüfdatum), ein
+// Eintrag ohne eines der Felder bleibt unsichtbar. Nur ein Verzeichnis: keine einzelnen Tiere, keine Fotos,
+// keine Spendenlinks, keine Zahl, kein Aufruf zur Eile; ein Tipp öffnet die Webseite im Browser.
+const tierheimeListe = () => {
+  const d = (typeof window !== "undefined" && window.TIERHEIME) || {};
+  return (Array.isArray(d.eintraege) ? d.eintraege : [])
+    .filter((t) => schuleGueltig(t) && t.stadt === S.stadt)
+    .sort((x, y) => x.name.localeCompare(y.name, "de"));
+};
+function tierheimeSektion() {
+  const liste = tierheimeListe();
+  const kopf = `<h2 class="caps">Tierheime in ${esc(stadtName())}</h2>
+    <p class="klein" style="margin:3px 0 0">Ein Verzeichnis, kein Urteil: ${MARKE} vermittelt keine Tiere und nimmt keine Spenden entgegen.</p>`;
+  if (!liste.length) return el(`<section data-tierheime style="margin-bottom:13px">${kopf}
+    <div class="card" data-tierheime-leer style="padding:14px;margin-top:9px">
+      <p class="disp" style="margin:0;font-size:1rem">Noch keine Tierheime eingetragen.</p>
+      <p class="klein" style="margin:5px 0 0">Für ${esc(stadtName())} ist noch kein Tierheim von Hand geprüft. ${MARKE} trägt nur ein, was geprüft ist, und erfindet nichts.</p></div></section>`);
+  const sek = el(`<section data-tierheime style="margin-bottom:13px">${kopf}<div style="margin-top:9px"></div></section>`);
+  const box = sek.querySelector("div");
+  for (const t of liste) box.appendChild(el(`<article class="card" data-tierheim style="padding:14px;margin-bottom:9px">
+    <p class="disp" style="margin:0;font-size:1rem">${esc(t.name)}</p>
+    <p class="klein" style="margin:2px 0 0;font-size:0.7188rem">${esc(stadtName())}${t.ort ? " · " + esc(t.ort) : ""}</p>
+    <a class="btn btn-sun" href="${esc(t.web)}" target="_blank" rel="noopener" data-tierheim-web aria-label="Webseite öffnen: ${esc(t.name)}"
+      style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:9px;text-decoration:none;box-sizing:border-box">Webseite öffnen</a>
+    <p class="klein" style="margin:7px 0 0">Quelle: ${esc(t.quelle)} · geprüft am ${esc(datumDe(t.geprueft))}</p>
+  </article>`));
+  return sek;
+}
+
+// ---------- Ratgeber ----------
+// Kurze, fest eingebaute Texte zu Futter und Alltag (Laura/Felix, 18.10.2026). Sie stehen in
+// assets/ratgeber.js, werden nie aus dem Netz geholt und nie gespeichert. Es gibt keine Zahl, keinen
+// Punkt für Ungelesenes, kein Suchfeld, kein Teilen: eine endliche Liste, die man liest und schließt.
+// Unter jedem Text stehen seine Quelle und der Satz, dass er den Tierarzt nicht ersetzt. Ein Artikel
+// ohne eines der Felder wird nicht gezeigt: lieber weniger als ungeprüft.
+const ratgeberGueltig = (a) => !!a && typeof a === "object"
+  && ["id", "titel", "kurz", "quelle"].every((k) => typeof a[k] === "string" && a[k].trim())
+  && Array.isArray(a.absaetze) && a.absaetze.length > 0 && a.absaetze.every((t) => typeof t === "string" && t.trim())
+  && typeof a.web === "string" && /^https:\/\/[^\s"<>]+$/.test(a.web)
+  && typeof a.stand === "string" && /^\d{4}-\d{2}-\d{2}$/.test(a.stand);
+const ratgeberListe = () => {
+  const d = (typeof window !== "undefined" && window.RATGEBER) || {};
+  return (Array.isArray(d.artikel) ? d.artikel : []).filter(ratgeberGueltig);
+};
+let ratgeberOffen = null; // id des gerade gelesenen Artikels; nicht gespeichert, nach Neustart steht wieder die Liste
+function ratgeberSektion() {
+  const sek = el(`<section data-ratgeber style="margin-bottom:13px"></section>`);
+  const zeichnen = () => {
+    const liste = ratgeberListe();
+    const a = liste.find((x) => x.id === ratgeberOffen);
+    if (!a) ratgeberOffen = null;
+    if (!a) {
+      sek.innerHTML = `<h2 class="caps">Ratgeber</h2>
+        <p class="klein" style="margin:3px 0 0">Kurze Texte rund ums Futter. Jeder nennt seine Quelle und ersetzt den Tierarzt nicht.</p>
+        <div style="margin-top:9px" data-ratgeber-liste></div>`;
+      const box = sek.querySelector("[data-ratgeber-liste]");
+      if (!liste.length) box.appendChild(el(`<div class="card" data-ratgeber-leer style="padding:14px">
+        <p class="disp" style="margin:0;font-size:1rem">Noch keine Texte im Ratgeber.</p>
+        <p class="klein" style="margin:5px 0 0">${MARKE} zeigt hier nur Texte mit Quelle und erfindet nichts.</p></div>`));
+      for (const x of liste) {
+        const z = el(`<button type="button" class="card" data-artikel="${esc(x.id)}"
+          style="display:block;width:100%;text-align:left;font:inherit;color:var(--ink);padding:14px;margin-bottom:9px;cursor:pointer;min-height:44px">
+          <span class="disp" style="display:block;font-size:1rem">${esc(x.titel)}</span>
+          <span class="klein" style="display:block;margin-top:3px">${esc(x.kurz)}</span></button>`);
+        z.onclick = () => { ratgeberOffen = x.id; zeichnen(); window.scrollTo(0, 0);
+          fokusNach("[data-artikel-titel]", `Text geöffnet: ${x.titel}.`); };
+        box.appendChild(z);
+      }
+      return;
+    }
+    sek.innerHTML = `<button type="button" class="chip" data-ratgeber-zurueck style="margin:0 0 9px;min-height:44px">Zurück zur Liste</button>
+      <article class="card" data-artikel-text style="padding:15px">
+        <h2 class="disp" data-artikel-titel tabindex="-1" style="margin:0 0 8px;font-size:1.1875rem">${esc(a.titel)}</h2>
+        ${a.absaetze.map((t) => `<p style="margin:0 0 9px;line-height:1.5">${esc(t)}</p>`).join("")}
+        <div style="border-top:1px solid var(--edge);margin-top:11px;padding-top:10px">
+          <p class="klein" style="margin:0">Dieser Text ersetzt den Tierarzt nicht. Bei Fragen zur Gesundheit deines Hundes frag deine Tierarztpraxis.</p>
+          <p class="klein" style="margin:6px 0 0">Quelle: <a href="${esc(a.web)}" target="_blank" rel="noopener" data-artikel-quelle style="color:var(--ink)">${esc(a.quelle)}</a> · Stand ${esc(datumDe(a.stand))}</p>
+        </div></article>`;
+    sek.querySelector("[data-ratgeber-zurueck]").onclick = () => {
+      const id = a.id; ratgeberOffen = null; zeichnen(); window.scrollTo(0, 0);
+      fokusNach(`[data-artikel="${id}"]`, "Zurück zur Liste.");
+    };
+  };
+  zeichnen();
+  return sek;
+}
+
+// Reiter der Community umschalten, ohne die Seite neu zu bauen. Merkt die Wahl im Zustand,
+// zeigt nur das gewählte Feld und misst die Karte neu, wenn sie erst jetzt sichtbar wird.
+function setzeCReiter(r) {
+  if (!C_REITER.includes(r)) return;
+  // Wer den Ratgeber verlässt, findet beim Zurückkommen die Liste, keinen halb gelesenen Text.
+  if (r !== "ratgeber" && ratgeberOffen) {
+    ratgeberOffen = null;
+    const f = document.getElementById("feld-ratgeber");
+    if (f) { f.innerHTML = ""; f.appendChild(ratgeberSektion()); }
+  }
+  S.cReiter = r; sichern();
+  document.querySelectorAll(".reiter [data-reiter]").forEach((b) => {
+    const an = b.dataset.reiter === r;
+    b.setAttribute("aria-selected", String(an));
+    b.tabIndex = an ? 0 : -1;
+  });
+  for (const x of C_REITER) { const f = document.getElementById("feld-" + x); if (f) f.hidden = x !== r; }
+  if (r === "runden") karteMessen(true);
+}
+function karteMessen(nachgeholt) {
+  const svg = document.getElementById("gassi-svg");
+  if (!svg || !svg.getClientRects().length || svg.dataset.vermessen === "1") return;
+  // Nur wenn die Karte versteckt GEBAUT wurde, muss alles nachgemessen werden. Wurde sie
+  // sichtbar gebaut, hat die Karte das beim Aufbau selbst getan.
+  if (nachgeholt && svg.__karte && svg.__karte.messen) svg.__karte.messen();
+  gassiLabelsKlemmen(svg);
+  svg.dataset.vermessen = "1";
+}
+
+// ---------- Profil ----------
+function zeigeProfil() {
+  if (nurDogwalker()) return zeigeDogwalkerProfil();
+  const m = $("main");
+  $("#kopfrechts").textContent = "";
+  const p = S.profil;
+  m.innerHTML = "";
+  // Die Selbstkarte ist die Deck-Karte, wie andere sie sehen: Foto, Name, Rasse, Größe, Viertel.
+  // Alles Weitere steht darunter. Ohne Foto (Altbestand) bleibt der Pfoten-Kreis im Fuß.
+  const vorschauFoto = p.hundFoto || p.foto;
+  m.appendChild(el(`<section class="card" style="margin-bottom:13px" aria-label="So sehen andere eure Karte">
+    <div class="vorschau">
+      <div class="foto${vorschauFoto ? "" : " ohne-bild"}">${vorschauFoto ? `<img src="${esc(vorschauFoto)}" alt="${esc(p.hund)}">` : `<div class="leer">Foto folgt</div>`}
+        <div class="oben"><span class="beispiel">${GEGENUEBER ? "So sehen andere euch" : "Eure Karte"}</span></div>
+        <div class="unten"><h2 class="disp">${esc(p.hund)} (${esc(fmtAlter(p.alter))}) & ${esc(p.name)}${p.halterAlter && p.alterSichtbar !== false ? ` (${p.halterAlter})` : ""}</h2>
+        <p>${esc(p.rasse)} · ${esc(L(GROESSEN, p.groesse))} - ${esc(p.viertel)}</p></div>
+      </div>
+    </div>
+    <div class="vorschau-fuss">
+      <p class="klein">${esc(L(ENERGIEN, p.energie))}${p.hundGeschlecht ? " · " + esc(L(HUND_GESCHLECHT, p.hundGeschlecht)) + (p.kastriert === "nein" ? " (unkastriert)" : "") : ""}</p>
+      ${p.hundBio ? `<p><b>Über ${esc(p.hund)}:</b> ${esc(p.hundBio)}</p>` : ""}
+      ${(p.spiel && p.spiel.length) || p.spielFrei ? `<p><b>Spielt gern:</b> ${esc([...(p.spiel || []).map((x) => L(SPIEL, x)), p.spielFrei].filter(Boolean).join(", "))}</p>` : ""}
+      ${p.bio ? `<p>${esc(p.bio)}</p>` : ""}${(() => {
+      // Ehrlich statt anspornend: EINE Zeile, die benennt was fehlt - kein
+      // Prozentbalken, kein „Profil zu 60 % vollständig", keine Belohnung wenn
+      // es voll ist (dann steht hier nichts). Wer nichts ergänzen will, wird
+      // auch nicht daran erinnert: die Zeile lebt nur im Profil-Tab.
+      const fehlt = [
+        !p.hundFoto && `ein Foto von ${p.hund}`,
+        // Die App legt den Anfang selbst hin („Balus größtes Laster: ") - zählt sie
+        // ihn als fertigen Satz, schaltet sich die einzige Stelle ab, die noch
+        // daran erinnert. Ein Fehltipper genügte (Zielnutzer-Fund Anja, 25.08.).
+        (!p.hundBio || /[:,…]\s*$/.test(p.hundBio)) && `ein Satz über ${p.hund}`,
+        !p.foto && "ein Foto von dir",
+        !p.bio && "eine Zeile über dich",
+      ].filter(Boolean);
+      if (!fehlt.length) return "";
+      return `<p class="klein" id="profil-luecken" style="margin:11px 0 0;border-top:1px solid var(--edge);padding-top:9px">
+        Es fehlt noch: ${esc(fehlt.join(" · "))}. <button type="button" class="chip" id="luecken-fuellen" style="margin-left:2px">Ergänzen</button></p>`;
+    })()}</div></section>`));
+  const fuellen = $("#luecken-fuellen");
+  // In den Schritt springen, in dem das Fehlende steht: wer „ein Foto von dir"
+  // liest und auf „Ergänzen" tippt, landete auf „Dein Hund." und musste erst
+  // weiterklicken (Zielnutzer-Fund Anja, 25.08.).
+  if (fuellen) fuellen.onclick = () => zeigeOnboarding(
+    (!p.hundFoto || !p.hundBio || /[:,…]\s*$/.test(p.hundBio)) ? 1 : 2, { ...p, stadt: S.stadt, _bearbeiten: true });
+  const liste = el(`<section class="card" style="padding:4px 16px"></section>`);
+  m.appendChild(liste);
+  const zeilen = [
+    // Die Stadt MUSS in den Entwurf: sie steht im Zustand, nicht im Profil - ohne
+    // sie fiel Schritt 2 auf München zurück und warf beim Speichern das Viertel
+    // weg. Drei Personas sind unabhängig genau da hineingelaufen (25.08.).
+    ["Stadt ändern", `Gerade: ${stadtName()} · ${p.viertel}`, () => stadtAendernDialog()],
+    ["Profil bearbeiten", "Hund, Halter, Viertel, Zeiten", () => zeigeOnboarding(1, { ...p, stadt: S.stadt, _bearbeiten: true })],
+    ["Meine Daten exportieren", "Alles als Text zum Kopieren - deine Daten gehören dir", () => {
+      const daten = JSON.stringify(S, null, 2);
+      // 16px im Textfeld (iOS zoomt sonst die ganze Seite) + echte Dialog-Semantik.
+      const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="Deine Daten">
+        <p class="disp" style="font-size:1.1875rem;margin:0 0 6px">Deine Daten</p>
+        <p class="klein" style="margin:0 0 10px">Alles, was ${MARKE} über euch weiß - es liegt nur auf diesem Gerät.</p>
+        <textarea readonly aria-label="Deine Daten als Text" style="width:100%;height:200px;border:1.5px solid var(--edge);border-radius:14px;padding:10px;font-size:1rem;font-family:ui-monospace,monospace">${esc(daten)}</textarea>
+        <div class="aktionen">
+          <button class="btn btn-sun" id="exp-kopieren">Kopieren</button>
+          <button class="btn btn-ghost" id="exp-zu">Schließen</button>
+        </div></div></div>`);
+      document.body.appendChild(o); dialogFokus(o);
+      o.querySelector("#exp-zu").onclick = () => o.remove();
+      o.addEventListener("click", (e) => { if (e.target === o) o.remove(); });
+      escFalle(o, () => o.remove());
+      o.querySelector("#exp-kopieren").focus();
+      o.querySelector("#exp-kopieren").onclick = async () => {
+        try { await navigator.clipboard.writeText(daten); statusBand("Kopiert - deine Daten sind in der Zwischenablage."); }
+        catch { o.querySelector("textarea").select(); document.execCommand("copy"); statusBand("Kopiert."); }
+      };
+    }],
+  ];
+  zeilen.forEach(([t, s, fn]) => {
+    const z = el(`<button type="button" class="zeile" style="width:100%;background:none;border:0;border-bottom:1px solid var(--edge);font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>${esc(t)}</b><span>${esc(s)}</span></div><span aria-hidden="true">›</span></button>`);
+    z.onclick = fn; liste.appendChild(z);
+  });
+  // „Über roodle" in vier Aufklappern (16.10.2026, UX-Durchsicht: rund 150 Wörter am Stück).
+  // Zu sind sie eine Zeile hoch, offen steht derselbe Text wie vorher. Die Aussagen sind unverändert.
+  m.appendChild(el(`<section class="card" style="padding:12px 16px;margin-top:13px">
+    <p class="caps" style="margin-bottom:2px">Über <span style="text-transform:none">${MARKE}</span></p>
+    <details class="auf"><summary>Was hier echt ist</summary>
+      ${GEGENUEBER
+        ? `<p>Die Viertel sind echtes ${esc(stadtName())}, die Entfernungen grob geschätzte Luftlinien
+      zwischen den Vierteln - deshalb steht überall „ca." davor. Alle anderen Menschen und Hunde
+      sind gekennzeichnete Beispiel-Profile, echtes Matching mit Nachbarn kommt in einer späteren
+      Version. Matches mit Beispielen entstehen automatisch bei guter Passung.</p>`
+        : `<p>Die Gassirunden sind echt: Wege aus OpenStreetMap, Leinenregeln dort, wo sie belegt sind,
+      die Viertel sind echtes ${esc(stadtName())}. Entfernungen sind grob geschätzte Luftlinien,
+      deshalb steht „ca." davor. Andere Menschen und Hunde zeigt ${MARKE} in dieser Version nicht:
+      Nachbarn finden und Hundetreffen kommen in einer späteren Version, mit echten Menschen und
+      nicht mit erfundenen.</p>`}
+      <p><b><span>${MARKE}</span> gibt zurück:</b> Wenn ${MARKE} eines Tages Geld verdient,
+      wollen wir einen Teil an Hunde in Not geben. Heute ist das ein Vorsatz und kein Versprechen: es gibt weder Einnahmen
+      noch eine ausgewählte Organisation. Sobald beides steht, sagen wir hier, wer es ist.</p></details>
+    <details class="auf"><summary>Deine Daten</summary>
+      <p>Alles bleibt auf diesem Gerät. Kein Konto, kein Server, kein Tracking. Löschen jederzeit über
+      „Alles zurücksetzen" ganz unten.</p></details>
+    <details class="auf"><summary>Faires Matching</summary>
+      <p>${GEGENUEBER ? "" : "Matching kommt in einer späteren Version. Dein Profil ist dafür schon vorbereitet, und die Regel steht fest: "}Die Passung rechnet mit Größe, Energie, Spielweise, Verträglichkeit, Lebensphase (Welpe,
+      erwachsen, Senior), Nähe und Gassi-Zeiten. „Braucht Zeit zum Warmwerden"
+      zählt dabei für beide Seiten - auch wenn es der andere Hund angegeben hat.
+      Geschlecht, Rasse und Aussehen fließen nie ein.</p></details>
+    <details class="auf"><summary>Fragen & Support</summary>
+      <p>${SUPPORT_KONTAKT
+        ? `Support: ${esc(SUPPORT_KONTAKT)}. Wir antworten innerhalb von 48 Stunden.`
+        : "Die Support-Adresse wird mit dem Store-Release eingerichtet und steht dann genau hier."}</p>
+      ${SUPPORT_KONTAKT ? `<p><a class="btn btn-ghost" data-feedback href="${esc(feedbackMailto())}">Feedback geben</a></p>
+      <p class="klein">Das öffnet einen Mail-Entwurf an ${esc(SUPPORT_KONTAKT)}. Gesendet wird erst, wenn du in deiner Mail-App auf Senden tippst. Ohne eingerichtete Mail-App schreib uns einfach an diese Adresse.</p>` : ""}
+      <p>${DATENSCHUTZ_URL
+        ? `<a href="${esc(DATENSCHUTZ_URL)}" target="_blank" rel="noopener">Datenschutz</a>`
+        : "Die Datenschutzerklärung wird mit dem Store-Release eingerichtet und steht dann genau hier."}</p></details>
+    <p class="klein" style="margin:10px 0 0">${MARKE} ist ab 18 · ${esc(stadtName())}</p>
+  </section>`));
+  // Zurücksetzen steht ganz unten und für sich: es zerstört, also teilt es sich keine Liste mit
+  // Bearbeiten und Export. Der Weg über die Bestätigung bleibt derselbe.
+  const ende = el(`<section class="card" style="padding:4px 16px;margin-top:26px"><button type="button" class="zeile" style="width:100%;background:none;border:0;font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>Alles zurücksetzen</b><span>${GEGENUEBER ? "Wischer, Chats und Profil" : "Profil und Rückschau"} löschen - nur auf diesem Gerät</span></div><span aria-hidden="true">›</span></button></section>`);
+  ende.querySelector("button").onclick = () => {
+    if (!confirm("Wirklich alles löschen? Das betrifft nur dieses Gerät.")) return;
+    localStorage.removeItem("roodle-app"); entwurfLoeschen(); location.reload();
+  };
+  m.appendChild(ende);
+}
+
+// Felix, 16.10.2026: Die Stadt lässt sich im Profil direkt ändern, nicht nur versteckt in „Profil bearbeiten“.
+// Erst die Stadt, dann ihr Viertel (die Viertel gehören zur Stadt). Gewechselt wird über stadtWechseln():
+// Matches, Chats und Runden der alten Stadt bleiben beiseitegelegt und kommen beim Zurückwechseln wieder.
+function stadtAendernDialog() {
+  let wahl = S.stadt, viertel = S.profil.viertel, suche = "";
+  const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="Stadt ändern">
+    <p class="disp" style="font-size:1.1875rem;margin:0 0 4px">Stadt ändern</p>
+    <p class="klein" style="margin:0 0 10px">Deine ${GEGENUEBER ? "Matches und Runden" : "Runden und deine Rückschau"} aus ${esc(stadtName())} bleiben gespeichert.</p>
+    <input id="sw-suche" placeholder="Stadt suchen" autocomplete="off" autocapitalize="words" aria-label="Stadt suchen" style="width:100%;margin-bottom:8px">
+    <div id="sw-staedte"></div>
+    <p class="caps" style="margin:12px 0 6px">Euer Viertel</p>
+    <div id="sw-viertel"></div>
+    <p class="fehler" id="sw-fehler" role="alert" style="display:none"></p>
+    <div class="aktionen">
+      <button class="btn btn-ghost" id="sw-zu">Abbrechen</button>
+      <button class="btn btn-sun" id="sw-ok">Wechseln</button>
+    </div></div></div>`);
+  const zeichne = () => {
+    const keys = stadtAuswahl(wahl, suche).slice(0, 24);
+    o.querySelector("#sw-staedte").innerHTML = keys.length
+      ? chipGruppe("swstadt", keys.map((k) => [k, STAEDTE[k].name]), [wahl])
+      : `<p class="klein">Keine Stadt gefunden. ${MARKE} gibt es in ${stadtKeys().length} deutschen Städten.</p>`;
+    const vs = VIERTEL_VON(wahl);
+    if (!vs.includes(viertel)) viertel = null;
+    o.querySelector("#sw-viertel").innerHTML = chipGruppe("swviertel", vs.map((v) => [v, v]), viertel ? [viertel] : []);
+  };
+  zeichne();
+  document.body.appendChild(o); dialogFokus(o);
+  const zu = () => o.remove();
+  o.addEventListener("click", (e) => {
+    if (e.target === o) return zu();
+    const c = e.target.closest(".chip"); if (!c) return;
+    const gruppe = c.closest("[data-chips]"); if (!gruppe) return;
+    const wert = c.dataset.v ?? c.dataset.wert ?? c.getAttribute("data-value");
+    if (gruppe.dataset.chips === "swstadt") { wahl = wert; zeichne(); }
+    if (gruppe.dataset.chips === "swviertel") { viertel = wert; zeichne(); }
+  });
+  escFalle(o, zu);
+  o.querySelector("#sw-suche").addEventListener("input", (e) => { suche = e.target.value; zeichne(); });
+  o.querySelector("#sw-zu").onclick = zu;
+  o.querySelector("#sw-ok").onclick = () => {
+    if (!viertel) { const f = o.querySelector("#sw-fehler"); f.style.display = ""; f.textContent = "Wähl noch euer Viertel."; return; }
+    if (wahl === S.stadt && viertel === S.profil.viertel) return zu();
+    const alteStadtName = stadtName();
+    S.profil.viertel = viertel;
+    const gewechselt = stadtWechseln(wahl);
+    sichern(); zu(); starteApp();
+    if (gewechselt) bandNachWechsel = `Willkommen in ${stadtName()}. Deine ${GEGENUEBER ? "Matches und Runden" : "Runden und deine Rückschau"} aus ${alteStadtName} bleiben gespeichert, sie sind wieder da, wenn du zurückwechselst.`;
+  };
+}
+
+// ---------- Rahmen ----------
+function wechsle(tab, chatId) {
+  // Ohne Hund gibt es weder Entdecken noch Matches: wer als Dogwalker da ist, landet in der Community.
+  if (nurDogwalker() && (tab === "entdecken" || tab === "matches")) tab = "community";
+  if (tab !== "chats") dwChatOffen = null;
+  // Offene Dialoge beim Tabwechsel SCHLIESSEN statt den Wechsel zu verweigern:
+  // vorher lief der Wechsel hinter dem Dialog weiter (Leiste sagte „Community",
+  // dahinter lag das Deck). Blockieren wäre gefährlicher - ein liegengebliebener
+  // Overlay-Rest würde die ganze Navigation lahmlegen.
+  document.querySelectorAll(".ovl").forEach((o) => o.remove());
+  // Auch Status-Bänder: das Zurückholen-Band überlebte den Tabwechsel, und ein
+  // Klick darauf renderte das Deck unter der falschen Tab-Markierung (Rückkehr-
+  // Fund). Wer den Tab wechselt, ist mit der Karte fertig.
+  document.querySelectorAll(".status-band").forEach((x) => x.remove());
+  zurueckStapel = [];
+  // Das feste Deck gilt nur für Entdecken mit Karte. Jede andere Seite scrollt wieder,
+  // sonst wäre sie hinter body{overflow:hidden} abgeschnitten.
+  document.body.classList.remove("deck-fest");
+  // Eine vorgemerkte Meldung überlebt genau dieses Aufräumen - sie gehört zum
+  // Wechsel, nicht zur alten Karte.
+  if (bandNachWechsel) { const t = bandNachWechsel; bandNachWechsel = null; setTimeout(() => statusBand(t), 0); }
+  S.tab = tab; sichern();
+  document.querySelectorAll("nav.leiste .n").forEach((n) => {
+    const an = n.dataset.tab === tab;
+    n.classList.toggle("an", an);
+    if (an) n.setAttribute("aria-current", "page"); else n.removeAttribute("aria-current");
+  });
+  window.scrollTo(0, 0);
+  ({ entdecken: GEGENUEBER ? zeigeDeck : () => zeigeLeer("entdecken"),
+     matches: GEGENUEBER ? zeigeMatches : () => zeigeLeer("matches"),
+     chats: GEGENUEBER || DOGWALKER ? zeigeChats : () => zeigeLeer("chats"),
+     community: zeigeCommunity, profil: zeigeProfil }[TABS.includes(tab) ? tab : START_TAB]
+    || (GEGENUEBER ? zeigeDeck : zeigeCommunity))();
+  // Die Seitenueberschrift steht FEST im Grundgeruest, nicht in main: jede Seite
+  // setzt main.innerHTML neu, und die Community-Seite baut sich nach dem Laden der
+  // Karte noch einmal auf - eine eingefuegte Ueberschrift war danach weg. Sie ist
+  // nur fuer den Screenreader da; sichtbar nennt die Tab-Leiste den Seitennamen.
+  // (Zielnutzer-Fund 06.09.: 2353 Pixel ohne eine einzige Ueberschrift, elf davon
+  // optisch als solche gesetzt.)
+  const titel = $("#seitentitel");
+  if (titel) titel.textContent = { entdecken: "Entdecken", matches: "Matches", chats: "Chats",
+    community: GEGENUEBER || REITER_LEER ? "Community" : "Runden", profil: "Profil" }[tab] || MARKE;
+}
+
+function starteApp() {
+  // Onboarding vorbei - seine Entwurf-Sammler dürfen im App-Alltag nie mehr feuern.
+  if (obListener) { obListener.abort(); obListener = null; }
+  // Mit fertigem Profil hat kein Entwurf zu überleben (Flotten-Fund: ein
+  // abgebrochenes Profil-Bearbeiten hinterließ dauerhaft einen verwaisten Key).
+  entwurfLoeschen();
+  $("nav.leiste").style.display = "";
+  document.querySelectorAll('nav.leiste .n[data-tab="entdecken"], nav.leiste .n[data-tab="matches"]')
+    .forEach((n) => { n.style.display = nurDogwalker() ? "none" : ""; });
+  badgeMatches();
+  wechsle(S.tab && (S.profil || nurDogwalker()) ? S.tab : START_TAB);
+  // Nach einem Stadtwechsel gehören die geladenen Nachbarn zur ALTEN Stadt - mit
+  // Vierteln, die es hier gar nicht gibt. Dann nachladen und neu zeichnen. Läuft
+  // absichtlich NACH dem ersten Render: der Bildschirm steht sofort, die Karten
+  // kommen nach, wie beim Start auch.
+  if ((S.profil || nurDogwalker()) && geladeneStadt !== S.stadt) {
+    // Die Nachbarn der ALTEN Stadt dürfen keine Sekunde stehen bleiben: nach der
+    // Wahl von Berlin stand ein Münchner Profil im Deck, mit Foto, Münchner
+    // Viertel und ohne Entfernung - und man konnte es anwuffen. Der Match landete
+    // dann bei einem ganz anderen Hund (Zielnutzer-Fund, schwer, 25.08.).
+    HUNDE = [];
+    stadtLaedt = true;
+    wechsle(S.tab || START_TAB);
+    ladeHunde().then(() => { datenFehler = false; stadtLaedt = false; wechsle(S.tab || START_TAB); })
+      .catch(() => { HUNDE = []; datenFehler = true; stadtLaedt = false; wechsle(S.tab || START_TAB); });
+  }
+}
+
+// Mitternachts-Rollover auch bei OFFENER App (Härtungs-Fund): iOS lässt Apps tagelang
+// offen liegen. Bei Rückkehr (visibilitychange) und einmal pro Minute prüfen, ob der
+// Tag gewechselt hat - dann das Deck frisch rendern statt gestern "Morgen geht es
+// weiter" anzuzeigen.
+let rolloverTag = heuteISO();
+function rolloverPruefen() {
+  if (heuteISO() === rolloverTag) return;
+  rolloverTag = heuteISO();
+  if (S.profil && S.tab === "entdecken") zeigeDeck();
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") rolloverPruefen(); });
+setInterval(rolloverPruefen, 60_000);
+
+// Zwei Tabs derselben App (Flotten-Fund): der ältere In-Memory-Stand überschrieb
+// beim nächsten sichern() still das Match aus dem anderen Tab. Schreibt ein anderer
+// Tab, lädt dieser hier neu - ein Reload ist ehrlicher als stiller Datenverlust.
+window.addEventListener("storage", (e) => {
+  if (e.key === "roodle-app" || e.key === ENTWURF_KEY) location.reload();
+});
+
+// Die System-Textgröße kommt über `font: -apple-system-body` an der Wurzel an
+// (style.css). Ohne Deckel bricht das Wisch-Deck ab etwa 130 % auf dem SE - wer
+// so groß liest, ist mit dem iOS-Zoom besser bedient als mit einer Karte, auf der
+// nichts mehr zusammenpasst. Gemessen wird die ECHTE Wurzelgröße, nicht geraten.
+function textgroesseDeckeln() {
+  const html = document.documentElement;
+  // Erst den eigenen Deckel WEGNEHMEN, dann messen. Sonst misst der zweite
+  // Aufruf die 20,8 px, die der erste gesetzt hat, findet sie unter dem Maximum,
+  // löscht den Deckel - und der dritte setzt ihn wieder. Der Deckel kippte damit
+  // bei jedem zweiten App-Wechsel; bei 200 % System-Schrift lagen die Knöpfe
+  // abwechselnd vor und hinter der Tab-Leiste (Rückkehr-Fund Renate).
+  html.style.fontSize = "";
+  const px = parseFloat(getComputedStyle(html).fontSize);
+  if (!Number.isFinite(px) || px <= 0) return;
+  const max = 16 * 1.3;
+  if (px > max) html.style.fontSize = max + "px";
+  html.dataset.textgroesse = Math.round(Math.min(px, max) / 16 * 100);
+}
+
+(async function init() {
+  textgroesseDeckeln();
+  // iOS ändert die Textgröße zur Laufzeit, wenn man in den Einstellungen dreht
+  // und zurückkommt - dann neu messen, nicht beim Start einfrieren.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) textgroesseDeckeln(); });
+  document.querySelectorAll("nav.leiste .n").forEach((n) => {
+    n.onclick = () => wechsle(n.dataset.tab);
+    // Reiter, die es in dieser Version nicht gibt, verschwinden aus der Leiste (siehe GEGENUEBER).
+    // Ohne Gegenüber heißt der Community-Reiter, was er zeigt: Runden.
+    if (!TABS.includes(n.dataset.tab)) n.remove();
+    else if (!GEGENUEBER && !REITER_LEER && n.dataset.tab === "community") n.lastChild.textContent = "Runden";
+  });
+  // Onboarding braucht die Beispiel-Daten NICHT - es startet auch, wenn sie fehlen.
+  // Ein Asset-Fehler darf nie eine stumme weiße App ergeben (Härtungs-Fund HOCH):
+  // der Store-Reviewer sähe einen toten Start, der Nutzer einen toten Kauf.
+  try {
+    await ladeHunde();
+  } catch (e) {
+    HUNDE = [];
+    datenFehler = true; // zeigeDeck() sagt es dann ehrlich statt „alles gesehen"
+    if (S.profil) {
+      $("main").innerHTML = '<div class="card deck-leer"><p class="gross">Da klemmt etwas.</p>' +
+        '<p>Die Beispiel-Profile konnten nicht geladen werden.</p>' +
+        '<button class="btn btn-sun" onclick="location.reload()">Neu laden</button></div>';
+      $("nav.leiste").style.display = "";
+      document.documentElement.dataset.bereit = "1";
+      return;
+    }
+  }
+  if (!S.profil && !nurDogwalker()) {
+    // §3.3: ein unterbrochenes Onboarding macht dort weiter, wo es aufhörte.
+    const entwurf = entwurfLaden();
+    // Vorher hing die Wiederherstellung an Hundename ODER Halternamen. Wer Rasse,
+    // Alter, Größe und Dampf ausgefüllt hatte, aber den Namen noch nicht, sah nach
+    // einem Neustart den Willkommensschirm - als wäre die App frisch installiert,
+    // während der Entwurf unangetastet im Speicher lag (Zielnutzer-Fund
+    // Rückkehrerin, schwer). Jetzt zählt JEDE Eingabe.
+    const hatSubstanz = entwurf && Object.entries(entwurf).some(([k, v]) =>
+      k !== "schritt" && k !== "_bearbeiten" && k !== "alterSichtbar" && k !== "_zeit"
+      && (Array.isArray(v) ? v.length > 0 : v !== null && v !== undefined && v !== ""));
+    if (hatSubstanz) zeigeOnboarding(entwurf.schritt === 2 ? 2 : 1, entwurf);
+    else zeigeOnboarding(0);
+  } else {
+    // Ein angefangenes BEARBEITEN überlebt den Neustart genauso wie das
+    // Onboarding. Vorher landete man wieder im Profil-Tab, der Entwurf war weg,
+    // und kein Wort sagte, dass gerade eine Eingabe verworfen wurde
+    // (Zielnutzer-Funde Anja + Kollateralprüfung, 25.08.).
+    const angefangen = entwurfLaden();
+    if (angefangen && angefangen._bearbeiten
+        && Date.now() - (angefangen._zeit || 0) < 12 * 3600 * 1000) {
+      zeigeOnboarding(angefangen.schritt === 2 ? 2 : 1, angefangen);
+      statusBand("Deine angefangene Änderung stand noch offen.");
+    } else {
+      // Ein Entwurf, der älter ist als ein halber Tag (oder gar nicht zum
+      // Bearbeiten gehört), wird still weggeräumt statt mitgeschleppt.
+      if (angefangen) entwurfLoeschen();
+      starteApp();
+    }
+  }
+  // Die Hoehe der Tab-Leiste MESSEN, nicht raten. Der Kartenfuss haelt sich mit
+  // position:sticky darueber, damit die ODbL-Zeile nicht dahinter verschwindet -
+  // und dafuer stand --leiste-h fest auf 62px. Bei 24 px Systemschrift waechst die
+  // Leiste aber auf 68 px, und die Zeile lag wieder zu 20 px darunter (selbst
+  // gemessen, 05.09.: derselbe Fehler eine Ebene tiefer). Eine feste Zahl ueber
+  // etwas zu legen, das mitwaechst, geht nicht gut.
+  const leisteMessen = () => {
+    const n = document.querySelector("nav.leiste");
+    if (!n) return;
+    const h = Math.ceil(n.getBoundingClientRect().height);
+    if (h > 0) document.documentElement.style.setProperty("--leiste-h", h + "px");
+  };
+  leisteMessen();
+  if (typeof ResizeObserver === "function") {
+    const nav = document.querySelector("nav.leiste");
+    // BORDER-BOX beobachten. Standard ist die Content-Box - und die Leiste waechst
+    // bei einem Safe-Area-Rand NUR ums Padding. Der Beobachter schwieg deshalb
+    // genau in dem Fall, fuer den er da ist (selbst gemessen, 05.09.: Leiste 96 px,
+    // --leiste-h blieb auf 62).
+    if (nav) {
+      try { new ResizeObserver(leisteMessen).observe(nav, { box: "border-box" }); }
+      catch { new ResizeObserver(leisteMessen).observe(nav); }
+    }
+  }
+  // Die App laeuft ab iOS 15.0, und die box-Option kennt WebKit erst ab 15.4 -
+  // dort wird sie stillschweigend ignoriert und nur die Content-Box beobachtet.
+  // Gedeckt ist es trotzdem: den Sicherheitsrand gibt es beim Start schon (die
+  // direkte Messung oben), eine Drehung loest resize aus, und eine geaenderte
+  // Systemschrift aendert auch die Content-Box.
+  window.addEventListener("resize", leisteMessen);
+  window.addEventListener("orientationchange", leisteMessen);
+
+  // Bereit-Signal für den Wächter: der erste Render steht. Ohne das Signal riet
+  // der Wächter mit pauschalen Wartezeiten (119 waitForTimeout, ~113 s Schlaf
+  // pro Lauf) - jetzt wartet er auf DIESES Zeichen und legt nur eine kleine
+  // Setzfrist nach. Für die App selbst ist die Zeile wirkungslos.
+  document.documentElement.dataset.bereit = "1";
+})();
