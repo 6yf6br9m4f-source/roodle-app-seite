@@ -4446,7 +4446,9 @@ function zeigeMatches() {
 function badgeMatches() {
   const b = document.getElementById("badge-matches");
   if (!b) return;
-  const n = S.matches && typeof S.matches === "object" ? Object.keys(S.matches).length : 0;
+  // Ohne Gegenüber gibt es keine Matches. Ein alter Stand aus der Zeit mit Beispiel-Profilen zeigte trotzdem
+  // eine „1“ an Matches, bis man den Reiter öffnete (Simulator-Fund 19.10.2026).
+  const n = GEGENUEBER && S.matches && typeof S.matches === "object" ? Object.keys(S.matches).length : 0;
   b.textContent = n > 9 ? "9+" : n > 0 ? String(n) : "";
   b.style.display = n > 0 ? "" : "none";
   // Das Badge steckt im aria-hidden-Emblem - der Zähler muss trotzdem hörbar sein.
@@ -4458,7 +4460,8 @@ function badgeMatches() {
 function badgeChats() {
   const b = document.getElementById("badge-chats");
   if (!b) return;
-  const n = (S.matches && typeof S.matches === "object"
+  // Gezählt wird nur, wenn Chats überhaupt leben (mit Gegenüber oder Dogwalker); in 1.0 ist beides aus.
+  const n = ((GEGENUEBER || DOGWALKER) && S.matches && typeof S.matches === "object"
     ? Object.values(S.matches).filter((mt) => ungelesenZahl(mt) > 0).length : 0)
     + (DOGWALKER ? dwUngelesen() : 0);
   b.textContent = n > 9 ? "9+" : n > 0 ? String(n) : "";
