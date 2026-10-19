@@ -874,6 +874,59 @@ if (!S.chatEntwurf || typeof S.chatEntwurf !== "object" || Array.isArray(S.chatE
 for (const k2 of Object.keys(S.chatEntwurf)) {
   if (typeof S.chatEntwurf[k2] !== "string" || !S.matches[k2]) delete S.chatEntwurf[k2];
 }
+// Geburtsdatum statt Alter (Felix, 19.10.2026: „statt alter bitte geburtstag eingeben lassen“, „und auch beim menschen
+// das gleiche“). Gespeichert wird das Datum (`geburt` beim Hund, `halterGeburt` beim Menschen, ISO „2023-10-19“), das
+// Alter wird daraus beim Laden und Speichern neu gerechnet und steht weiter in `alter` und `halterAlter`. Alles andere
+// (Passung, Karte, Backend) liest diese Zahlen wie bisher. Das Datum verlässt das Gerät nicht; sichtbar bleibt das Alter.
+// Funktionen statt const, weil der Lesestand direkt darunter sie schon braucht.
+const HUND_ALTER_MAX = 25, HALTER_ALTER_MIN = 18, HALTER_ALTER_MAX = 99;
+function geburtLesen(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof s === "string" ? s : "");
+  if (!m) return null;
+  const j = +m[1], mo = +m[2], t = +m[3];
+  const d = new Date(Date.UTC(j, mo - 1, t));
+  // Ein 31.02. rutscht in den März: nur ein Datum, das es wirklich gibt, zählt.
+  if (d.getUTCFullYear() !== j || d.getUTCMonth() !== mo - 1 || d.getUTCDate() !== t) return null;
+  return { j, mo, t };
+}
+// Volle Monate seit der Geburt; null bei Unsinn oder Zukunft. Ein 29.02. wird in Jahren ohne Schalttag am 1. März ein Jahr älter.
+function geburtMonate(s, jetzt = new Date()) {
+  const g = geburtLesen(s);
+  if (!g) return null;
+  let mon = (jetzt.getFullYear() - g.j) * 12 + (jetzt.getMonth() + 1 - g.mo);
+  if (jetzt.getDate() < g.t) mon--;
+  return mon >= 0 ? mon : null;
+}
+const geburtIso = (j, mo, t) => `${String(j).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(t).padStart(2, "0")}`;
+const geburtHeute = (jetzt = new Date()) => geburtIso(jetzt.getFullYear(), jetzt.getMonth() + 1, jetzt.getDate());
+// Heute vor `jahre` Jahren: Untergrenze der Datumsauswahl. Die Prüfung beim Speichern rechnet selbst und ist die Grenze, die gilt.
+const geburtVor = (jahre, jetzt = new Date()) => geburtIso(jetzt.getFullYear() - jahre, jetzt.getMonth() + 1, jetzt.getDate());
+// Das Geburtsdatum eines Hundes gilt, wenn es ein echtes Datum ist, nicht in der Zukunft liegt und höchstens 25 Jahre zurück.
+const hundGeburtGilt = (s, jetzt = new Date()) => { const mon = geburtMonate(s, jetzt); return mon !== null && mon <= HUND_ALTER_MAX * 12; };
+// Das des Menschen: ab 18, bis 99 Jahre und elf Monate.
+const halterGeburtGilt = (s, jetzt = new Date()) => { const mon = geburtMonate(s, jetzt); return mon !== null && mon >= HALTER_ALTER_MIN * 12 && mon < (HALTER_ALTER_MAX + 1) * 12; };
+// Hundealter in Jahren aus dem Datum, auf zwei Stellen: 11 Monate sind 0,92, ein Welpe bleibt kleiner als 1.
+const geburtAlterJahre = (s, jetzt = new Date()) => { const mon = geburtMonate(s, jetzt); return mon === null ? null : Math.round(mon / 12 * 100) / 100; };
+// Alter des Menschen in vollen Jahren aus dem Datum; null, solange das Datum fehlt, nicht stimmt oder unter 18 / über 99 liegt.
+const halterAlterAus = (s, jetzt = new Date()) => halterGeburtGilt(s, jetzt) ? Math.floor(geburtMonate(s, jetzt) / 12) : null;
+// Was am Geburtsdatum des Menschen fehlt oder nicht stimmt, als Eintrag für fehlerZeigen: null heißt in Ordnung.
+function halterGeburtProblem(s, jetzt = new Date()) {
+  if (!s) return ["dein Geburtsdatum"];
+  const mon = geburtMonate(s, jetzt);
+  if (mon === null) return ["Das Geburtsdatum ist kein gültiges Datum oder liegt in der Zukunft - magst du es nochmal prüfen?", "passt"];
+  if (mon < HALTER_ALTER_MIN * 12) return [`${MARKE} ist ab 18 - trag bitte dein echtes Geburtsdatum ein.`, "passt"];
+  if (mon >= (HALTER_ALTER_MAX + 1) * 12) return [`Beim Alter erwarten wir höchstens ${HALTER_ALTER_MAX} Jahre - magst du das Geburtsdatum nochmal prüfen?`, "passt"];
+  return null;
+}
+// Wie das Alter eines Hundes mit Geburtsdatum zu lesen ist: unter einem Jahr in Monaten, damit ein Welpe nicht „0 Jahre“ alt ist.
+function geburtAlterText(s, jetzt = new Date()) {
+  const mon = geburtMonate(s, jetzt);
+  if (mon === null) return null;
+  if (mon < 1) return "unter 1 Monat";
+  if (mon < 12) return mon === 1 ? "1 Monat" : `${mon} Monate`;
+  const j = Math.floor(mon / 12);
+  return j === 1 ? "1 Jahr" : `${j} Jahre`;
+}
 const HUND_FOTOS_MAX = 5; // Obergrenze der Hundefotos im Profil (19.10.2026)
 if (S.profil) {
   const p = S.profil;
@@ -888,6 +941,10 @@ if (S.profil) {
     // "NaN im UI", sondern unescaptes HTML aus localStorage (Injection-Fund).
     p.alter = Number(p.alter); if (!Number.isFinite(p.alter) || p.alter < 0 || p.alter > 25) p.alter = 0;
     p.halterAlter = Number(p.halterAlter); if (!Number.isFinite(p.halterAlter)) p.halterAlter = null;
+    // Mit gültigem Geburtsdatum gilt das daraus gerechnete Alter, bei jedem Start neu. Ein Profil aus der Zeit
+    // vor dem Datum hat keines und behält sein gespeichertes Alter; gefragt wird erst beim nächsten Bearbeiten.
+    if (hundGeburtGilt(p.geburt)) p.alter = geburtAlterJahre(p.geburt); else p.geburt = null;
+    if (halterGeburtGilt(p.halterGeburt)) p.halterAlter = Math.floor(geburtMonate(p.halterGeburt) / 12); else p.halterGeburt = null;
     if (typeof p.rasse !== "string") p.rasse = "";
     if (typeof p.name !== "string") p.name = "";
     p.alterSichtbar = true; // seit 16.10.2026 immer sichtbar, auch für Profile, die es früher verborgen hatten
@@ -920,6 +977,9 @@ const TAGE_KEYS = TAGE.map((t) => t[0]), ZEITEN_KEYS = ZEITEN.map((z) => z[0]);
 {
   const d = S.dogwalker;
   const str = (v) => typeof v === "string" && v.trim();
+  if (d && typeof d === "object" && !Array.isArray(d)) {
+    if (halterGeburtGilt(d.halterGeburt)) d.halterAlter = Math.floor(geburtMonate(d.halterGeburt) / 12); else d.halterGeburt = null;
+  }
   const alter = d && Number(d.halterAlter);
   if (!d || typeof d !== "object" || Array.isArray(d) || !str(d.name) || !str(d.bio)
       || !Number.isFinite(alter) || alter < 18 || alter > 99) S.dogwalker = null;
@@ -1677,8 +1737,9 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
         <div id="f-hundfoto-vorschau" style="margin-top:6px"></div></div>
       <div class="feld"><label for="f-rasse" id="l-rasse">Rasse - oder beste Mischung <span class="pflicht">*</span></label>
         <input id="f-rasse" maxlength="40" value="${esc(entwurf.rasse || "")}" placeholder="Labrador, Mix, Weltklasse-Promenadenmischung …"></div>
-      <div class="feld"><label for="f-alter" id="l-alter">Wie alt? <span class="pflicht">*</span></label>
-        <input id="f-alter" inputmode="decimal" value="${Number.isFinite(entwurf.alter) ? esc(String(entwurf.alter).replace(".", ",")) : ""}" placeholder="in Jahren - 0,5 geht auch"></div>
+      <div class="feld"><label for="f-geburt" id="l-geburt">Geburtsdatum <span class="pflicht">*</span></label>
+        <input type="date" id="f-geburt" min="${geburtVor(HUND_ALTER_MAX)}" max="${geburtHeute()}" value="${geburtLesen(entwurf.geburt) ? esc(entwurf.geburt) : ""}">
+        <p class="klein" style="margin:5px 0 0">Das Alter rechnet ${MARKE} selbst aus. Das Datum bleibt auf diesem Gerät.</p></div>
       <div class="feld"><label id="l-groesse">Größenklasse <span class="pflicht">*</span></label>${chipGruppe("groesse", GROESSEN, entwurf.groesse ? [entwurf.groesse] : [])}</div>
       <div class="feld"><label id="l-energie">Wie viel Dampf? <span class="pflicht">*</span></label>${chipGruppe("energie", ENERGIEN, entwurf.energie ? [entwurf.energie] : [])}</div>
       <div class="feld"><label>Spielt am liebsten … <span class="optional">(so viele du willst)</span></label>${chipGruppe("spiel", SPIEL, entwurf.spiel || [])}
@@ -1704,7 +1765,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     // Der kleine Zauber: sobald der Name da ist, redet die Seite den Hund direkt an.
     const nameLebt = () => {
       const n = $("#f-hund").value.trim();
-      $("#l-alter").innerHTML = (n ? `Wie alt ist ${esc(n)}?` : "Wie alt?") + ' <span class="pflicht">*</span>';
+      $("#l-geburt").innerHTML = (n ? `Wann ist ${esc(n)} geboren?` : "Geburtsdatum") + ' <span class="pflicht">*</span>';
       $("#l-energie").innerHTML = (n ? `Wie viel Dampf hat ${esc(n)}?` : "Wie viel Dampf?") + ' <span class="pflicht">*</span>';
       // Bio-Label und Anfangs-Chips reden denselben Hund an. Vorher stand über
       // dem Feld schon „Balu" und im Chip darunter noch „Sein größtes Laster" -
@@ -1735,9 +1796,10 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     }
     const sammel1 = () => ({ ...entwurf, schritt: 1,
       hund: $("#f-hund").value.trim(), rasse: $("#f-rasse").value.trim(),
-      // Nur parsen, wenn etwas dasteht (Flotten-Fund): parseFloat("") ist NaN, und
-      // NaN überlebt `??` beim Rendern - nach Zurück stand wörtlich "NaN" im Feld.
-      alter: $("#f-alter").value ? parseFloat(String($("#f-alter").value).replace(",", ".")) : null,
+      // Das Datum im Entwurf ist, was im Feld steht; das Alter wird daraus gerechnet und ist null, solange das
+      // Datum fehlt, in der Zukunft liegt oder kein Datum ist (nie NaN im Entwurf).
+      geburt: $("#f-geburt").value || null,
+      alter: geburtAlterJahre($("#f-geburt").value),
       groesse: chipsLesen(m, "groesse")[0] || null, energie: chipsLesen(m, "energie")[0] || null,
       spiel: chipsLesen(m, "spiel"), spielFrei: $("#f-spielfrei") ? $("#f-spielfrei").value.slice(0, 60) : "", vertraeglich: chipsLesen(m, "vertraeglich"),
       hundGeschlecht: chipsLesen(m, "hundgeschlecht")[0] || null,
@@ -1792,8 +1854,9 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
       if (!d.kastriert) probleme.push(['[data-chips="kastriert"]', "die Angabe zur Kastration"]);
       if (!d.hundFoto) probleme.push(["#f-hundfoto", "ein Foto"]);
       if (!d.rasse) probleme.push(["#f-rasse", "die Rasse"]);
-      if (!Number.isFinite(d.alter)) probleme.push(["#f-alter", "das Alter"]);
-      else if (d.alter < 0 || d.alter > 25) probleme.push(["#f-alter", "Beim Alter erwarten wir 0 bis 25 Jahre - magst du das nochmal prüfen?", "passt"]);
+      if (!d.geburt) probleme.push(["#f-geburt", "das Geburtsdatum"]);
+      else if (geburtMonate(d.geburt) === null) probleme.push(["#f-geburt", "Das Geburtsdatum ist kein gültiges Datum oder liegt in der Zukunft - magst du es nochmal prüfen?", "passt"]);
+      else if (!hundGeburtGilt(d.geburt)) probleme.push(["#f-geburt", `Beim Alter erwarten wir 0 bis ${HUND_ALTER_MAX} Jahre - magst du das Geburtsdatum nochmal prüfen?`, "passt"]);
       if (!d.groesse) probleme.push(['[data-chips="groesse"]', "die Größenklasse"]);
       if (!d.energie) probleme.push(['[data-chips="energie"]', "der Dampf"]);
       if (probleme.length) { fehlerZeigen(m, probleme); return; }
@@ -1821,9 +1884,9 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
       : "Am anderen Ende der Leine steht ein Mensch - ohne dich läuft hier nichts."}</p>
     <div class="feld"><label for="f-name">Wer hält ${entwurf.hund ? esc(gen(entwurf.hund)) : "deinem Hund die"} Leine? <span class="pflicht">*</span></label>
       <input id="f-name" maxlength="30" value="${esc(entwurf.name || "")}" placeholder="Dein Vorname reicht"></div>
-    <div class="feld"><label for="f-halteralter">Dein Alter <span class="pflicht">*</span></label>
-      <input id="f-halteralter" inputmode="numeric" value="${esc(entwurf.halterAlter ?? "")}" placeholder="${MARKE} ist ab 18">
-      <p class="klein" style="margin:5px 0 0">Steht auf eurer Karte, damit sich Gleichaltrige leichter finden.</p></div>
+    <div class="feld"><label for="f-halter-geburt">Dein Geburtsdatum <span class="pflicht">*</span></label>
+      <input type="date" id="f-halter-geburt" min="${geburtVor(HALTER_ALTER_MAX + 1)}" max="${geburtVor(HALTER_ALTER_MIN)}" value="${halterGeburtGilt(entwurf.halterGeburt) ? esc(entwurf.halterGeburt) : ""}">
+      <p class="klein" style="margin:5px 0 0">${MARKE} ist ab 18. Auf eurer Karte steht dein Alter, damit sich Gleichaltrige leichter finden, das Datum bleibt auf diesem Gerät.</p></div>
     <div class="feld"><label for="f-bio">Kurz gesagt: Wer seid ihr? <span class="pflicht">*</span></label>
       <input id="f-bio" maxlength="120" value="${esc(entwurf.bio || "")}" placeholder="Neu in ${esc(entwurf.viertel || VIERTEL_VON(stadtWahl)[0])}, ${hn} liebt lange Runden und ich guten Kaffee."></div>
     <div class="feld"><label for="f-foto">Ein Foto von dir <span class="optional">(kannst du später nachreichen)</span></label>
@@ -1928,8 +1991,9 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
   });
   let fotoEntwurf = entwurf.foto || null;
   const sammel2 = () => ({ ...entwurf, schritt: 2,
-    name: $("#f-name").value.trim(), 
-    halterAlter: $("#f-halteralter").value ? parseInt($("#f-halteralter").value, 10) : null,
+    name: $("#f-name").value.trim(),
+    halterGeburt: $("#f-halter-geburt").value || null,
+    halterAlter: halterAlterAus($("#f-halter-geburt").value),
     alterSichtbar: true,
     bio: $("#f-bio").value.trim(), foto: fotoEntwurf,
     stadt: stadtWahl,
@@ -1949,7 +2013,8 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
   // nicht entwurf.stadt: die Wahl von eben steht noch nicht im Entwurf.
   $("#zurueck").onclick = () => zeigeOnboarding(1, { ...entwurf, stadt: stadtWahl,
     name: $("#f-name").value.trim() || entwurf.name,
-    halterAlter: $("#f-halteralter").value ? parseInt($("#f-halteralter").value, 10) : entwurf.halterAlter,
+    halterGeburt: $("#f-halter-geburt").value || entwurf.halterGeburt || null,
+    halterAlter: halterAlterAus($("#f-halter-geburt").value) ?? entwurf.halterAlter ?? null,
     alterSichtbar: true,
     bio: $("#f-bio").value.trim() || entwurf.bio,
     foto: fotoEntwurf,
@@ -1957,7 +2022,8 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     zeiten: chipsLesen(m, "zeiten").length ? chipsLesen(m, "zeiten") : entwurf.zeiten });
   $("#fertig").onclick = () => {
     const name = $("#f-name").value.trim();
-    const halterAlter = parseInt($("#f-halteralter").value, 10);
+    const halterGeburt = $("#f-halter-geburt").value;
+    const halterAlter = halterAlterAus(halterGeburt);
     const bio = $("#f-bio").value.trim();
     // Aus dem FELD lesen, nicht aus dem eingefrorenen Entwurf: der Entwurf kennt
     // nur den Stand von Schritt 1, die Stadt wird aber hier gewählt. Genau so ist
@@ -1971,22 +2037,21 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     // §3.2(b) der Investoren-Vorgabe: Alter ist PFLICHT (18+-Gating). Seit 16.10.2026
     // steht es immer auf der Karte (Felix: „alter nicht privat machbar“), der Schalter ist weg.
     // Meldung passt für beide Richtungen (Flotten-Fund: 100 bekam "ab 18" erklärt).
-    if (!Number.isFinite(halterAlter)) probleme.push(["#f-halteralter", "dein Alter"]);
-    else if (halterAlter < 18) probleme.push(["#f-halteralter", `${MARKE} ist ab 18 - trag bitte dein echtes Alter ein.`, "passt"]);
-    else if (halterAlter > 99) probleme.push(["#f-halteralter", "Beim Alter erwarten wir eine Zahl bis 99 - magst du das nochmal prüfen?", "passt"]);
+    const gebProblem = halterGeburtProblem(halterGeburt);
+    if (gebProblem) probleme.push(["#f-halter-geburt", ...gebProblem]);
     if (!bio) probleme.push(["#f-bio", "ein Satz über euch"]);
     if (!viertel) probleme.push(['[data-chips="viertel"]', "euer Viertel"]);
     if (probleme.length) { fehlerZeigen(m, probleme); return; }
     // VOR dem Setzen merken: danach gibt es immer ein Profil, und jeder Erstnutzer
     // sähe sonst die Umzugs-Meldung.
     const hatteSchonEinProfil = !!S.profil;
-    S.profil = { hund: entwurf.hund, rasse: entwurf.rasse, alter: entwurf.alter,
+    S.profil = { hund: entwurf.hund, rasse: entwurf.rasse, alter: entwurf.alter, geburt: entwurf.geburt || null,
       groesse: entwurf.groesse, energie: entwurf.energie, spiel: entwurf.spiel || [],
       vertraeglich: entwurf.vertraeglich || [],
       hundGeschlecht: entwurf.hundGeschlecht || null, kastriert: entwurf.kastriert || null,
       hundFotos: Array.isArray(entwurf.hundFotos) ? entwurf.hundFotos.filter((f) => typeof f === "string" && f).slice(0, HUND_FOTOS_MAX) : (entwurf.hundFoto ? [entwurf.hundFoto] : []),
       hundFoto: entwurf.hundFoto || null, hundBio: String(entwurf.hundBio || "").trim().slice(0, 200), spielFrei: String(entwurf.spielFrei || "").trim().slice(0, 60), name,
-      halterAlter, alterSichtbar: true,
+      halterAlter, halterGeburt, alterSichtbar: true,
       bio, foto: fotoEntwurf, viertel, zeiten };
     // Ein Stadtwechsel legt Matches, Chats, Wischer, Zusagen und die Rückschau der
     // alten Stadt beiseite und holt die der neuen hervor. Gelöscht wird nichts.
@@ -4272,6 +4337,7 @@ function gassiSektion() {
               <br><span class="klein">Ortskenntnis, keine amtliche Auskunft - Schilder vor Ort gelten.</span></div>` : ""}
           </div>
         </details>
+        ${highlightsBlock(r)}
       </div>
       ${gassiPlanZeit
         ? `<button class="btn btn-sun" style="width:100%;margin-top:11px" id="gassi-vormerken">Für ${esc(L(GASSI_ZEITEN, gassiPlanZeit))} vormerken</button>
@@ -5241,8 +5307,8 @@ function zeigeDogwalkerAnmeldung(entwurf = {}) {
       : "Du brauchst keinen Hund. Dein Profil bleibt auf diesem Gerät; für andere sichtbar wird es erst mit echten Nachbarn."}</p>
     <div class="feld"><label for="dw-name">Wie heißt du? <span class="pflicht">*</span></label>
       <input id="dw-name" maxlength="30" value="${esc(entwurf.name || "")}" placeholder="Dein Vorname reicht"></div>
-    <div class="feld"><label for="dw-alter">Dein Alter <span class="pflicht">*</span></label>
-      <input id="dw-alter" inputmode="numeric" value="${esc(entwurf.halterAlter ?? "")}" placeholder="${MARKE} ist ab 18"></div>
+    <div class="feld"><label for="dw-geburt">Dein Geburtsdatum <span class="pflicht">*</span></label>
+      <input type="date" id="dw-geburt" min="${geburtVor(HALTER_ALTER_MAX + 1)}" max="${geburtVor(HALTER_ALTER_MIN)}" value="${halterGeburtGilt(entwurf.halterGeburt) ? esc(entwurf.halterGeburt) : ""}"></div>
     <div class="feld"><label for="dw-stadt">Deine Stadt <span class="pflicht">*</span></label>
       <select id="dw-stadt">${staedte.map((k) => `<option value="${esc(k)}"${k === stadt0 ? " selected" : ""}>${esc(STAEDTE[k].name)}</option>`).join("")}</select></div>
     <div class="feld"><label for="dw-bio">Kurz gesagt: Wer bist du? <span class="pflicht">*</span></label>
@@ -5268,17 +5334,17 @@ function zeigeDogwalkerAnmeldung(entwurf = {}) {
   m.addEventListener("input", (e) => fehlerRaeumen(e.target), { signal: obListener.signal });
   $("#dw-fertig").onclick = () => {
     const name = $("#dw-name").value.trim();
-    const halterAlter = parseInt($("#dw-alter").value, 10);
+    const halterGeburt = $("#dw-geburt").value;
+    const halterAlter = halterAlterAus(halterGeburt);
     const bio = $("#dw-bio").value.trim();
     const probleme = [];
     if (!name) probleme.push(["#dw-name", "dein Vorname"]);
-    if (!Number.isFinite(halterAlter)) probleme.push(["#dw-alter", "dein Alter"]);
-    else if (halterAlter < 18) probleme.push(["#dw-alter", `${MARKE} ist ab 18 - trag bitte dein echtes Alter ein.`, "passt"]);
-    else if (halterAlter > 99) probleme.push(["#dw-alter", "Beim Alter erwarten wir eine Zahl bis 99 - magst du das nochmal prüfen?", "passt"]);
+    const gebProblem = halterGeburtProblem(halterGeburt);
+    if (gebProblem) probleme.push(["#dw-geburt", ...gebProblem]);
     if (!bio) probleme.push(["#dw-bio", "ein Satz über dich"]);
     if (probleme.length) { fehlerZeigen(m, probleme); return; }
     const zielStadt = STAEDTE[$("#dw-stadt").value] ? $("#dw-stadt").value : STADT_STANDARD;
-    S.dogwalker = { name, halterAlter, bio: bio.slice(0, 200), foto, tage: chipsLesen(m, "dwtage"), zeiten: chipsLesen(m, "dwzeiten") };
+    S.dogwalker = { name, halterAlter, halterGeburt, bio: bio.slice(0, 200), foto, tage: chipsLesen(m, "dwtage"), zeiten: chipsLesen(m, "dwzeiten") };
     // Mit Hundeprofil bleibt die Stadt des Profils; ohne eines gilt die hier gewählte.
     if (!S.profil) S.stadt = zielStadt;
     else if (zielStadt !== S.stadt) stadtWechseln(zielStadt);
@@ -5311,6 +5377,69 @@ function zeigeDogwalkerProfil() {
     localStorage.removeItem("roodle-app"); entwurfLoeschen(); location.reload();
   };
   m.appendChild(ende);
+}
+
+// ---------- Highlights der Route ----------
+// Felix, 19.10.2026: „bei den gassirunden sollen unbedingt die highlights der route angezeigt werden … nur echte angaben“.
+// Die Einträge stehen von Hand gepflegt in assets/highlights.js (Stadt, Runde, Name, Art, Lage als Breite und Länge, https-Webseite,
+// Quelle, Prüfdatum, optional ein Satz zu Hunden, den die Quelle selbst sagt). Die App prüft jeden Eintrag beim Anzeigen
+// noch einmal: ein Feld fehlt, die Art ist unbekannt, oder der Punkt liegt mehr als HL_MAX_ABSTAND_M von der Linie der
+// Runde entfernt, dann wird er nicht gezeigt. Höchstens HL_MAX je Runde, gewählt nach Nähe zur Linie. Hat eine Runde keinen
+// gültigen Eintrag, steht dort gar nichts: kein Kasten, kein Platzhalter. Keine Fotos, keine Zahl, kein Punkt fürs Besuchen.
+const HL_ARTEN = { aussicht: "Aussichtspunkt", wiese: "Hundewiese", wasser: "Wasserstelle", denkmal: "Denkmal",
+  einkehr: "Einkehr", natur: "Naturdenkmal", bauwerk: "Bauwerk" };
+const HL_MAX_ABSTAND_M = 60;
+const HL_MAX = 5;
+const hlGueltig = (h) => !!h && typeof h === "object"
+  && ["runde", "name", "quelle"].every((k) => typeof h[k] === "string" && h[k].trim())
+  && !!STAEDTE[h.stadt]
+  && Object.prototype.hasOwnProperty.call(HL_ARTEN, h.art)
+  && Number.isFinite(h.lat) && Number.isFinite(h.lon) && Math.abs(h.lat) <= 90 && Math.abs(h.lon) <= 180
+  && typeof h.web === "string" && /^https:\/\/[^\s"<>]+$/.test(h.web)
+  && typeof h.geprueft === "string" && /^\d{4}-\d{2}-\d{2}$/.test(h.geprueft)
+  && (h.hund === undefined || (typeof h.hund === "string" && !!h.hund.trim()));
+// Kürzester Abstand eines Punktes zur Linie (Meter, auf ebener Näherung) und die Stelle auf der Linie als Anteil 0 bis 1.
+function hlAbstand(punkte, lat, lon) {
+  if (!Array.isArray(punkte) || punkte.length < 2) return null;
+  const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540;
+  let best = Infinity, bestPos = 0, lauf = 0;
+  for (let i = 1; i < punkte.length; i++) {
+    const a = punkte[i - 1], b = punkte[i];
+    if (!Array.isArray(a) || !Array.isArray(b) || ![a[0], a[1], b[0], b[1]].every(Number.isFinite)) return null;
+    const ax = (a[1] - lon) * kx, ay = (a[0] - lat) * ky, bx = (b[1] - lon) * kx, by = (b[0] - lat) * ky;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, seg = Math.sqrt(l2);
+    const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < best) { best = d; bestPos = lauf + t * seg; }
+    lauf += seg;
+  }
+  return lauf > 0 ? { meter: best, anteil: bestPos / lauf } : null;
+}
+function hlListe(r) {
+  const d = (typeof window !== "undefined" && window.HIGHLIGHTS) || {};
+  return (Array.isArray(d.eintraege) ? d.eintraege : [])
+    .filter((h) => hlGueltig(h) && h.stadt === S.stadt && h.runde === (r && r.key))
+    .map((h) => ({ h, a: hlAbstand(r.punkte, h.lat, h.lon) }))
+    .filter((x) => x.a && x.a.meter <= HL_MAX_ABSTAND_M)
+    .sort((x, y) => x.a.meter - y.a.meter)
+    .slice(0, HL_MAX)
+    .sort((x, y) => x.a.anteil - y.a.anteil);
+}
+function highlightsBlock(r) {
+  const liste = hlListe(r);
+  if (!liste.length) return "";
+  const wo = (an) => an < 1 / 3 ? "im ersten Drittel der Linie" : an < 2 / 3 ? "in der Mitte der Linie" : "im letzten Drittel der Linie";
+  const ab = (m) => m < 10 ? "direkt an der Linie" : `etwa ${Math.round(m / 10) * 10} m von der Linie`;
+  return `<div data-highlights style="margin:11px 0 0">
+    <p class="caps" style="margin:0 0 5px">Highlights an der Route</p>
+    ${liste.map(({ h, a }) => `<article data-highlight style="margin:0 0 8px">
+      <p style="margin:0;font-size:0.9375rem"><b>${esc(h.name)}</b> <span class="chip" style="pointer-events:none;font-size:0.7188rem;padding:2px 8px;min-height:0">${esc(HL_ARTEN[h.art])}</span></p>
+      <p class="klein" style="margin:2px 0 0">${esc(wo(a.anteil))}, ${esc(ab(a.meter))}</p>
+      ${h.hund ? `<p class="klein" style="margin:2px 0 0"><b>Hunde:</b> ${esc(h.hund)}</p>` : ""}
+      <p class="klein" style="margin:2px 0 0">Quelle: <a href="${esc(h.web)}" target="_blank" rel="noopener" data-highlight-quelle style="color:var(--ink)">${esc(h.quelle)}</a> · geprüft am ${esc(datumDe(h.geprueft))}</p>
+    </article>`).join("")}
+    <p class="klein" style="margin:0">Nur Angaben mit Quelle. Die Lage ist aus dem Kartenpunkt berechnet, Schilder vor Ort gelten.</p>
+  </div>`;
 }
 
 // ---------- Hundeschulen ----------
@@ -5513,7 +5642,7 @@ function zeigeProfil() {
     <div class="vorschau">
       <div class="foto${vorschauFoto ? "" : " ohne-bild"}">${vorschauFoto ? `<img src="${esc(vorschauFoto)}" alt="${esc(p.hund)}">` : `<div class="leer">Foto folgt</div>`}
         <div class="oben"><span class="beispiel">${GEGENUEBER ? "So sehen andere euch" : "Eure Karte"}</span></div>
-        <div class="unten"><h2 class="disp">${esc(p.hund)} (${esc(fmtAlter(p.alter))}) & ${esc(p.name)}${p.halterAlter && p.alterSichtbar !== false ? ` (${p.halterAlter})` : ""}</h2>
+        <div class="unten"><h2 class="disp">${esc(p.hund)} (${esc((p.geburt && geburtAlterText(p.geburt)) || fmtAlter(p.alter))}) & ${esc(p.name)}${p.halterAlter && p.alterSichtbar !== false ? ` (${p.halterAlter})` : ""}</h2>
         <p>${esc(p.rasse)} · ${esc(L(GROESSEN, p.groesse))} - ${esc(p.viertel)}</p></div>
       </div>
     </div>
