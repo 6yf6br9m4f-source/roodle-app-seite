@@ -1,0 +1,556 @@
+/* roodle Backend-Anbindung für Version 1.1 (Felix, 18.10.2026: „jo supabase klingt gut“).
+ *
+ * Version 1.0 lädt diese Datei NICHT: index.html verweist nicht auf sie, und eine Prüfung hält das fest. Erst die
+ * 1.1-Auslieferung nimmt backend-konfig.js, backend.js und konto.js in index.html auf (backend/BAUPLAN-1.1.md).
+ *
+ * Kein Fremdpaket. Die Datei spricht Supabase über zwei Browser-Funktionen: fetch (Anmeldung, Datenbank, Fotos) und
+ * WebSocket (neue Nachrichten ohne Neuladen). Alles, was von außen kommt, wird hineingereicht (fetch, WebSocket, Speicher,
+ * Uhr), damit die Prüfung gegen eine Attrappe des Servers läuft und kein Test das echte Netz berührt.
+ *
+ * Grundsätze:
+ * - Nur Project URL und öffentlicher Schlüssel (anon oder publishable). Ein geheimer Schlüssel (service_role, sb_secret_)
+ *   wird abgelehnt, bevor irgendetwas gesendet wird.
+ * - Ehrlich offline: Lesen von Matches, Chats und eigenem Profil zeigt den letzten Stand MIT Zeitstempel und dem Vermerk
+ *   offline. Entdecken wird nie aus dem Speicher gezeigt. Schreiben wird nie still in eine Warteschlange gelegt: es
+ *   wirft den Fehler "offline", die Oberfläche zeigt „nicht gesendet“ und bietet erneutes Senden an.
+ * - Fairness: Geschlecht, Rasse und Aussehen sind Profilangaben und fließen nirgends in eine Auswahl ein. Die Auswahl
+ *   hier filtert nur nach Stadt und danach, wen man schon gewufft hat.
+ * - Humane Technik: höchstens 25 Profile je Abruf (das Tageslimit der App), keine Lesebestätigung, keine Zähler.
+ */
+"use strict";
+(function (wurzel) {
+  const SITZUNG_KEY = "roodle-sitzung";
+  const ZWISCHEN_KEY = "roodle-zwischen";
+  const MAX_ENTDECKEN = 25;
+  const MELDEGRUENDE = ["belaestigung", "unangemessen", "fake", "gefahr", "anderes"];
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const FOTO_PFAD = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
+  // Dieselben Listen wie in app.js und im Schema (check-Bedingungen in backend/schema.sql).
+  const ERLAUBT = {
+    groesse: ["klein", "mittel", "gross", "sehr_gross"],
+    energie: ["niedrig", "mittel", "hoch"],
+    geschlecht: ["ruede", "huendin"],
+    kastriert: ["ja", "nein"],
+    zeiten: ["frueh", "vormittag", "mittag", "nachmittag", "abend", "flexibel"],
+    spiel: ["apportieren", "nachjagen", "zerren", "raufen", "schnueffeln", "solo"],
+    vertraeglich: ["andere_hunde", "kinder", "katzen", "menschen", "freilauf", "vorsichtig", "aehnliche_groesse"],
+  };
+  // Die Spalten, die die App liest. Eine Prüfung vergleicht diese Listen mit schema.sql und schema-002.
+  const PROFIL_SPALTEN = ["id", "vorname", "alter_jahre", "stadt", "viertel", "ueber_mich", "zeiten", "hund_name", "hund_rasse",
+    "hund_alter", "hund_groesse", "hund_energie", "hund_geschlecht", "hund_kastriert", "hund_spiel", "hund_vertraeglich",
+    "hund_foto", "foto", "sichtbar", "erstellt", "geaendert", "hund_bio", "spiel_frei", "alter_sichtbar"];
+
+  class BackendFehler extends Error {
+    // art: offline, abgemeldet, abgelehnt, ungueltig, zu_oft, server, nicht_konfiguriert
+    constructor(art, text, status) { super(text); this.name = "BackendFehler"; this.art = art; this.status = status || 0; }
+  }
+
+  function rolleAusSchluessel(k) {
+    const t = String(k || "").split(".");
+    if (t.length !== 3) return null;
+    try { return JSON.parse(atob(t[1].replace(/-/g, "+").replace(/_/g, "/"))).role || null; } catch { return null; }
+  }
+  // Nur ein öffentlicher Schlüssel geht durch. Alles andere, auch Unbekanntes, wird abgelehnt.
+  function schluesselErlaubt(k) {
+    const s = String(k || "");
+    if (!s || s.startsWith("sb_secret_")) return false;
+    if (s.startsWith("sb_publishable_")) return true;
+    return rolleAusSchluessel(s) === "anon";
+  }
+  function urlErlaubt(u) {
+    try {
+      const x = new URL(String(u));
+      const lokal = x.hostname === "127.0.0.1" || x.hostname === "localhost";
+      return x.protocol === "https:" || (x.protocol === "http:" && lokal);
+    } catch { return false; }
+  }
+
+  const text = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  const liste = (v, erlaubt) => (Array.isArray(v) ? v : []).filter((x) => erlaubt.includes(x));
+
+  // App-Profil (S.profil in app.js) zu einer Zeile der Tabelle profile.
+  function profilZuZeile(p, stadt, id, stand) {
+    const hundAlter = Number(p && p.alter);
+    return {
+      id,
+      vorname: text(p.name, 40),
+      alter_jahre: Math.round(Number(p.halterAlter)),
+      stadt: String(stadt || ""),
+      viertel: text(p.viertel, 60),
+      ueber_mich: text(p.bio, 500),
+      zeiten: liste(p.zeiten, ERLAUBT.zeiten),
+      hund_name: text(p.hund, 40),
+      hund_rasse: text(p.rasse, 60),
+      hund_alter: Number.isFinite(hundAlter) ? Math.min(30, Math.max(0, Math.round(hundAlter))) : null,
+      hund_groesse: p.groesse,
+      hund_energie: p.energie,
+      hund_geschlecht: p.hundGeschlecht,
+      hund_kastriert: p.kastriert,
+      hund_spiel: liste(p.spiel, ERLAUBT.spiel),
+      hund_vertraeglich: liste(p.vertraeglich, ERLAUBT.vertraeglich),
+      hund_bio: text(p.hundBio, 200),
+      spiel_frei: text(p.spielFrei, 60),
+      alter_sichtbar: p.alterSichtbar !== false,
+      sichtbar: true,
+      geaendert: stand,
+    };
+  }
+  // Was fehlt, damit die Zeile die Regeln der Datenbank erfüllt. Leer heißt: kann gesendet werden.
+  function profilProbleme(z) {
+    const f = [];
+    if (!z.vorname) f.push("dein Vorname");
+    if (!(z.alter_jahre >= 18 && z.alter_jahre <= 99)) f.push("dein Alter (ab 18)");
+    if (!/^[a-z0-9-]{2,60}$/.test(z.stadt)) f.push("deine Stadt");
+    if (!z.viertel) f.push("euer Viertel");
+    if (!z.hund_name) f.push("der Name deines Hundes");
+    if (!ERLAUBT.groesse.includes(z.hund_groesse)) f.push("die Größe deines Hundes");
+    if (!ERLAUBT.energie.includes(z.hund_energie)) f.push("die Energie deines Hundes");
+    if (!ERLAUBT.geschlecht.includes(z.hund_geschlecht)) f.push("Rüde oder Hündin");
+    if (!ERLAUBT.kastriert.includes(z.hund_kastriert)) f.push("kastriert oder nicht");
+    return f;
+  }
+  // Zeile der Tabelle zurück ins Format der App. Die Fotos sind Pfade im Speicher; die Oberfläche lädt sie nach.
+  function zeileZuProfil(z) {
+    return {
+      hund: z.hund_name, rasse: z.hund_rasse || "", alter: z.hund_alter, groesse: z.hund_groesse, energie: z.hund_energie,
+      spiel: z.hund_spiel || [], vertraeglich: z.hund_vertraeglich || [], hundGeschlecht: z.hund_geschlecht,
+      kastriert: z.hund_kastriert, hundFoto: null, hundBio: z.hund_bio || "", spielFrei: z.spiel_frei || "",
+      name: z.vorname, halterAlter: z.alter_jahre, alterSichtbar: z.alter_sichtbar !== false, bio: z.ueber_mich || "",
+      foto: null, viertel: z.viertel, zeiten: z.zeiten || [],
+      _fotoPfade: { hund: z.hund_foto || null, mensch: z.foto || null }, _stadt: z.stadt,
+    };
+  }
+
+  function bytesAusDataUrl(d) {
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(d || ""));
+    if (!m) return null;
+    const roh = atob(m[2]);
+    if (roh.length > 6 * 1024 * 1024) return null;
+    const b = new Uint8Array(roh.length);
+    for (let i = 0; i < roh.length; i++) b[i] = roh.charCodeAt(i);
+    return { bytes: b, typ: m[1] };
+  }
+  function dataUrlAusBytes(bytes, typ) {
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return `data:${typ};base64,${btoa(s)}`;
+  }
+
+  function erzeuge(opt) {
+    const o = opt || {};
+    if (!urlErlaubt(o.url)) throw new BackendFehler("nicht_konfiguriert", "Die Adresse des Servers fehlt oder ist nicht https.");
+    if (!schluesselErlaubt(o.anonKey)) throw new BackendFehler("nicht_konfiguriert", "Der Schlüssel ist kein öffentlicher Schlüssel.");
+    const url = new URL(o.url).origin;
+    const anonKey = o.anonKey;
+    const holen = o.fetch || (typeof fetch === "function" ? fetch.bind(wurzel) : null);
+    const WS = o.WebSocket || (typeof WebSocket === "function" ? WebSocket : null);
+    const speicher = o.speicher || (typeof localStorage !== "undefined" ? localStorage : null);
+    const jetzt = o.jetzt || (() => Date.now());
+    const zeit = o.zeit || { setTimeout: (f, t) => setTimeout(f, t), clearTimeout: (x) => clearTimeout(x), setInterval: (f, t) => setInterval(f, t), clearInterval: (x) => clearInterval(x) };
+
+    // ---------- Status ----------
+    let verbindung = "ungeprueft";
+    const hoerer = new Set();
+    function statusSetzen(neu) {
+      if (neu === verbindung) return;
+      verbindung = neu;
+      hoerer.forEach((f) => { try { f(neu); } catch { /* ein Zuhörer darf den Rest nicht stoppen */ } });
+    }
+
+    // ---------- Sitzung ----------
+    let sitzung = null;
+    function sitzungLesen() {
+      try {
+        const s = JSON.parse(speicher ? speicher.getItem(SITZUNG_KEY) : null);
+        if (s && typeof s.access === "string" && typeof s.refresh === "string" && Number.isFinite(s.ablauf)
+          && s.nutzer && UUID.test(s.nutzer.id)) return { access: s.access, refresh: s.refresh, ablauf: s.ablauf, nutzer: { id: s.nutzer.id, email: String(s.nutzer.email || "") } };
+      } catch { /* kaputter Eintrag zählt als keine Sitzung */ }
+      return null;
+    }
+    function sitzungSetzen(s) {
+      sitzung = s;
+      if (speicher) { if (s) speicher.setItem(SITZUNG_KEY, JSON.stringify(s)); else speicher.removeItem(SITZUNG_KEY); }
+    }
+    sitzung = sitzungLesen();
+
+    // ---------- Zwischenspeicher (nur für den Offline-Fall, nur drei Arten von Daten) ----------
+    function zwischenLesen() {
+      try {
+        const z = JSON.parse(speicher ? speicher.getItem(ZWISCHEN_KEY) : null);
+        if (z && sitzung && z.nutzer === sitzung.nutzer.id && z.eintraege && typeof z.eintraege === "object") return z;
+      } catch { /* leer */ }
+      return { nutzer: sitzung ? sitzung.nutzer.id : null, eintraege: {} };
+    }
+    function zwischenSchreiben(schluessel, daten) {
+      if (!speicher || !sitzung) return;
+      const z = zwischenLesen();
+      z.eintraege[schluessel] = { zeit: new Date(jetzt()).toISOString(), daten };
+      try { speicher.setItem(ZWISCHEN_KEY, JSON.stringify(z)); } catch { /* Speicher voll: dann eben ohne Zwischenstand */ }
+    }
+    function zwischenLeeren(schluessel) {
+      if (!speicher) return;
+      if (!schluessel) return speicher.removeItem(ZWISCHEN_KEY);
+      const z = zwischenLesen(); delete z.eintraege[schluessel];
+      speicher.setItem(ZWISCHEN_KEY, JSON.stringify(z));
+    }
+    async function mitStand(schluessel, hole) {
+      try {
+        const daten = await hole();
+        zwischenSchreiben(schluessel, daten);
+        return { daten, offline: false, stand: null };
+      } catch (e) {
+        if (e instanceof BackendFehler && e.art === "offline") {
+          const c = zwischenLesen().eintraege[schluessel];
+          if (c) return { daten: c.daten, offline: true, stand: c.zeit };
+        }
+        throw e;
+      }
+    }
+
+    // ---------- Anfragen ----------
+    async function jsonSicher(r) {
+      const t = await r.text();
+      if (!t) return null;
+      try { return JSON.parse(t); } catch { return null; }
+    }
+    async function roh(methode, pfad, a) {
+      if (!holen) throw new BackendFehler("nicht_konfiguriert", "Kein Netzzugang in dieser Umgebung.");
+      const k = { apikey: anonKey, Authorization: "Bearer " + (a.token || (sitzung && sitzung.access) || anonKey) };
+      let body;
+      if (a.bytes) { body = a.bytes; k["Content-Type"] = a.typ || "application/octet-stream"; }
+      else if (a.body !== undefined) { body = JSON.stringify(a.body); k["Content-Type"] = "application/json"; }
+      Object.assign(k, a.kopf || {});
+      const q = a.query ? "?" + new URLSearchParams(a.query).toString() : "";
+      let r;
+      try { r = await holen(url + pfad + q, { method: methode, headers: k, body }); }
+      catch { statusSetzen("offline"); throw new BackendFehler("offline", "Keine Verbindung."); }
+      statusSetzen("online");
+      if (a.antwort === "bytes" && r.ok) return { status: r.status, ok: true, daten: new Uint8Array(await r.arrayBuffer()) };
+      return { status: r.status, ok: r.ok, daten: await jsonSicher(r) };
+    }
+    function fehlerAus(r) {
+      const d = r.daten || {};
+      const meldung = String(d.message || d.msg || d.error_description || d.error || "Das hat nicht geklappt.").slice(0, 200);
+      if (r.status === 401) return new BackendFehler("abgemeldet", "Bitte melde dich neu an.", 401);
+      if (r.status === 403) return new BackendFehler("abgelehnt", "Das ist nicht erlaubt.", 403);
+      if (r.status === 429) return new BackendFehler("zu_oft", "Zu viele Versuche, bitte warte kurz.", 429);
+      if (r.status === 400 || r.status === 404 || r.status === 409 || r.status === 422) return new BackendFehler("ungueltig", meldung, r.status);
+      return new BackendFehler("server", "Der Server hat gerade ein Problem.", r.status);
+    }
+    let erneuernLaeuft = null;
+    function erneuern() {
+      if (!sitzung) return Promise.reject(new BackendFehler("abgemeldet", "Bitte melde dich an.", 401));
+      if (erneuernLaeuft) return erneuernLaeuft;
+      erneuernLaeuft = (async () => {
+        try {
+          const r = await roh("POST", "/auth/v1/token", { query: { grant_type: "refresh_token" }, body: { refresh_token: sitzung.refresh }, token: anonKey });
+          if (!r.ok) {
+            if (r.status === 400 || r.status === 401) { sitzungSetzen(null); zwischenLeeren(); throw new BackendFehler("abgemeldet", "Bitte melde dich neu an.", 401); }
+            throw fehlerAus(r);
+          }
+          sitzungSetzen(sitzungAus(r.daten));
+          tokenHoerer.forEach((f) => { try { f(sitzung.access); } catch { /* egal */ } });
+        } finally { erneuernLaeuft = null; }
+      })();
+      return erneuernLaeuft;
+    }
+    const tokenHoerer = new Set();
+    function sitzungAus(d) {
+      const nutzer = d && d.user;
+      if (!d || typeof d.access_token !== "string" || typeof d.refresh_token !== "string" || !nutzer || !UUID.test(nutzer.id))
+        throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
+      return { access: d.access_token, refresh: d.refresh_token, ablauf: jetzt() + (Number(d.expires_in) || 3600) * 1000, nutzer: { id: nutzer.id, email: String(nutzer.email || "") } };
+    }
+    async function anfrage(methode, pfad, a) {
+      const opt = a || {};
+      if (sitzung && sitzung.ablauf - jetzt() < 60000) await erneuern();
+      let r = await roh(methode, pfad, opt);
+      if (r.status === 401 && sitzung) { await erneuern(); r = await roh(methode, pfad, opt); }
+      if (r.ok) return r.daten;
+      throw fehlerAus(r);
+    }
+    const ich = () => {
+      if (!sitzung) throw new BackendFehler("abgemeldet", "Bitte melde dich an.", 401);
+      return sitzung.nutzer.id;
+    };
+    const rest = (methode, tabelle, a) => anfrage(methode, "/rest/v1/" + tabelle, a);
+    const rpc = (name, body) => anfrage("POST", "/rest/v1/rpc/" + name, { body: body || {} });
+    const uuidOk = (id) => { if (!UUID.test(String(id))) throw new BackendFehler("ungueltig", "Diese Angabe ist keine gültige Kennung."); return String(id); };
+
+    // ---------- Anmeldung ----------
+    const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+    async function linkAnfordern(email, rueckkehr) {
+      const adresse = text(email, 254).toLowerCase();
+      if (!EMAIL.test(adresse)) throw new BackendFehler("ungueltig", "Das sieht nicht nach einer E-Mail-Adresse aus.");
+      const r = await roh("POST", "/auth/v1/otp", { query: rueckkehr ? { redirect_to: rueckkehr } : undefined, body: { email: adresse, create_user: true }, token: anonKey });
+      if (!r.ok) throw fehlerAus(r);
+      return true;
+    }
+    // Der Code aus derselben Mail (sechs Ziffern): der Weg für die iPhone-App, die keinen Link der Webseite öffnen kann.
+    async function codePruefen(email, code) {
+      const adresse = text(email, 254).toLowerCase();
+      const ziffern = String(code || "").replace(/\s/g, "");
+      if (!EMAIL.test(adresse) || !/^\d{6,8}$/.test(ziffern)) throw new BackendFehler("ungueltig", "Der Code besteht aus den Ziffern aus der Mail.");
+      const r = await roh("POST", "/auth/v1/verify", { body: { type: "email", email: adresse, token: ziffern }, token: anonKey });
+      if (!r.ok) throw r.status === 429 ? fehlerAus(r) : new BackendFehler("ungueltig", "Der Code stimmt nicht oder ist abgelaufen. Fordere einen neuen an.", r.status);
+      sitzungSetzen(sitzungAus(r.daten));
+      return sitzung.nutzer;
+    }
+    // Rückkehr aus dem Link: die Adresse trägt hinter # die Sitzung. Sie wird nicht geglaubt, sondern beim Server geprüft.
+    async function sitzungAusAdresse(adresse) {
+      const s = String(adresse || "");
+      const i = s.indexOf("#");
+      if (i < 0) return false;
+      const p = new URLSearchParams(s.slice(i + 1));
+      if (p.get("error") || p.get("error_code")) throw new BackendFehler("ungueltig", "Der Link ist abgelaufen oder schon benutzt. Fordere einen neuen an.");
+      const access = p.get("access_token"), refresh = p.get("refresh_token");
+      if (!access || !refresh) return false;
+      const r = await roh("GET", "/auth/v1/user", { token: access });
+      if (!r.ok) throw new BackendFehler("ungueltig", "Der Link ist abgelaufen oder schon benutzt. Fordere einen neuen an.", r.status);
+      sitzungSetzen(sitzungAus({ access_token: access, refresh_token: refresh, expires_in: p.get("expires_in"), user: r.daten }));
+      return true;
+    }
+    async function abmelden() {
+      livesSchliessen();
+      if (sitzung) { try { await roh("POST", "/auth/v1/logout", {}); } catch { /* offline abmelden geht trotzdem: lokal ist es sofort getan */ } }
+      zwischenLeeren(); fotoMerker.clear();
+      sitzungSetzen(null);
+    }
+
+    // ---------- Fotos ----------
+    const fotoMerker = new Map();
+    async function fotoHochladen(dataUrl, name) {
+      const id = ich();
+      const d = bytesAusDataUrl(dataUrl);
+      if (!d) throw new BackendFehler("ungueltig", "Das Foto ist kein Bild in einer erlaubten Größe.");
+      const pfad = `${id}/${name}`;
+      if (!FOTO_PFAD.test(pfad)) throw new BackendFehler("ungueltig", "Der Name des Fotos ist nicht erlaubt.");
+      await anfrage("POST", "/storage/v1/object/fotos/" + pfad, { bytes: d.bytes, typ: d.typ, kopf: { "x-upsert": "true" } });
+      fotoMerker.delete(pfad);
+      return pfad;
+    }
+    async function fotoLaden(pfad) {
+      if (!FOTO_PFAD.test(String(pfad || ""))) throw new BackendFehler("ungueltig", "Das ist kein Fotopfad.");
+      if (fotoMerker.has(pfad)) return fotoMerker.get(pfad);
+      if (sitzung && sitzung.ablauf - jetzt() < 60000) await erneuern();
+      const r = await roh("GET", "/storage/v1/object/authenticated/fotos/" + pfad, { antwort: "bytes" });
+      if (!r.ok) throw fehlerAus(r);
+      const bytes = r.daten;
+      const typ = bytes[0] === 0x89 ? "image/png" : bytes[0] === 0x52 ? "image/webp" : "image/jpeg";
+      const d = dataUrlAusBytes(bytes, typ);
+      fotoMerker.set(pfad, d);
+      return d;
+    }
+
+    // ---------- Profil ----------
+    async function profilSpeichern(p, stadt) {
+      const id = ich();
+      const z = profilZuZeile(p, stadt, id, new Date(jetzt()).toISOString());
+      const fehlt = profilProbleme(z);
+      if (fehlt.length) throw new BackendFehler("ungueltig", "Es fehlt noch: " + fehlt.join(", ") + ".");
+      z.hund_foto = p.hundFoto ? await fotoHochladen(p.hundFoto, "hund.jpg") : null;
+      z.foto = p.foto ? await fotoHochladen(p.foto, "mensch.jpg") : null;
+      const rows = await rest("POST", "profile", { query: { on_conflict: "id" }, body: z, kopf: { Prefer: "resolution=merge-duplicates,return=representation" } });
+      zwischenLeeren("profil");
+      return Array.isArray(rows) ? rows[0] : rows;
+    }
+    function eigenesProfil() {
+      const id = ich();
+      return mitStand("profil", async () => {
+        const rows = await rest("GET", "profile", { query: { id: "eq." + id, select: PROFIL_SPALTEN.join(",") } });
+        return Array.isArray(rows) && rows[0] ? rows[0] : null;
+      });
+    }
+    async function stadtOffen(stadt) {
+      ich();
+      return (await rpc("stadt_offen", { s: String(stadt) })) === true;
+    }
+
+    // ---------- Entdecken und Wuff ----------
+    async function entdecken(stadt) {
+      const id = ich();
+      if (!(await stadtOffen(stadt))) return { offen: false, profile: [] };
+      const [meine, matches] = await Promise.all([
+        rest("GET", "wuff", { query: { von: "eq." + id, select: "an" } }),
+        rest("GET", "match", { query: { select: "a,b" } }),
+      ]);
+      const schon = new Set([id]);
+      (meine || []).forEach((w) => schon.add(uuidOk(w.an)));
+      (matches || []).forEach((m) => { schon.add(uuidOk(m.a)); schon.add(uuidOk(m.b)); });
+      const query = { stadt: "eq." + stadt, sichtbar: "eq.true", select: PROFIL_SPALTEN.join(","), order: "erstellt.desc", limit: String(MAX_ENTDECKEN) };
+      query.id = "not.in.(" + [...schon].join(",") + ")";
+      const profile = await rest("GET", "profile", { query });
+      return { offen: true, profile: Array.isArray(profile) ? profile.slice(0, MAX_ENTDECKEN) : [] };
+    }
+    // Ein Wuff trägt keine Nachricht. Ergebnis: ob daraus ein Match wurde. Ein zweiter Wuff an denselben Menschen ist harmlos.
+    async function wuffen(an) {
+      const id = ich(); uuidOk(an);
+      let wiederholt = false;
+      try { await rest("POST", "wuff", { body: { von: id, an }, kopf: { Prefer: "return=minimal" } }); }
+      catch (e) { if (e instanceof BackendFehler && e.status === 409) wiederholt = true; else throw e; }
+      const [a, b] = [id, an].sort();
+      const m = await rest("GET", "match", { query: { a: "eq." + a, b: "eq." + b, select: "id" } });
+      return { match: Array.isArray(m) && m[0] ? m[0].id : null, wiederholt };
+    }
+    async function wuffZurueckholen(an) {
+      const id = ich(); uuidOk(an);
+      await rest("DELETE", "wuff", { query: { von: "eq." + id, an: "eq." + an } });
+      return true;
+    }
+    async function anzahlWuffs() {
+      ich();
+      const n = await rpc("anzahl_wuffs_an_mich");
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    // ---------- Matches und Chats ----------
+    function matches() {
+      const id = ich();
+      return mitStand("matches", async () => {
+        const ms = await rest("GET", "match", { query: { select: "id,a,b,erstellt", order: "erstellt.desc", limit: "200" } });
+        if (!Array.isArray(ms) || !ms.length) return [];
+        const andere = ms.map((m) => (m.a === id ? m.b : m.a));
+        const ps = await rest("GET", "profile", { query: { id: "in.(" + andere.map(uuidOk).join(",") + ")", select: PROFIL_SPALTEN.join(",") } });
+        const nachId = new Map((ps || []).map((p) => [p.id, p]));
+        // Ein Match, dessen Gegenüber man nicht sehen darf (blockiert, Stadt nicht offen), erscheint nicht.
+        return ms.map((m) => ({ id: m.id, erstellt: m.erstellt, partner: nachId.get(m.a === id ? m.b : m.a) || null })).filter((m) => m.partner);
+      });
+    }
+    function nachrichten(matchId) {
+      uuidOk(matchId); ich();
+      return mitStand("nachrichten:" + matchId, async () => {
+        const rows = await rest("GET", "nachricht", { query: { match_id: "eq." + matchId, select: "id,match_id,von,text,erstellt", order: "erstellt.desc", limit: "200" } });
+        return (Array.isArray(rows) ? rows : []).slice().reverse();
+      });
+    }
+    async function senden(matchId, nachricht) {
+      const id = ich(); uuidOk(matchId);
+      const t = String(nachricht == null ? "" : nachricht).trim();
+      if (!t) throw new BackendFehler("ungueltig", "Die Nachricht ist leer.");
+      if (t.length > 2000) throw new BackendFehler("ungueltig", "Die Nachricht ist zu lang (höchstens 2000 Zeichen).");
+      const rows = await rest("POST", "nachricht", { body: { match_id: matchId, von: id, text: t }, kopf: { Prefer: "return=representation" } });
+      zwischenLeeren("nachrichten:" + matchId);
+      return Array.isArray(rows) ? rows[0] : rows;
+    }
+
+    // ---------- Neue Nachrichten und Matches live ----------
+    const lives = new Set();
+    function livesSchliessen() { [...lives].forEach((l) => l.schliessen()); }
+    function live(bei) {
+      if (!WS) throw new BackendFehler("nicht_konfiguriert", "Kein WebSocket in dieser Umgebung.");
+      ich();
+      const thema = "realtime:roodle";
+      let ws = null, zu = false, versuch = 0, herz = null, timer = null, nr = 0;
+      const schicken = (m) => { try { ws.send(JSON.stringify(m)); } catch { /* Verbindung weg: onclose kümmert sich */ } };
+      const tokenNeu = (t) => schicken({ topic: thema, event: "access_token", payload: { access_token: t }, ref: String(++nr) });
+      function wiederVersuchen() {
+        versuch++;
+        timer = zeit.setTimeout(verbinden, Math.min(30000, 1000 * 2 ** Math.min(versuch, 5)));
+      }
+      function verbinden() {
+        if (zu || !sitzung) return;
+        try { ws = new WS(url.replace(/^http/, "ws") + "/realtime/v1/websocket?apikey=" + encodeURIComponent(anonKey) + "&vsn=1.0.0"); }
+        catch { wiederVersuchen(); return; }
+        ws.onopen = () => {
+          versuch = 0;
+          schicken({ topic: thema, event: "phx_join", ref: String(++nr), payload: {
+            config: { broadcast: { ack: false, self: false }, presence: { key: "" }, postgres_changes: [
+              { event: "INSERT", schema: "public", table: "nachricht" }, { event: "INSERT", schema: "public", table: "match" }] },
+            access_token: sitzung.access } });
+          herz = zeit.setInterval(() => schicken({ topic: "phoenix", event: "heartbeat", payload: {}, ref: String(++nr) }), 25000);
+        };
+        ws.onmessage = (e) => {
+          let m; try { m = JSON.parse(e.data); } catch { return; }
+          if (m.event === "phx_reply" && m.topic === thema) bei({ art: "status", online: !!(m.payload && m.payload.status === "ok") });
+          if (m.event === "postgres_changes" && m.payload && m.payload.data && m.payload.data.type === "INSERT" && m.payload.data.record) {
+            const d = m.payload.data;
+            if (d.table === "nachricht") bei({ art: "nachricht", nachricht: d.record });
+            if (d.table === "match") bei({ art: "match", match: d.record });
+          }
+        };
+        ws.onclose = () => {
+          if (herz) { zeit.clearInterval(herz); herz = null; }
+          if (zu) return;
+          bei({ art: "status", online: false });
+          wiederVersuchen();
+        };
+        ws.onerror = () => { /* onclose folgt */ };
+      }
+      tokenHoerer.add(tokenNeu);
+      const handle = { schliessen() {
+        zu = true; tokenHoerer.delete(tokenNeu); lives.delete(handle);
+        if (timer) zeit.clearTimeout(timer);
+        if (herz) zeit.clearInterval(herz);
+        try { if (ws) ws.close(); } catch { /* schon zu */ }
+      } };
+      lives.add(handle);
+      verbinden();
+      return handle;
+    }
+
+    // ---------- Melden, Blockieren, Konto löschen (Apple 1.2 und 5.1.1) ----------
+    async function melden(ueber, grund, freitext) {
+      const id = ich(); uuidOk(ueber);
+      if (ueber === id) throw new BackendFehler("ungueltig", "Du kannst dich nicht selbst melden.");
+      if (!MELDEGRUENDE.includes(grund)) throw new BackendFehler("ungueltig", "Bitte wähl einen Grund.");
+      await rest("POST", "meldung", { body: { von: id, ueber, grund, text: text(freitext, 1000) }, kopf: { Prefer: "return=minimal" } });
+      return true;
+    }
+    // Wer blockiert ist, ist für einen selbst unsichtbar (so will es der Zeilenschutz): den Namen für die Liste „Blockierte“
+    // merkt sich nur dieses Gerät, im Zwischenspeicher, und er verschwindet beim Abmelden.
+    const namenLesen = () => { const e = zwischenLesen().eintraege.blockiertNamen; return (e && e.daten) || {}; };
+    async function blockieren(ueber, anzeigename) {
+      const id = ich(); uuidOk(ueber);
+      if (ueber === id) throw new BackendFehler("ungueltig", "Du kannst dich nicht selbst blockieren.");
+      try { await rest("POST", "blockiert", { body: { von: id, an: ueber }, kopf: { Prefer: "return=minimal" } }); }
+      catch (e) { if (!(e instanceof BackendFehler && e.status === 409)) throw e; }
+      if (anzeigename) { const n = namenLesen(); n[ueber] = text(anzeigename, 40); zwischenSchreiben("blockiertNamen", n); }
+      zwischenLeeren("matches");
+      return true;
+    }
+    async function blockadeAufheben(ueber) {
+      const id = ich(); uuidOk(ueber);
+      await rest("DELETE", "blockiert", { query: { von: "eq." + id, an: "eq." + ueber } });
+      const n = namenLesen(); delete n[ueber]; zwischenSchreiben("blockiertNamen", n);
+      zwischenLeeren("matches");
+      return true;
+    }
+    async function blockierte() {
+      ich();
+      const rows = await rest("GET", "blockiert", { query: { select: "an,erstellt", order: "erstellt.desc" } });
+      const n = namenLesen();
+      return (Array.isArray(rows) ? rows : []).map((r) => ({ an: r.an, erstellt: r.erstellt, name: n[r.an] || null }));
+    }
+    // Erst die Fotos (das Schema darf den Speicher nicht anfassen), dann das Konto. Scheitert das Konto, bleibt die Sitzung.
+    // Was lokal auf dem Gerät liegt, fasst diese Funktion nicht an: das entscheidet die Oberfläche mit einer eigenen Frage.
+    async function kontoLoeschen() {
+      const id = ich();
+      livesSchliessen();
+      const dateien = await anfrage("POST", "/storage/v1/object/list/fotos", { body: { prefix: id, limit: 100, offset: 0 } });
+      const namen = (Array.isArray(dateien) ? dateien : []).map((f) => `${id}/${f.name}`).filter((p) => FOTO_PFAD.test(p));
+      if (namen.length) await anfrage("DELETE", "/storage/v1/object/fotos", { body: { prefixes: namen } });
+      await rpc("konto_loeschen");
+      zwischenLeeren(); fotoMerker.clear();
+      sitzungSetzen(null);
+      return true;
+    }
+
+    return {
+      konfiguriert: true,
+      angemeldet: () => !!sitzung,
+      nutzer: () => (sitzung ? { ...sitzung.nutzer } : null),
+      status: () => verbindung,
+      beiStatus(f) { hoerer.add(f); return () => hoerer.delete(f); },
+      linkAnfordern, codePruefen, sitzungAusAdresse, abmelden,
+      profilSpeichern, eigenesProfil, stadtOffen, fotoLaden,
+      entdecken, wuffen, wuffZurueckholen, anzahlWuffs,
+      matches, nachrichten, senden, live,
+      melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen,
+    };
+  }
+
+  const api = { erzeuge, BackendFehler, profilZuZeile, profilProbleme, zeileZuProfil, schluesselErlaubt, urlErlaubt,
+    MELDEGRUENDE, PROFIL_SPALTEN, ERLAUBT, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else wurzel.ROODLE_BACKEND = api;
+})(typeof window !== "undefined" ? window : globalThis);

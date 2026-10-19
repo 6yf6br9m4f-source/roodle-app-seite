@@ -874,6 +874,7 @@ if (!S.chatEntwurf || typeof S.chatEntwurf !== "object" || Array.isArray(S.chatE
 for (const k2 of Object.keys(S.chatEntwurf)) {
   if (typeof S.chatEntwurf[k2] !== "string" || !S.matches[k2]) delete S.chatEntwurf[k2];
 }
+const HUND_FOTOS_MAX = 5; // Obergrenze der Hundefotos im Profil (19.10.2026)
 if (S.profil) {
   const p = S.profil;
   // Pflichtfelder müssen echte, nicht-leere STRINGS sein (Flotten-Fund: ein Objekt
@@ -895,6 +896,12 @@ if (S.profil) {
     if (typeof p.hundGeschlecht !== "string") p.hundGeschlecht = null;
     if (typeof p.kastriert !== "string") p.kastriert = null;
     if (typeof p.hundFoto !== "string") p.hundFoto = null;
+    // Seit 19.10.2026 bis zu 5 Hundefotos. `hundFotos` ist die Liste, `hundFoto` bleibt das Titelfoto
+    // (erstes der Liste), damit Deck, Karte und Backend wie bisher nur eines lesen. Ein altes Profil mit
+    // einem Einzelfoto wird hier zur Liste mit einem Eintrag.
+    p.hundFotos = Array.isArray(p.hundFotos) ? p.hundFotos.filter((f) => typeof f === "string" && f).slice(0, HUND_FOTOS_MAX) : [];
+    if (!p.hundFotos.length && p.hundFoto) p.hundFotos = [p.hundFoto];
+    p.hundFoto = p.hundFotos[0] || null;
     // Das Viertel muss zur Stadt gehören. Nach einem Stadtwechsel (oder bei einem
     // von Hand verbogenen Stand) stünde sonst ein Viertel auf der Karte, das es
     // in dieser Stadt gar nicht gibt - und alle Entfernungen wären null.
@@ -1459,6 +1466,67 @@ let obListener = null; // AbortController der aktuell gerenderten Onboarding-Ans
 const entwurfLaden = () => { try { const d = JSON.parse(localStorage.getItem(ENTWURF_KEY) || "null"); return d && typeof d === "object" ? d : null; } catch { return null; } };
 const entwurfLoeschen = () => { try { localStorage.removeItem(ENTWURF_KEY); } catch { /* egal */ } };
 
+// Hundefotos: bis zu 5, mehrere in einem Zug wählbar, jedes einzeln entfernbar (19.10.2026).
+// Die Zahl „n von 5" ist eine Auskunft, kein Ziel. Das letzte Foto bleibt: das Hundefoto ist Pflicht.
+const fotoLesen = (datei) => new Promise((ok) => {
+  const leser = new FileReader();
+  leser.onerror = () => ok(null);
+  leser.onload = () => {
+    const img = new Image();
+    img.onerror = () => ok(null);
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      const sk = Math.min(1, 512 / Math.max(img.width, img.height));
+      c.width = Math.max(1, Math.round(img.width * sk)); c.height = Math.max(1, Math.round(img.height * sk));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      ok(c.toDataURL("image/jpeg", 0.8));
+    };
+    img.src = leser.result;
+  };
+  leser.readAsDataURL(datei);
+});
+const hundFotosHtml = (liste) => liste.length
+  ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${liste.map((f, i) => `<span style="position:relative;display:inline-block">
+      <img src="${esc(f)}" alt="Hundefoto ${i + 1}" style="width:56px;height:56px;border-radius:14px;object-fit:cover;display:block">
+      <button type="button" class="chip" data-foto-weg="${i}" aria-label="Foto ${i + 1} entfernen" style="position:absolute;top:-8px;right:-8px;min-width:28px;min-height:28px;padding:0;line-height:1">×</button></span>`).join("")}</div>
+    <p class="klein" style="margin:6px 0 0">${liste.length} von ${HUND_FOTOS_MAX} Fotos${liste.length > 1 ? ", das erste ist das Titelfoto" : ""}</p>`
+  : "";
+function hundFotosFeld(wurzel, start, geaendert) {
+  const inp = $("#f-hundfoto"); if (!inp) return;
+  let liste = (start || []).slice(0, HUND_FOTOS_MAX);
+  const knopf = document.querySelector('label[for="f-hundfoto"].datei-knopf');
+  const kasten = $("#f-hundfoto-vorschau");
+  const zeichnen = () => {
+    kasten.innerHTML = hundFotosHtml(liste);
+    if (knopf) {
+      knopf.textContent = liste.length ? "Noch Fotos hinzufügen" : "Fotos auswählen";
+      knopf.style.display = liste.length >= HUND_FOTOS_MAX ? "none" : "";
+    }
+  };
+  inp.addEventListener("change", async () => {
+    const dateien = [...inp.files]; inp.value = "";
+    if (!dateien.length) return;
+    const frei = HUND_FOTOS_MAX - liste.length;
+    const nehmen = dateien.slice(0, Math.max(0, frei));
+    let kaputt = 0;
+    for (const d of nehmen) {
+      const f = await fotoLesen(d);
+      if (f) liste.push(f); else kaputt++;
+    }
+    zeichnen(); geaendert(liste.slice());
+    if (dateien.length > frei) statusBand(`Mehr als ${HUND_FOTOS_MAX} Fotos gehen nicht - ${frei > 0 ? `es sind nur die ersten ${frei} dazugekommen` : "entferne erst eines"}.`);
+    else if (kaputt) statusBand("Dieses Bild konnten wir nicht öffnen - probier ein anderes (JPG oder PNG).");
+  });
+  kasten.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-foto-weg]"); if (!b) return;
+    if (liste.length <= 1) { statusBand("Ein Foto von deinem Hund bleibt Pflicht - wähle erst ein neues, dann kannst du dieses entfernen."); return; }
+    if (!confirm("Foto entfernen?")) return;
+    liste.splice(Number(b.dataset.fotoWeg), 1);
+    zeichnen(); geaendert(liste.slice());
+  });
+  zeichnen();
+}
+
 // Foto-Upload: lokal verkleinern (512 px, JPEG 0.8) - ein Muster für Hund UND Mensch.
 function fotoFeld(inputSel, vorschauSel, setzen, radius) {
   const inp = $(inputSel); if (!inp) return;
@@ -1545,7 +1613,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
   window.scrollTo({ top: 0, behavior: "instant" });
   $("nav.leiste").style.display = "none";
   $("#kopfrechts").textContent = "";
-  const stufen = ["", "Der Hund", "Du"];
+  const stufen = ["", "Dein Hund", "Du"];
   // Beim BEARBEITEN sieht der Bildschirm aus wie ein Neuanfang: die Tab-Leiste
   // ist weg, oben steht „Erst der Hund. Fangen wir bei ihm an." - und es gab
   // keinen Weg zurück. Wer aus Versehen daraufgetippt hat, muss glauben, sein
@@ -1603,10 +1671,10 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
         <input id="f-hund" maxlength="30" value="${esc(entwurf.hund || "")}" placeholder="Balu, Luna, Kartoffel …"></div>
       <div class="feld"><label id="l-hundgeschlecht">Rüde oder Hündin? <span class="pflicht">*</span> <span class="optional">(zählt nicht für die Passung, nur für Sicherheitshinweise)</span></label>${chipGruppe("hundgeschlecht", HUND_GESCHLECHT, entwurf.hundGeschlecht ? [entwurf.hundGeschlecht] : [])}</div>
       <div class="feld"><label id="l-kastriert">Kastriert? <span class="pflicht">*</span> <span class="optional">(Ehrlichkeit schützt beide Hunde)</span></label>${chipGruppe("kastriert", KASTRIERT, entwurf.kastriert ? [entwurf.kastriert] : [])}</div>
-      <div class="feld"><label for="f-hundfoto" id="l-hundfoto">Ein Foto von deinem Hund <span class="pflicht">*</span></label>
-        <input type="file" id="f-hundfoto" accept="image/*" class="datei-echt">
-        <label for="f-hundfoto" class="datei-knopf">${entwurf.hundFoto ? "Anderes Foto wählen" : "Foto auswählen"}</label>
-        <div id="f-hundfoto-vorschau" style="margin-top:6px">${entwurf.hundFoto ? '<img src="' + esc(entwurf.hundFoto) + '" alt="Hundefoto" style="width:56px;height:56px;border-radius:14px;object-fit:cover">' : ""}</div></div>
+      <div class="feld"><label for="f-hundfoto" id="l-hundfoto">Fotos von deinem Hund <span class="pflicht">*</span> <span class="optional">(eines ist Pflicht, bis zu ${HUND_FOTOS_MAX} gehen)</span></label>
+        <input type="file" id="f-hundfoto" accept="image/*" multiple class="datei-echt">
+        <label for="f-hundfoto" class="datei-knopf">Fotos auswählen</label>
+        <div id="f-hundfoto-vorschau" style="margin-top:6px"></div></div>
       <div class="feld"><label for="f-rasse" id="l-rasse">Rasse - oder beste Mischung <span class="pflicht">*</span></label>
         <input id="f-rasse" maxlength="40" value="${esc(entwurf.rasse || "")}" placeholder="Labrador, Mix, Weltklasse-Promenadenmischung …"></div>
       <div class="feld"><label for="f-alter" id="l-alter">Wie alt? <span class="pflicht">*</span></label>
@@ -1630,8 +1698,9 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     // (Flotten-Fund HOCH: als Mehrfachauswahl blieben Ja UND Nein gleichzeitig
     // gedrückt, und gespeichert wurde still die DOM-erste Option statt der Korrektur).
     chipsVerdrahten(m, ["spiel", "vertraeglich"], ["hundgeschlecht", "kastriert"]);
-    let hundFotoEntwurf = entwurf.hundFoto || null;
-    fotoFeld("#f-hundfoto", "#f-hundfoto-vorschau", (d) => { hundFotoEntwurf = d; entwurfSichern(sammel1()); }, "14px");
+    let hundFotosEntwurf = Array.isArray(entwurf.hundFotos) && entwurf.hundFotos.length
+      ? entwurf.hundFotos.slice(0, HUND_FOTOS_MAX) : (entwurf.hundFoto ? [entwurf.hundFoto] : []);
+    hundFotosFeld(m, hundFotosEntwurf, (liste) => { hundFotosEntwurf = liste; entwurfSichern(sammel1()); });
     // Der kleine Zauber: sobald der Name da ist, redet die Seite den Hund direkt an.
     const nameLebt = () => {
       const n = $("#f-hund").value.trim();
@@ -1677,7 +1746,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
       // genau dort soll der Cursor nach einem Neustart wieder stehen. Sauber
       // geschnitten wird beim Abschluss, wo der Wert ins Profil geht.
       hundBio: $("#f-hundbio") ? $("#f-hundbio").value.slice(0, 200) : "",
-      hundFoto: hundFotoEntwurf });
+      hundFotos: hundFotosEntwurf, hundFoto: hundFotosEntwurf[0] || null });
     // Delegiert am Kasten, nicht am einzelnen Knopf: nameLebt() baut die Chips
     // bei jedem Tastendruck im Namensfeld neu - Handler am Knopf wären dann weg.
     // Der Kasten liegt näher am Ziel als #main, also läuft dieser Zweig VOR dem
@@ -1915,6 +1984,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
       groesse: entwurf.groesse, energie: entwurf.energie, spiel: entwurf.spiel || [],
       vertraeglich: entwurf.vertraeglich || [],
       hundGeschlecht: entwurf.hundGeschlecht || null, kastriert: entwurf.kastriert || null,
+      hundFotos: Array.isArray(entwurf.hundFotos) ? entwurf.hundFotos.filter((f) => typeof f === "string" && f).slice(0, HUND_FOTOS_MAX) : (entwurf.hundFoto ? [entwurf.hundFoto] : []),
       hundFoto: entwurf.hundFoto || null, hundBio: String(entwurf.hundBio || "").trim().slice(0, 200), spielFrei: String(entwurf.spielFrei || "").trim().slice(0, 60), name,
       halterAlter, alterSichtbar: true,
       bio, foto: fotoEntwurf, viertel, zeiten };
@@ -5449,6 +5519,7 @@ function zeigeProfil() {
     </div>
     <div class="vorschau-fuss">
       <p class="klein">${esc(L(ENERGIEN, p.energie))}${p.hundGeschlecht ? " · " + esc(L(HUND_GESCHLECHT, p.hundGeschlecht)) + (p.kastriert === "nein" ? " (unkastriert)" : "") : ""}</p>
+      ${(p.hundFotos || []).length > 1 ? `<div id="profil-weitere-fotos" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">${p.hundFotos.slice(1).map((f, i) => `<img src="${esc(f)}" alt="Weiteres Foto von ${esc(p.hund)} (${i + 2})" style="width:64px;height:64px;border-radius:14px;object-fit:cover">`).join("")}</div>` : ""}
       ${p.hundBio ? `<p><b>Über ${esc(p.hund)}:</b> ${esc(p.hundBio)}</p>` : ""}
       ${(p.spiel && p.spiel.length) || p.spielFrei ? `<p><b>Spielt gern:</b> ${esc([...(p.spiel || []).map((x) => L(SPIEL, x)), p.spielFrei].filter(Boolean).join(", "))}</p>` : ""}
       ${p.bio ? `<p>${esc(p.bio)}</p>` : ""}${(() => {
@@ -5528,8 +5599,11 @@ function zeigeProfil() {
       wollen wir einen Teil an Hunde in Not geben. Heute ist das ein Vorsatz und kein Versprechen: es gibt weder Einnahmen
       noch eine ausgewählte Organisation. Sobald beides steht, sagen wir hier, wer es ist.</p></details>
     <details class="auf"><summary>Deine Daten</summary>
-      <p>Alles bleibt auf diesem Gerät. Kein Konto, kein Server, kein Tracking. Löschen jederzeit über
-      „Alles zurücksetzen" ganz unten.</p></details>
+      <p>${window.ROODLE_KONTO
+        // Web-Version mit Konto (19.10.2026): ohne Anmeldung gilt das Gerätewort weiter, mit Konto nennt der Satz den Server.
+        ? "Ohne Anmeldung bleibt alles auf diesem Gerät. Meldest du dich an und übernimmst dein Profil, liegt es zusätzlich in deinem Konto bei unserem Anbieter in der EU (Datenschutz, Abschnitt 12). Kein Tracking. Löschen jederzeit über"
+        : "Alles bleibt auf diesem Gerät. Kein Konto, kein Server, kein Tracking. Löschen jederzeit über"}
+      „Alles zurücksetzen" ganz unten${window.ROODLE_KONTO ? ", das Konto unter Konto, „Konto löschen“" : ""}.</p></details>
     <details class="auf"><summary>Faires Matching</summary>
       <p>${GEGENUEBER ? "" : "Matching kommt in einer späteren Version. Dein Profil ist dafür schon vorbereitet, und die Regel steht fest: "}Die Passung rechnet mit Größe, Energie, Spielweise, Verträglichkeit, Lebensphase (Welpe,
       erwachsen, Senior), Nähe und Gassi-Zeiten. „Braucht Zeit zum Warmwerden"
@@ -5546,6 +5620,9 @@ function zeigeProfil() {
         : "Die Datenschutzerklärung wird mit dem Store-Release eingerichtet und steht dann genau hier."}</p></details>
     <p class="klein" style="margin:10px 0 0">${MARKE} ist ab 18 · ${esc(stadtName())}</p>
   </section>`));
+  // Version 1.1: die Konto-Karte kommt aus konto.js (Anmelden, Profil ins Konto, Konto löschen). Version 1.0 lädt die Datei
+  // nicht, dann ist window.ROODLE_KONTO leer und hier steht nichts.
+  if (window.ROODLE_KONTO) m.appendChild(window.ROODLE_KONTO.karte());
   // Zurücksetzen steht ganz unten und für sich: es zerstört, also teilt es sich keine Liste mit
   // Bearbeiten und Export. Der Weg über die Bestätigung bleibt derselbe.
   const ende = el(`<section class="card" style="padding:4px 16px;margin-top:26px"><button type="button" class="zeile" style="width:100%;background:none;border:0;font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>Alles zurücksetzen</b><span>${GEGENUEBER ? "Wischer, Chats und Profil" : "Profil und Rückschau"} löschen - nur auf diesem Gerät</span></div><span aria-hidden="true">›</span></button></section>`);
