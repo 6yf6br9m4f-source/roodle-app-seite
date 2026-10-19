@@ -36,7 +36,15 @@ window.STAEDTE = {
    "Giesing",
    "Sendling",
    "Neuhausen",
-   "Bogenhausen"
+   "Bogenhausen",
+   "Thalkirchen",
+   "Ramersdorf",
+   "Messestadt Riem",
+   "Pasing",
+   "Lochhausen",
+   "Nymphenburg",
+   "Moosach",
+   "Milbertshofen"
   ],
   "zone": {
    "Glockenbach": "zentrum",
@@ -48,7 +56,15 @@ window.STAEDTE = {
    "Haidhausen": "isar-ost",
    "Au": "isar-ost",
    "Giesing": "isar-ost",
-   "Bogenhausen": "isar-ost"
+   "Bogenhausen": "isar-ost",
+   "Thalkirchen": "sued",
+   "Ramersdorf": "ost",
+   "Messestadt Riem": "ost",
+   "Pasing": "west",
+   "Lochhausen": "west",
+   "Nymphenburg": "west",
+   "Moosach": "nord",
+   "Milbertshofen": "nord"
   },
   "viertelXY": {
    "Glockenbach": [
@@ -90,9 +106,41 @@ window.STAEDTE = {
    "Bogenhausen": [
     3.3,
     1.9
+   ],
+   "Thalkirchen": [
+    -1.8,
+    -2.9
+   ],
+   "Ramersdorf": [
+    3.3,
+    -1.6
+   ],
+   "Messestadt Riem": [
+    8.9,
+    0.2
+   ],
+   "Pasing": [
+    -8.2,
+    2.2
+   ],
+   "Lochhausen": [
+    -12.2,
+    5.8
+   ],
+   "Nymphenburg": [
+    -4.5,
+    3.3
+   ],
+   "Moosach": [
+    -4.5,
+    5.8
+   ],
+   "Milbertshofen": [
+    0.3,
+    6.1
    ]
   },
-  "runden": 7
+  "runden": 15
  },
  "passau": {
   "name": "Passau",
