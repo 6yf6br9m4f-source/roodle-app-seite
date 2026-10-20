@@ -281,6 +281,13 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
    Ausweg steht immer da. */
 .ovl.mitte .sheet > .aktionen{ position:sticky; bottom:-20px; z-index:1;
   background:var(--surface); padding-bottom:20px; margin-bottom:-20px; }
+/* Breite Fenster (PC, Tablet hochkant): jedes Popup steht mittig, auch die Anmeldung, Stadt ändern,
+   Eigene Einträge und das Detail-Blatt. Ein Handy (schmal) und ein Handy quer (niedrig) behalten das
+   Blatt am unteren Rand. Die Regel gilt für alle .ovl, damit kein neues Popup unten kleben bleibt. */
+@media (min-width:640px) and (min-height:560px){
+  .ovl{ place-items:center; padding:20px; }
+  .ovl .sheet{ border-radius:26px; padding-bottom:20px; }
+}
 /* Das Detail-Blatt der Deck-Karte: kommt von unten, 85 % hoch, Kopf und Knöpfe
    stehen fest, nur der Inhalt dazwischen scrollt. Wisch nach unten, Escape, das
    Kreuz und der Tipp daneben schließen es. */
@@ -299,6 +306,7 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
   background:var(--fog); color:var(--ink); font-size:1.5rem; line-height:1; cursor:pointer; }
 .sheet.details .karteninhalt{ flex:1 1 auto; min-height:0; padding:10px 2px 18px; }
 .sheet.details > .aktionen{ flex:none; margin-top:8px; }
+@media (min-width:640px) and (min-height:560px){ .ovl .sheet.details{ padding-bottom:14px; } }
 .paarfotos{ display:flex; justify-content:center; margin-bottom:8px; }
 .paarfotos img, .paarfotos .fotoleer{ width:66px; height:66px; border-radius:50%; object-fit:cover;
   border:3px solid var(--surface); box-sizing:border-box; }

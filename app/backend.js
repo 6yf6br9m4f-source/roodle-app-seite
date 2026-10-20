@@ -95,6 +95,14 @@
       geaendert: stand,
     };
   }
+  // Weicht das Profil auf dem Gerät von der Zeile im Konto ab? Verglichen wird, was profilZuZeile sendet, ohne Kennung,
+  // Zeitstempel und Fotos (die liegen im Konto als Pfad, auf dem Gerät als Bild). Leer heißt: gleich. Sonst die Spalten.
+  function profilAbweichung(p, stadt, zeile) {
+    if (!p || !zeile) return [];
+    const z = profilZuZeile(p, stadt, null, null);
+    const norm = (v) => (Array.isArray(v) ? JSON.stringify([...v].sort()) : v === undefined || v === "" ? null : v);
+    return Object.keys(z).filter((k) => !["id", "geaendert", "sichtbar"].includes(k) && norm(z[k]) !== norm(zeile[k]));
+  }
   // Was fehlt, damit die Zeile die Regeln der Datenbank erfüllt. Leer heißt: kann gesendet werden.
   function profilProbleme(z) {
     const f = [];
@@ -193,6 +201,11 @@
       const z = zwischenLesen(); delete z.eintraege[schluessel];
       speicher.setItem(ZWISCHEN_KEY, JSON.stringify(z));
     }
+    // Was nur die Oberfläche dieses Geräts braucht, im selben Zwischenspeicher (gehört genau einem Menschen, weg beim
+    // Abmelden): wen man in Entdecken übersprungen hat und bis wann ein Chat gelesen ist. Beides verlässt das Gerät nie;
+    // der Server erfährt weder ein „Nö“ noch, ob eine Nachricht gelesen wurde (keine Lesebestätigung).
+    const MAX_UEBERSPRUNGEN = 150;   // so viele Kennungen passen sicher in die Adresse der Anfrage; ältere kommen wieder
+    const merkLesen = (k, leer) => { const e = zwischenLesen().eintraege[k]; return (e && e.daten) || leer; };
     async function mitStand(schluessel, hole) {
       try {
         const daten = await hole();
@@ -377,6 +390,7 @@
       const schon = new Set([id]);
       (meine || []).forEach((w) => schon.add(uuidOk(w.an)));
       (matches || []).forEach((m) => { schon.add(uuidOk(m.a)); schon.add(uuidOk(m.b)); });
+      uebersprungen().forEach((x) => schon.add(x));
       const query = { stadt: "eq." + stadt, sichtbar: "eq.true", select: PROFIL_SPALTEN.join(","), order: "erstellt.desc", limit: String(MAX_ENTDECKEN) };
       query.id = "not.in.(" + [...schon].join(",") + ")";
       const profile = await rest("GET", "profile", { query });
@@ -392,6 +406,16 @@
       const m = await rest("GET", "match", { query: { a: "eq." + a, b: "eq." + b, select: "id" } });
       return { match: Array.isArray(m) && m[0] ? m[0].id : null, wiederholt };
     }
+    // „Weiterschnüffeln“: nur dieses Gerät merkt es sich, damit das Profil beim nächsten Laden nicht gleich wiederkommt.
+    function ueberspringen(an) {
+      ich(); uuidOk(an);
+      const l = uebersprungen().filter((x) => x !== an);
+      l.push(an);
+      zwischenSchreiben("uebersprungen", l.slice(-MAX_UEBERSPRUNGEN));
+      return true;
+    }
+    const uebersprungen = () => (sitzung ? merkLesen("uebersprungen", []).filter((x) => UUID.test(String(x))) : []);
+    function uebersprungenLeeren() { ich(); zwischenLeeren("uebersprungen"); return true; }
     async function wuffZurueckholen(an) {
       const id = ich(); uuidOk(an);
       await rest("DELETE", "wuff", { query: { von: "eq." + id, an: "eq." + an } });
@@ -432,6 +456,18 @@
       zwischenLeeren("nachrichten:" + matchId);
       return Array.isArray(rows) ? rows[0] : rows;
     }
+    // Bis zu welchem Zeitpunkt ein Chat gelesen ist (für den Punkt in der Liste). Nur auf diesem Gerät.
+    function gelesenSetzen(matchId, zeit) {
+      ich(); uuidOk(matchId);
+      const t = String(zeit || "");
+      if (!Number.isFinite(Date.parse(t))) return false;
+      const g = gelesenBis();
+      if (g[matchId] && g[matchId] >= t) return false;
+      g[matchId] = t;
+      zwischenSchreiben("gelesen", g);
+      return true;
+    }
+    const gelesenBis = () => (sitzung ? { ...merkLesen("gelesen", {}) } : {});
 
     // ---------- Neue Nachrichten und Matches live ----------
     const lives = new Set();
@@ -543,13 +579,13 @@
       beiStatus(f) { hoerer.add(f); return () => hoerer.delete(f); },
       linkAnfordern, codePruefen, sitzungAusAdresse, abmelden,
       profilSpeichern, eigenesProfil, stadtOffen, fotoLaden,
-      entdecken, wuffen, wuffZurueckholen, anzahlWuffs,
-      matches, nachrichten, senden, live,
+      entdecken, wuffen, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
+      matches, nachrichten, senden, live, gelesenSetzen, gelesenBis,
       melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen,
     };
   }
 
-  const api = { erzeuge, BackendFehler, profilZuZeile, profilProbleme, zeileZuProfil, schluesselErlaubt, urlErlaubt,
+  const api = { erzeuge, BackendFehler, profilZuZeile, profilAbweichung, profilProbleme, zeileZuProfil, schluesselErlaubt, urlErlaubt,
     MELDEGRUENDE, PROFIL_SPALTEN, ERLAUBT, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else wurzel.ROODLE_BACKEND = api;

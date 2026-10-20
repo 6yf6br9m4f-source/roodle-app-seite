@@ -2110,6 +2110,7 @@ function hinweisKurz(text) {
 }
 
 function zeigeDeck() {
+  const nb = nachbarnAusKonto(); if (nb) return nb.deck();
   const m = $("main");
   const stand = wischStand();
   // „noch X von 25" - die nackte Zahl las sich am frischen Tag wie aufgebraucht
@@ -2868,6 +2869,7 @@ document.addEventListener("keydown", (e) => {
 let chatArt = "play";       // welcher Reiter gewählt ist; nicht gespeichert
 let dwChatOffen = null;     // id des geöffneten Dogwalker-Gesprächs, null = die Liste
 function zeigeChats() {
+  const nb = nachbarnAusKonto(); if (nb) return nb.chats();
   if (!DOGWALKER) return zeigeChatsPlay();
   const m = $("main");
   $("#kopfrechts").textContent = "";
@@ -4588,6 +4590,7 @@ function wuffZaehlerKachel() {
     <span class="klein">Wer, zeigt sich beim Wischen. Beispiel-Runde.</span></span></div>`;
 }
 function zeigeMatches() {
+  const nb = nachbarnAusKonto(); if (nb) return nb.matches();
   const m = $("main");
   $("#kopfrechts").textContent = "";
   let ids = matchIdsSortiert();
@@ -4645,7 +4648,8 @@ function badgeMatches() {
   if (!b) return;
   // Ohne Gegenüber gibt es keine Matches. Ein alter Stand aus der Zeit mit Beispiel-Profilen zeigte trotzdem
   // eine „1“ an Matches, bis man den Reiter öffnete (Simulator-Fund 19.10.2026).
-  const n = GEGENUEBER && S.matches && typeof S.matches === "object" ? Object.keys(S.matches).length : 0;
+  const nb = nachbarnAusKonto();
+  const n = nb ? nb.zahlen().matches : GEGENUEBER && S.matches && typeof S.matches === "object" ? Object.keys(S.matches).length : 0;
   b.textContent = n > 9 ? "9+" : n > 0 ? String(n) : "";
   b.style.display = n > 0 ? "" : "none";
   // Das Badge steckt im aria-hidden-Emblem - der Zähler muss trotzdem hörbar sein.
@@ -4658,7 +4662,8 @@ function badgeChats() {
   const b = document.getElementById("badge-chats");
   if (!b) return;
   // Gezählt wird nur, wenn Chats überhaupt leben (mit Gegenüber oder Dogwalker); in 1.0 ist beides aus.
-  const n = ((GEGENUEBER || DOGWALKER) && S.matches && typeof S.matches === "object"
+  const nb = nachbarnAusKonto();
+  const n = nb ? nb.zahlen().ungelesen : ((GEGENUEBER || DOGWALKER) && S.matches && typeof S.matches === "object"
     ? Object.values(S.matches).filter((mt) => ungelesenZahl(mt) > 0).length : 0)
     + (DOGWALKER ? dwUngelesen() : 0);
   b.textContent = n > 9 ? "9+" : n > 0 ? String(n) : "";
@@ -5015,6 +5020,11 @@ function zeigeCommunity() {
 }
 
 // ---------- Leere Reiter ----------
+// Etappe c und d (19.10.2026): Mit Konto und Anmeldung zeigen Entdecken, Matches und Chats echte Nachbarn vom Server
+// (www/konto.js, ROODLE_KONTO.nachbarn). Ohne die Konto-Dateien, wie in Version 1.0, ist das hier immer null und alles
+// bleibt, wie es war.
+const nachbarnAusKonto = () => (window.ROODLE_KONTO && window.ROODLE_KONTO.nachbarn && S && S.profil && !nurDogwalker()
+  && window.ROODLE_KONTO.nachbarn.aktiv() ? window.ROODLE_KONTO.nachbarn : null);
 // Version 1.0 hat keine Gegenüber (GEGENUEBER = false), zeigt die Bereiche aber ehrlich leer: ein Satz,
 // was dort später steht, ein Satz, dass es heute niemanden gibt, und ein Link zur Vormerkung. Die App
 // sendet dabei nichts und speichert nichts; der Link öffnet roodle-app.de im Browser.
@@ -5031,7 +5041,10 @@ function leererReiter(art) {
   return el(`<div class="card deck-leer" data-leer="${art}">
     <p class="gross">${kopf}</p>
     <p>${was}</p>
-    <p>Das kommt in einer späteren Version, mit echten Menschen. Heute gibt es in der App noch keine Nachbarn, und ${MARKE} erfindet keine.</p>
+    <p>${window.ROODLE_KONTO && ["entdecken", "matches", "chats"].includes(art)
+      // Web-Version mit Konto: der Weg zu echten Nachbarn steht schon offen, nur ohne Anmeldung bleibt es leer.
+      ? `In der Web-Version geht das schon mit einem Konto: unter Profil, Konto anmelden und dein Profil übernehmen. Ohne Anmeldung bleibt es hier leer, und ${MARKE} erfindet keine Nachbarn.`
+      : `Das kommt in einer späteren Version, mit echten Menschen. Heute gibt es in der App noch keine Nachbarn, und ${MARKE} erfindet keine.`}</p>
     <a class="btn btn-sun" href="${esc(VORMERK_URL)}" target="_blank" rel="noopener" data-vormerken
       style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:12px;text-decoration:none;box-sizing:border-box">Für meine Stadt vormerken</a>
     <p class="klein" style="margin-top:8px">Der Link öffnet ${MARKE}-app.de im Browser. Die App selbst sendet nichts.</p></div>`);
@@ -5436,7 +5449,7 @@ function highlightsBlock(r) {
       <p style="margin:0;font-size:0.9375rem"><b>${esc(h.name)}</b> <span class="chip" style="pointer-events:none;font-size:0.7188rem;padding:2px 8px;min-height:0">${esc(HL_ARTEN[h.art])}</span></p>
       <p class="klein" style="margin:2px 0 0">${esc(wo(a.anteil))}, ${esc(ab(a.meter))}</p>
       ${h.hund ? `<p class="klein" style="margin:2px 0 0"><b>Hunde:</b> ${esc(h.hund)}</p>` : ""}
-      <p class="klein" style="margin:2px 0 0">Quelle: <a href="${esc(h.web)}" target="_blank" rel="noopener" data-highlight-quelle style="color:var(--ink)">${esc(h.quelle)}</a> · geprüft am ${esc(datumDe(h.geprueft))}</p>
+      <p class="klein" style="margin:2px 0 0">Quelle: <a href="${esc(h.web)}" target="_blank" rel="noopener" data-highlight-quelle aria-label="${esc(h.quelle)} zu ${esc(h.name)}" style="color:var(--ink)">${esc(h.quelle)}</a> · geprüft am ${esc(datumDe(h.geprueft))}</p>
     </article>`).join("")}
     <p class="klein" style="margin:0">Nur Angaben mit Quelle. Die Lage ist aus dem Kartenpunkt berechnet, Schilder vor Ort gelten.</p>
   </div>`;
@@ -5730,11 +5743,11 @@ function zeigeProfil() {
     <details class="auf"><summary>Deine Daten</summary>
       <p>${window.ROODLE_KONTO
         // Web-Version mit Konto (19.10.2026): ohne Anmeldung gilt das Gerätewort weiter, mit Konto nennt der Satz den Server.
-        ? "Ohne Anmeldung bleibt alles auf diesem Gerät. Meldest du dich an und übernimmst dein Profil, liegt es zusätzlich in deinem Konto bei unserem Anbieter in der EU (Datenschutz, Abschnitt 12). Kein Tracking. Löschen jederzeit über"
+        ? "Ohne Anmeldung bleibt alles auf diesem Gerät. Meldest du dich an und übernimmst dein Profil, liegt es zusätzlich in deinem Konto bei unserem Anbieter in der EU, und dort laufen dann auch deine Wuffs, Matches und Nachrichten (Datenschutz, Abschnitt 12). Kein Tracking. Löschen jederzeit über"
         : "Alles bleibt auf diesem Gerät. Kein Konto, kein Server, kein Tracking. Löschen jederzeit über"}
       „Alles zurücksetzen" ganz unten${window.ROODLE_KONTO ? ", das Konto unter Konto, „Konto löschen“" : ""}.</p></details>
     <details class="auf"><summary>Faires Matching</summary>
-      <p>${GEGENUEBER ? "" : "Matching kommt in einer späteren Version. Dein Profil ist dafür schon vorbereitet, und die Regel steht fest: "}Die Passung rechnet mit Größe, Energie, Spielweise, Verträglichkeit, Lebensphase (Welpe,
+      <p>${GEGENUEBER ? "" : window.ROODLE_KONTO ? "Mit einem Konto läuft das Matching in der Web-Version schon, nach dieser Regel: " : "Matching kommt in einer späteren Version. Dein Profil ist dafür schon vorbereitet, und die Regel steht fest: "}Die Passung rechnet mit Größe, Energie, Spielweise, Verträglichkeit, Lebensphase (Welpe,
       erwachsen, Senior), Nähe und Gassi-Zeiten. „Braucht Zeit zum Warmwerden"
       zählt dabei für beide Seiten - auch wenn es der andere Hund angegeben hat.
       Geschlecht, Rasse und Aussehen fließen nie ein.</p></details>
@@ -5841,9 +5854,10 @@ function wechsle(tab, chatId) {
     if (an) n.setAttribute("aria-current", "page"); else n.removeAttribute("aria-current");
   });
   window.scrollTo(0, 0);
-  ({ entdecken: GEGENUEBER ? zeigeDeck : () => zeigeLeer("entdecken"),
-     matches: GEGENUEBER ? zeigeMatches : () => zeigeLeer("matches"),
-     chats: GEGENUEBER || DOGWALKER ? zeigeChats : () => zeigeLeer("chats"),
+  const nb = nachbarnAusKonto();
+  ({ entdecken: GEGENUEBER || nb ? zeigeDeck : () => zeigeLeer("entdecken"),
+     matches: GEGENUEBER || nb ? zeigeMatches : () => zeigeLeer("matches"),
+     chats: GEGENUEBER || DOGWALKER || nb ? zeigeChats : () => zeigeLeer("chats"),
      community: zeigeCommunity, profil: zeigeProfil }[TABS.includes(tab) ? tab : START_TAB]
     || (GEGENUEBER ? zeigeDeck : zeigeCommunity))();
   // Die Seitenueberschrift steht FEST im Grundgeruest, nicht in main: jede Seite

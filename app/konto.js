@@ -1,10 +1,11 @@
 /* roodle Konto-Oberfläche für Version 1.1: Anmelden, Profil ins Konto und zurück, Abmelden, Konto löschen (Apple 5.1.1),
- * Melden und Blockieren (Apple 1.2).
+ * Melden und Blockieren (Apple 1.2), seit 19.10.2026 auch Entdecken, Matches und Chats mit Serverdaten (Etappe c und d).
  *
  * Diese Datei ist inaktiv, solange backend-konfig.js leer ist oder fehlt. Version 1.0 lädt sie nicht (index.html).
- * Sie liest den Zustand S und ruft die Funktionen von app.js (sichern, starteApp, statusBand, dialogFokus, escFalle),
- * wie jedes klassische Skript neben app.js es kann. Sie schreibt nichts in den Schlüssel roodle-app, außer wenn die
- * Nutzerin ausdrücklich ihr Profil aus dem Konto holt oder die lokalen Daten beim Löschen mitnehmen lässt.
+ * Sie liest den Zustand S und ruft die Funktionen von app.js (sichern, starteApp, statusBand, dialogFokus, escFalle,
+ * passung, wechsle), wie jedes klassische Skript neben app.js es kann. In den Schlüssel roodle-app schreibt sie nur den
+ * Tageszähler der Wischer (dieselbe Grenze von 25 wie in 1.0), sonst nur, wenn die Nutzerin ausdrücklich ihr Profil aus
+ * dem Konto holt oder die lokalen Daten beim Löschen mitnehmen lässt.
  *
  * Ehrlich: offline steht da "offline", ein Fehler heißt "nicht gespeichert" oder "nicht gelöscht", und nach einem
  * Fehler bleibt der Dialog offen, damit nichts so aussieht, als wäre es gelungen.
@@ -47,13 +48,27 @@
       ${nutzer
         ? `<p class="klein" style="margin:0 0 6px">Angemeldet als ${esc(nutzer.email)}</p>
            ${offline ? `<p class="klein" role="status" style="margin:0 0 6px">Offline: Änderungen am Konto gehen erst wieder mit Netz.</p>` : ""}
+           <p class="klein" style="margin:0 0 6px">Entdecken, Matches und Chats laufen jetzt über dein Konto. Andere siehst du dort, sobald dein Profil im Konto liegt und genug Nachbarn aus deiner Stadt dabei sind.</p>
+           <p class="klein" data-ko-veraltet role="status" style="margin:0 0 6px" hidden>Dein Profil auf diesem Gerät ist neuer als im Konto. Andere sehen noch den älteren Stand, bis du es neu übernimmst.</p>
            ${zeile("uebernehmen", "Profil ins Konto übernehmen", "Dein Profil und Hundefoto von diesem Gerät")}
            ${zeile("holen", "Profil aus dem Konto holen", "Ersetzt das Profil auf diesem Gerät")}
            ${zeile("blockierte", "Blockierte", "Wen du blockiert hast, aufheben")}
            ${zeile("abmelden", "Abmelden", "Dein Profil auf diesem Gerät bleibt")}
            ${zeile("loeschen", "Konto löschen", "Profil, Fotos, Matches und Nachrichten endgültig entfernen")}`
-        : `<p class="klein" style="margin:0 0 8px">Mit einem Konto bleibt dein Profil erhalten, und du holst es auf ein anderes Gerät. Nachbarn sehen und euch schreiben kommt in einer späteren Version. Ohne Passwort: roodle schickt dir eine Mail mit Link und Code.</p>
+        : `<p class="klein" style="margin:0 0 8px">Mit einem Konto bleibt dein Profil erhalten, und du holst es auf ein anderes Gerät. Dazu laufen Entdecken, Matches und Chats über das Konto: Sind genug Nachbarn aus deiner Stadt dabei, wufft ihr euch und schreibt nach einem Match. Ohne Passwort: roodle schickt dir eine Mail mit Link und Code.</p>
            <button type="button" class="btn btn-sun" data-ko="anmelden">Anmelden</button>`}`;
+    if (nutzer && !offline) veraltetZeigen(k);
+  }
+  // Hat sich das Profil auf dem Gerät seit dem Übernehmen geändert? Dann sagt die Karte es, statt still einen alten Stand
+  // stehen zu lassen. Nichts wird von selbst gesendet: übernommen wird nur über die Zeile darunter. Offline und ohne Profil
+  // im Konto schweigt der Satz, denn dann lässt sich nichts vergleichen.
+  async function veraltetZeigen(k) {
+    const satz = k.querySelector("[data-ko-veraltet]");
+    if (!satz || typeof S === "undefined" || !S.profil) return;
+    try {
+      const r = await api.eigenesProfil();
+      satz.hidden = !(!r.offline && r.daten && B.profilAbweichung(S.profil, S.stadt, r.daten).length);
+    } catch (e) { satz.hidden = true; }
   }
   function neuzeichnen() { const k = document.getElementById("konto-karte"); if (k) zeichne(k); }
   api.beiStatus(neuzeichnen);
@@ -101,7 +116,7 @@
         } else {
           const nutzer = await api.codePruefen(mail, o.querySelector("#ko-code").value);
           o.remove(); hinweis(`Angemeldet als ${nutzer.email}.`); neuzeichnen();
-          profilAnbieten();
+          NB.start(); profilAnbieten();
         }
       } catch (e) { meldung(o, fehlerText(e)); }
       weiter.disabled = false;
@@ -132,6 +147,8 @@
         const offen = await api.stadtOffen(S.stadt);
         o.remove();
         hinweis(offen ? "Dein Profil liegt jetzt im Konto." : "Dein Profil liegt jetzt im Konto. Deine Stadt ist noch nicht offen: andere sehen dich erst, wenn genug Nachbarn dabei sind.");
+        neuzeichnen();
+        if (S.tab === "entdecken" && NB.aktiv()) NB.deck();
       } catch (e) { meldung(o, "Nicht gespeichert. " + fehlerText(e)); }
       ja.disabled = false;
     };
@@ -167,7 +184,7 @@
 
   async function abmelden() {
     await api.abmelden();
-    neuzeichnen(); hinweis("Abgemeldet. Dein Profil auf diesem Gerät bleibt.");
+    NB.ende(); neuzeichnen(); hinweis("Abgemeldet. Dein Profil auf diesem Gerät bleibt.");
   }
 
   // ---------- Konto löschen ----------
@@ -183,6 +200,7 @@
       ja.disabled = true; meldung(o, "");
       try {
         await api.kontoLoeschen();
+        NB.ende();
         if (o.querySelector("#ko-lokal").checked) {
           localStorage.removeItem("roodle-app");
           if (typeof entwurfLoeschen === "function") entwurfLoeschen();
@@ -255,15 +273,467 @@
     try { await zeigen(); } catch (e) { liste.innerHTML = ""; meldung(o, fehlerText(e)); }
   }
 
+  // ---------- Nachbarn aus dem Konto: Entdecken, Matches, Chats (Etappe c und d, 19.10.2026) ----------
+  // app.js ruft das aus zeigeDeck, zeigeMatches und zeigeChats auf, aber nur, wenn jemand angemeldet ist und auf dem Gerät
+  // ein Hundeprofil hat (nachbarnAusKonto in app.js). Sonst bleiben die Reiter leer wie in Version 1.0.
+  // Ehrlich: jedes Profil, jedes Match und jede Nachricht kommt vom Server, nichts trägt „Beispiel“, nichts ist erfunden.
+  // Offline zeigen Matches und Chats den letzten Stand mit Uhrzeit, Entdecken zeigt dann nichts. Was nicht ankam, steht als
+  // „nicht gesendet“ da und geht erst mit einem Tipp auf „Nochmal senden“ hinaus, nie von selbst.
+  // Fairness: die Reihenfolge rechnet passung() aus app.js (Größe, Energie, Spiel, Verträglichkeit, Alter, Nähe, Zeiten).
+  const NB = (() => {
+    const z = { matches: [], matchesStand: null, verlauf: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, live: null, zeichnung: 0 };
+    let lokalNr = 0;
+    const main = () => document.querySelector("main");
+    const kopf = (t) => { const k = document.getElementById("kopfrechts"); if (k) { k.textContent = t || ""; k.title = ""; } };
+    const ich = () => (api.nutzer() || {}).id;
+    const aktiv = () => api.angemeldet() && typeof S !== "undefined" && !!S.profil;
+    const uhr = (iso) => {
+      const d = new Date(iso); if (!Number.isFinite(d.getTime())) return "";
+      const hm = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      return d.toDateString() === new Date().toDateString() ? `heute ${hm}` : `${d.getDate()}.${d.getMonth() + 1}., ${hm}`;
+    };
+    const offlineZeile = (stand) => `<p class="klein" role="status" data-nb-offline style="margin:0 0 10px">Offline. Das ist der Stand von ${esc(uhr(stand))}. Neues kommt, sobald wieder Netz da ist.</p>`;
+    const knopf = (id, t, art) => `<button type="button" class="btn ${art || "btn-sun"}" id="${id}" style="width:100%;margin-top:12px">${esc(t)}</button>`;
+    const karteLeer = (kopfText, text, extra) => el(`<div class="card deck-leer" data-nb-leer><p class="gross">${esc(kopfText)}</p><p>${esc(text)}</p>${extra || ""}</div>`);
+    // Ein Profil vom Server im Format, das passung() und paarName() aus app.js kennen. Das Alter des Menschen steht nur da,
+    // wenn er es zeigen will; Geschlecht und Kastriert schärfen nur die Hinweise, nie die Zahl (Fairness-Gesetz).
+    function nachbar(zeile) {
+      const p = B.zeileZuProfil(zeile);
+      return { ...p, id: zeile.id, halter: p.name, halterAlter: p.alterSichtbar ? p.halterAlter : null, halterBio: p.bio,
+        geschlecht: p.hundGeschlecht, kastriert: p.kastriert === "nein" ? 0 : 1, fotoPfad: p._fotoPfade.hund, foto: null };
+    }
+    const mitPassung = (k) => ({ ...k, ...passung(k) });
+    // Fotos liegen im geschützten Speicher; sie werden nachgeladen und erst dann eingesetzt.
+    function fotoEinsetzen(wurzel) {
+      wurzel.querySelectorAll("[data-nb-foto]").forEach((ort) => {
+        const pfad = ort.dataset.nbFoto; if (!pfad) return;
+        api.fotoLaden(pfad).then((d) => {
+          if (!ort.isConnected) return;
+          const img = document.createElement("img"); img.src = d; img.alt = ort.dataset.alt || ""; img.draggable = false;
+          if (ort.dataset.klasse) img.className = ort.dataset.klasse;
+          if (ort.dataset.stil) img.setAttribute("style", ort.dataset.stil);
+          ort.replaceWith(img);
+          const f = img.closest(".foto");
+          if (f) { f.classList.remove("ohne-bild"); const l = f.querySelector(".leer"); if (l) l.remove(); }
+        }, () => {
+          // Ohne Foto bleibt der Platzhalter stehen; „lädt“ wäre dann gelogen.
+          const l = ort.closest(".foto") && ort.closest(".foto").querySelector(".leer"); if (l) l.textContent = "Kein Foto";
+        });
+      });
+    }
+    const fehlerKarte = (e, nochmal) => {
+      const offline = e instanceof B.BackendFehler && e.art === "offline";
+      const k = karteLeer(offline ? "Gerade keine Verbindung." : "Da klemmt etwas.",
+        offline ? `Ohne Netz zeigt ${MARKE} hier nichts, auch keinen alten Stand. Es geht nichts verloren.` : fehlerText(e), knopf("nb-nochmal", "Nochmal versuchen"));
+      k.querySelector("#nb-nochmal").onclick = nochmal;
+      return k;
+    };
+    const ungelesen = (mid) => {
+      const g = api.gelesenBis()[mid] || "";
+      return ((z.verlauf[mid] && z.verlauf[mid].liste) || []).filter((n) => n.von !== ich() && n.erstellt > g).length;
+    };
+    const zahlen = () => ({ matches: aktiv() ? z.matches.length : 0, ungelesen: aktiv() ? z.matches.filter((m) => ungelesen(m.id) > 0).length : 0 });
+    const badges = () => { try { if (typeof badgeMatches === "function") badgeMatches(); } catch (e) { /* Leiste noch nicht da */ } };
+
+    async function matchesLaden() {
+      const r = await api.matches();
+      z.matches = r.daten || []; z.matchesStand = r.offline ? r.stand : null;
+      await Promise.all(z.matches.map(async (m) => {
+        try { const v = await api.nachrichten(m.id); z.verlauf[m.id] = { liste: v.daten || [], stand: v.offline ? v.stand : null }; }
+        catch (e) { if (!z.verlauf[m.id]) z.verlauf[m.id] = { liste: [], stand: null, fehler: true }; }
+      }));
+      badges();
+      return z.matches;
+    }
+
+    // ---------- Entdecken ----------
+    async function deck(neuLaden) {
+      const m = main(), nr = ++z.zeichnung;
+      document.body.classList.remove("deck-fest");
+      const stand = wischStand();
+      kopf(`noch ${stand.rest} Wischer`);
+      if (stand.rest <= 0) {
+        m.innerHTML = "";
+        const k = karteLeer("Genug geschnüffelt für heute.", "25 am Tag sind unsere Grenze, echte Treffen schlagen endloses Wischen. Morgen geht es weiter.", knopf("cap-community", "Zur Community"));
+        m.appendChild(k); k.querySelector("#cap-community").onclick = () => { S.cReiter = "runden"; wechsle("community"); };
+        return;
+      }
+      if (!z.deck || neuLaden || z.deck.stadt !== S.stadt || !z.deck.liste.length) {
+        m.innerHTML = `<div class="card deck-leer" data-nb-laedt><p class="gross">Einen Moment.</p><p>${MARKE} fragt nach Nachbarn in ${esc(stadtName())}.</p></div>`;
+        try {
+          const eigen = await api.eigenesProfil();
+          if (nr !== z.zeichnung) return;
+          if (!eigen.offline && !eigen.daten) {
+            m.innerHTML = "";
+            const k = karteLeer("Erst dein Profil ins Konto.", "Andere sehen dich erst, wenn dein Profil im Konto liegt. Es bleibt dabei auch auf diesem Gerät.", knopf("nb-uebernehmen", "Profil ins Konto übernehmen"));
+            k.querySelector("#nb-uebernehmen").onclick = uebernehmenDialog;
+            m.appendChild(k);
+            return;
+          }
+          // Die Stadt auf dem Gerät gewechselt, das Konto aber nicht: dort sehen dich noch die Nachbarn der alten Stadt.
+          if (eigen.daten && eigen.daten.stadt !== S.stadt) {
+            const alt = (typeof STAEDTE === "object" && STAEDTE[eigen.daten.stadt] && STAEDTE[eigen.daten.stadt].name) || eigen.daten.stadt;
+            m.innerHTML = "";
+            const k = karteLeer(`Dein Profil im Konto steht noch in ${alt}.`, `Nachbarn in ${stadtName()} sehen dich erst, wenn du dein Profil neu ins Konto übernimmst. Bis dahin zeigt ${MARKE} dir hier niemanden.`, knopf("nb-uebernehmen", "Profil neu übernehmen"));
+            k.querySelector("#nb-uebernehmen").onclick = uebernehmenDialog;
+            m.appendChild(k);
+            return;
+          }
+          const r = await api.entdecken(S.stadt);
+          if (nr !== z.zeichnung) return;
+          z.deck = { stadt: S.stadt, offen: r.offen, liste: r.profile.map(nachbar).map(mitPassung).sort((a, b) => b.score - a.score) };
+        } catch (e) {
+          if (nr !== z.zeichnung) return;
+          m.innerHTML = ""; m.appendChild(fehlerKarte(e, () => deck(true)));
+          return;
+        }
+      }
+      if (nr !== z.zeichnung) return;
+      m.innerHTML = "";
+      if (!z.deck.offen) {
+        kopf("");
+        m.appendChild(karteLeer(`${stadtName()} ist noch nicht offen.`, `Nachbarn sehen sich hier erst, wenn genug Menschen aus deiner Stadt dabei sind. Bis dahin sieht niemand dein Profil, und du siehst niemanden. Eine Zahl nennt ${MARKE} bewusst nicht.`));
+        return;
+      }
+      const k = z.deck.liste[0];
+      if (!k) {
+        kopf("");
+        const schon = api.uebersprungen().length;
+        const leer = karteLeer(`Gerade niemand Neues in ${stadtName()}.`, `Alle, die ${MARKE} dir zeigen kann, hast du gesehen. Schau später wieder rein.`,
+          schon ? knopf("nb-wieder", "Übersprungene nochmal ansehen", "btn-ghost") : "");
+        m.appendChild(leer);
+        if (schon) leer.querySelector("#nb-wieder").onclick = () => { api.uebersprungenLeeren(); deck(true); };
+        return;
+      }
+      const hin = k.gruende.filter((g) => g.startsWith("Hinweis"));
+      const stapel = el(`<div class="stack"></div>`);
+      const karte = el(`<article class="swipe" data-nb-karte="${esc(k.id)}">
+        <div class="foto ohne-bild">${k.fotoPfad ? `<span data-nb-foto="${esc(k.fotoPfad)}" data-alt="${esc(k.hund)}"></span>` : ""}<div class="leer">${k.fotoPfad ? "Foto lädt" : "Kein Foto"}</div>
+          <div class="badge">${k.score} % Passung</div>
+          <div class="unten">${hin.length ? `<span class="karten-hinweis">${esc(hinweisKurz(hin[0]))}</span>` : ""}<h2 class="disp">${esc(paarName(k))}</h2>
+            <p>${esc(k.rasse)}${k.rasse ? " · " : ""}${esc(L(GROESSEN, k.groesse))} - ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p></div>
+          <button type="button" class="details-auf" data-nb-details aria-haspopup="dialog" aria-label="Mehr über ${esc(k.hund)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+        </div></article>`);
+      stapel.appendChild(karte); m.appendChild(stapel);
+      document.body.classList.add("deck-fest");
+      m.appendChild(el(`<div class="aktionen"><button class="btn btn-ghost" id="a-nein">Weiterschnüffeln</button><button class="btn btn-sun" id="a-ja">Wuff!</button></div>`));
+      m.appendChild(el(`<div class="nb-sicher" style="display:flex;justify-content:center;gap:18px;flex:none;margin-top:6px">
+        <button type="button" class="chip" data-nb-melden>Melden</button><button type="button" class="chip" data-nb-blockieren>Blockieren</button></div>`));
+      fotoEinsetzen(karte);
+      const erledigt = () => { if (karte.dataset.erledigt) return true; karte.dataset.erledigt = "1"; return false; };
+      m.querySelector("#a-nein").onclick = () => { if (!erledigt()) weiter(k); };
+      m.querySelector("#a-ja").onclick = () => { if (!erledigt()) wuff(k, karte); };
+      karte.querySelector("[data-nb-details]").onclick = (e) => { e.stopPropagation(); details(k, karte); };
+      const person = { id: k.id, name: k.halter ? `${k.halter} mit ${k.hund}` : k.hund };
+      // Wer gemeldet oder blockiert ist, verschwindet aus diesem Stapel.
+      const raus = () => { z.deck.liste = z.deck.liste.filter((x) => x.id !== k.id); deck(); };
+      m.querySelector("[data-nb-melden]").onclick = () => meldenDialog(person, raus);
+      m.querySelector("[data-nb-blockieren]").onclick = () => blockierenDialog(person, raus);
+      wischGeste(karte, (rechts) => { if (erledigt()) return; rechts ? wuff(k, karte) : weiter(k); });
+    }
+    // Wischen wie in 1.0: rechts heißt Wuff. Die Knöpfe tun dasselbe; ein Tipp öffnet die Details.
+    function wischGeste(karte, fertig) {
+      let x0 = null, dx = 0;
+      karte.style.touchAction = "none";   // sonst nimmt der Browser den waagrechten Zug als Bildlauf und bricht ab
+      karte.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button")) return;
+        x0 = e.clientX; dx = 0; karte.style.transition = "none";
+        try { karte.setPointerCapture(e.pointerId); } catch (f) { /* ohne Fang geht es auch, nur nicht über den Rand */ }
+      });
+      karte.addEventListener("pointermove", (e) => { if (x0 == null) return; dx = e.clientX - x0; karte.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`; });
+      const los = () => {
+        if (x0 == null) return;
+        karte.style.transition = ""; x0 = null;
+        if (Math.abs(dx) > 95) { karte.style.transform = `translateX(${dx > 0 ? 620 : -620}px)`; const r = dx > 0; setTimeout(() => fertig(r), 180); }
+        else { karte.style.transform = ""; if (Math.abs(dx) < 8) karte.querySelector("[data-nb-details]").click(); }
+        dx = 0;
+      };
+      karte.addEventListener("pointerup", los); karte.addEventListener("pointercancel", los);
+    }
+    function zaehlen() { S.wischZahl++; sichern(); }
+    function weiter(k) {
+      try { api.ueberspringen(k.id); } catch (e) { /* abgemeldet: dann zählt es nur für diesen Besuch */ }
+      z.deck.liste = z.deck.liste.filter((x) => x.id !== k.id);
+      zaehlen(); deck();
+    }
+    async function wuff(k, karte) {
+      try {
+        const r = await api.wuffen(k.id);
+        z.deck.liste = z.deck.liste.filter((x) => x.id !== k.id);
+        zaehlen();
+        if (r.match) { await matchesLaden().catch(() => {}); matchFenster(k, r.match); }
+        else { deck(); statusBand(`Euer Wuff an ${k.hund} ist raus. ${k.halter || "Die andere Seite"} entscheidet selbst; wenn es beidseitig ist, steht ihr unter Matches.`); }
+      } catch (e) {
+        // Nicht gesendet: die Karte bleibt, kein Wischer ist verbraucht, nichts wird später still nachgeschickt.
+        if (karte) { karte.dataset.erledigt = ""; karte.style.transform = ""; }
+        if (typeof statusBandMitZurueck === "function") statusBandMitZurueck(`Wuff nicht gesendet. ${fehlerText(e)}`, "Nochmal senden", () => { if (karte && !karte.dataset.erledigt) { karte.dataset.erledigt = "1"; wuff(k, karte); } });
+        else hinweis(`Wuff nicht gesendet. ${fehlerText(e)}`);
+      }
+    }
+    function details(k, karte) {
+      if (karte && karte.dataset.erledigt) return;
+      const hinweise = k.gruende.filter((g) => g.startsWith("Hinweis")).map((g) => g.replace(/^Hinweis:\s*/, ""));
+      const gruende = k.gruende.filter((g) => !g.startsWith("Hinweis"));
+      const chips = (liste, tabelle) => liste.map((c) => `<span class="chip">${esc(L(tabelle, c))}</span>`).join("");
+      const o = blatt(paarName(k), `<div class="karteninhalt">
+        <p class="klein">${esc(k.rasse)}${k.rasse ? " · " : ""}${esc(L(GROESSEN, k.groesse))} · ${esc(L(ENERGIEN, k.energie))} - ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p>
+        ${hinweise.map((h) => `<p class="sicher"><b>Hinweis:</b> ${esc(h)}</p>`).join("")}
+        ${k.hundBio ? `<h3>Über ${esc(k.hund)}</h3><p>${esc(k.hundBio)}</p>` : ""}
+        <h3>Am anderen Ende der Leine</h3>
+        <p><b>${esc(k.halter)}${k.halterAlter ? ` (${k.halterAlter})` : ""}</b>${k.zeiten.length ? " · unterwegs " + k.zeiten.map((x) => L(ZEITEN, x).toLowerCase()).join(", ") : ""}${k.halterBio ? `<br>${esc(k.halterBio)}` : ""}</p>
+        ${k.vertraeglich.length ? `<h3>Verträglich</h3><div>${chips(k.vertraeglich, VERTRAEGLICH)}</div>` : ""}
+        ${k.spiel.length ? `<h3 style="margin-top:8px">Spielt gern</h3><div>${chips(k.spiel, SPIEL)}</div>` : ""}
+        ${gruende.length ? `<div class="grund"><h3>Warum ihr passt</h3><ul style="margin:0;padding-left:16px">${gruende.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div>` : ""}
+        <p class="klein" style="margin-top:10px">Ein echter Mensch aus deiner Stadt. Melden und Blockieren stehen unter der Karte.</p></div>
+        <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Schließen</button></div>`);
+      o.querySelector("#ko-zu").onclick = () => o.remove();
+    }
+    function matchFenster(k, matchId) {
+      const o = el(`<div class="ovl mitte"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neues Match" style="text-align:center">
+        <img src="assets/logo.png" alt="" style="width:74px;height:auto;margin:0 auto 4px;display:block">
+        <p class="disp" style="font-size:1.6875rem;margin:0">Doppel-Wuff!</p>
+        <p style="margin:4px 0 0;font-size:0.875rem">${esc(k.hund)} und ${esc(S.profil.hund)} wollen sich kennenlernen.</p>
+        <p class="klein" style="margin:4px 0 0">${esc(k.halter)} hat auch gewufft. Ab jetzt könnt ihr euch schreiben. Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine.</p>
+        <div class="aktionen"><button class="btn btn-sun" id="m-chat">Schreiben</button><button class="btn btn-ghost" id="m-weiter">Weiterwischen</button></div></div></div>`);
+      document.body.appendChild(o); if (typeof dialogFokus === "function") dialogFokus(o);
+      const weiterwischen = () => { o.remove(); deck(); };
+      o.querySelector("#m-chat").onclick = () => { o.remove(); z.chat = matchId; wechsle("chats"); };
+      o.querySelector("#m-weiter").onclick = weiterwischen;
+      if (typeof escFalle === "function") escFalle(o, weiterwischen);
+      o.addEventListener("click", (e) => { if (e.target === o) weiterwischen(); });
+    }
+
+    // ---------- Matches ----------
+    async function matches() {
+      const m = main(), nr = ++z.zeichnung;
+      kopf(""); document.body.classList.remove("deck-fest");
+      if (!z.matches.length) m.innerHTML = `<div class="card deck-leer" data-nb-laedt><p class="gross">Einen Moment.</p></div>`;
+      try { await matchesLaden(); z.wuffs = z.matchesStand ? z.wuffs : await api.anzahlWuffs().catch(() => z.wuffs); }
+      catch (e) { if (nr === z.zeichnung) { m.innerHTML = ""; m.appendChild(fehlerKarte(e, matches)); } return; }
+      if (nr !== z.zeichnung) return;
+      m.innerHTML = z.matchesStand ? offlineZeile(z.matchesStand) : "";
+      // Die Zahl zählt alle, die euch gewufft haben, die Matches mit. Wer es ist, zeigt sie nicht (Felix, 16.10.2026).
+      if (!z.matchesStand && z.wuffs > 0) m.insertAdjacentHTML("beforeend", `<div class="wuff-kachel" role="status"><span class="wuff-zahl">${z.wuffs}</span>
+        <span class="wuff-text"><b>${z.wuffs === 1 ? "Ein Mensch hat" : "Menschen haben"} euch gewufft</b><br><span class="klein">Die Matches mitgezählt. Wer noch offen ist, zeigt sich beim Wischen.</span></span></div>`);
+      if (!z.matches.length) {
+        const k = karteLeer("Noch kein Doppel-Wuff.", "Wisch unter Entdecken. Wenn beide wuffen, landet euer Match hier.", knopf("nb-entdecken", "Zum Entdecken"));
+        k.querySelector("#nb-entdecken").onclick = () => wechsle("entdecken");
+        m.appendChild(k);
+        return;
+      }
+      m.insertAdjacentHTML("beforeend", `<p class="caps" style="margin-bottom:8px">Doppel-Wuff · ${z.matches.length}</p>`);
+      z.matches.forEach((mt) => {
+        const k = mitPassung(nachbar(mt.partner));
+        const echt = k.gruende.filter((g) => !g.startsWith("Hinweis")).slice(0, 2);
+        const n = (z.verlauf[mt.id] && z.verlauf[mt.id].liste.length) || 0;
+        const c = el(`<section class="card" data-nb-match="${esc(mt.id)}" style="padding:14px;margin-bottom:12px">
+          <div style="display:flex;align-items:center;gap:11px">
+            <span ${k.fotoPfad ? `data-nb-foto="${esc(k.fotoPfad)}" ` : ""}data-stil="width:54px;height:54px;border-radius:16px;object-fit:cover;flex:none" style="width:54px;height:54px;border-radius:16px;flex:none;display:grid;place-items:center;background:var(--sun-tint)" aria-hidden="true">${PFOTE_SVG}</span>
+            <div style="min-width:0"><p class="disp" style="margin:0;font-size:1.0625rem">${esc(paarName(k))}</p>
+              <p class="klein" style="margin:1px 0 0">${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))} · <b style="color:var(--ink)">${k.score} % Passung</b></p></div></div>
+          ${echt.length ? `<div class="grund" style="margin-top:10px"><b>Warum ihr passt:</b> ${echt.map(esc).join(" · ")}</div>` : ""}
+          ${k.gruende.filter((g) => g.startsWith("Hinweis")).map((h) => `<p class="klein" style="margin:7px 0 0;color:var(--alert)">${esc(h)}</p>`).join("")}
+          <p class="klein" style="margin:9px 0 0">${n ? `${n} ${n === 1 ? "Nachricht" : "Nachrichten"}.` : "Noch keine Nachricht. Brich das Eis."}</p>
+          <button class="btn btn-sun" style="width:100%;margin-top:10px" data-nb-schreiben>${n ? "Weiterschreiben" : "Schreiben"}</button></section>`);
+        c.querySelector("[data-nb-schreiben]").onclick = () => { z.chat = mt.id; wechsle("chats"); };
+        m.appendChild(c); fotoEinsetzen(c);
+      });
+    }
+
+    // ---------- Chats ----------
+    const kurz = (t) => { const s = String(t).replace(/\s+/g, " ").trim(); return s.length > 48 ? s.slice(0, 47).trimEnd() + "…" : s; };
+    async function chats(chatId) {
+      if (chatId) z.chat = chatId;
+      const m = main(), nr = ++z.zeichnung;
+      kopf(""); document.body.classList.remove("deck-fest");
+      if (!z.matches.length) m.innerHTML = `<div class="card deck-leer" data-nb-laedt><p class="gross">Einen Moment.</p></div>`;
+      try { await matchesLaden(); }
+      catch (e) { if (nr === z.zeichnung) { m.innerHTML = ""; m.appendChild(fehlerKarte(e, () => chats())); } return; }
+      if (nr !== z.zeichnung) return;
+      if (z.chat && z.matches.some((x) => x.id === z.chat)) return chatEinzel(z.chat);
+      z.chat = null;
+      m.innerHTML = z.matchesStand ? offlineZeile(z.matchesStand) : "";
+      if (!z.matches.length) {
+        const k = karteLeer("Noch keine Chats.", "Geschrieben wird erst nach einem Match. Wisch unter Entdecken, sobald es beidseitig funkt, schreibt ihr hier.", knopf("leer-entdecken", "Zum Entdecken"));
+        k.querySelector("#leer-entdecken").onclick = () => wechsle("entdecken");
+        m.appendChild(k);
+        return;
+      }
+      const ul = el(`<ul class="chatliste"></ul>`); m.appendChild(ul);
+      const letzte = (mt) => { const l = (z.verlauf[mt.id] && z.verlauf[mt.id].liste) || []; return l.length ? l[l.length - 1].erstellt : mt.erstellt; };
+      [...z.matches].sort((a, b) => (letzte(a) < letzte(b) ? 1 : -1)).forEach((mt) => {
+        const k = nachbar(mt.partner), neu = ungelesen(mt.id);
+        const l = (z.verlauf[mt.id] && z.verlauf[mt.id].liste) || [];
+        const vorschau = l.length ? (l[l.length - 1].von === ich() ? "Du: " : "") + kurz(l[l.length - 1].text) : "Noch keine Nachricht";
+        const li = el(`<li><button type="button" class="chatzeile${neu ? " neu" : ""}" data-chat-auf="${esc(mt.id)}" aria-label="Chat mit ${esc(paarName(k))}${neu ? `, ${neu} ungelesen` : ""}">
+          ${k.fotoPfad ? `<span data-nb-foto="${esc(k.fotoPfad)}" data-klasse="zfoto" class="zfoto zleer" aria-hidden="true">${PFOTE_SVG}</span>` : `<span class="zfoto zleer" aria-hidden="true">${PFOTE_SVG}</span>`}
+          <span class="ztext"><span class="zname">${esc(paarName(k))}</span><span class="zvorschau">${esc(vorschau)}</span></span>
+          <span class="zrechts">${neu ? `<span class="zpunkt" aria-hidden="true">${neu > 9 ? "9+" : neu}</span>` : ""}</span></button></li>`);
+        li.querySelector("button").onclick = () => { z.chat = mt.id; window.scrollTo(0, 0); chats(); };
+        ul.appendChild(li); fotoEinsetzen(li);
+      });
+    }
+    function chatEinzel(mid) {
+      const m = main(), mt = z.matches.find((x) => x.id === mid), k = nachbar(mt.partner), name = paarName(k);
+      const v = z.verlauf[mid] || { liste: [], stand: null }, stand = v.stand || z.matchesStand;
+      if (v.liste.length && !v.stand) { api.gelesenSetzen(mid, v.liste[v.liste.length - 1].erstellt); badges(); }
+      m.innerHTML = `<div class="chatleiste"><button type="button" class="chat-zurueck" data-chats-zurueck aria-label="Zurück zur Chat-Liste"><span aria-hidden="true">‹</span> Chats</button></div>`;
+      m.querySelector("[data-chats-zurueck]").onclick = () => { z.chat = null; window.scrollTo(0, 0); chats(); };
+      const c = el(`<section class="card chatkarte" data-nb-chat="${esc(mid)}" style="padding:14px;margin-bottom:12px">
+        <div class="chatkopf">
+          <span ${k.fotoPfad ? `data-nb-foto="${esc(k.fotoPfad)}" ` : ""}data-stil="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none" style="width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--sun-tint)" aria-hidden="true">${PFOTE_SVG}</span>
+          <div class="kopftext"><h2 class="disp" id="chat-titel" tabindex="-1" style="margin:0;font-size:1rem">${esc(name)}</h2></div>
+          <button type="button" class="menue-auf" data-menue aria-haspopup="menu" aria-expanded="false" aria-controls="nb-menue" aria-label="Mehr zu ${esc(name)}">…</button>
+          <div class="chatmenue" id="nb-menue" role="menu" hidden>
+            <button type="button" role="menuitem" data-nb-melden>Melden</button>
+            <button type="button" role="menuitem" data-nb-blockieren>Blockieren</button>
+          </div>
+        </div>
+        ${stand ? offlineZeile(stand) : ""}
+        <div id="nb-lauf" class="chatlauf" style="margin-top:10px"></div>
+        <p class="klein" style="margin:8px 0 0">Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine, und sag jemandem, wo du bist.</p>
+        <div class="eingabe"><input placeholder="Nachricht…" aria-label="Nachricht an ${esc(name)} schreiben" id="nb-feld" maxlength="2000"><button class="btn btn-sun" id="nb-senden" aria-label="An ${esc(name)} senden">Senden</button></div>
+      </section>`);
+      m.appendChild(c); fotoEinsetzen(c);
+      laufZeichnen(mid);
+      const feld = c.querySelector("#nb-feld");
+      c.querySelector("#nb-senden").onclick = () => { const t = feld.value.trim(); if (!t) return; feld.value = ""; senden(mid, t); };
+      feld.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); c.querySelector("#nb-senden").click(); } });
+      // Melden und Blockieren im „…“-Menü (Apple 1.2). Nach dem Blockieren ist das Match für beide weg.
+      const person = { id: mt.partner.id, name: k.halter ? `${k.halter} mit ${k.hund}` : k.hund };
+      const menueKnopf = c.querySelector("[data-menue]"), menue = c.querySelector(".chatmenue");
+      const ausserhalb = (e) => { if (!menue.contains(e.target) && e.target !== menueKnopf) menueZu(); };
+      function menueZu(fokus) { menue.hidden = true; menueKnopf.setAttribute("aria-expanded", "false"); document.removeEventListener("click", ausserhalb, true); if (fokus) menueKnopf.focus(); }
+      menueKnopf.onclick = () => {
+        if (!menue.hidden) return menueZu(true);
+        menue.hidden = false; menueKnopf.setAttribute("aria-expanded", "true");
+        document.addEventListener("click", ausserhalb, true);
+        menue.querySelector("button").focus();
+      };
+      menue.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); menueZu(true); } });
+      const danach = (was) => {
+        if (was !== "blockiert") return;
+        z.matches = z.matches.filter((x) => x.id !== mid); delete z.verlauf[mid]; z.chat = null;
+        badges(); if (S.tab === "chats") chats();
+      };
+      c.querySelector("[data-nb-melden]").onclick = () => { menueZu(); meldenDialog(person, danach); };
+      c.querySelector("[data-nb-blockieren]").onclick = () => { menueZu(); blockierenDialog(person, danach); };
+      // Escape führt zurück zur Liste, wie in 1.0; ein offenes Fenster oder Menü schließt Escape zuerst.
+      const ac = new AbortController();
+      document.addEventListener("keydown", (e) => {
+        if (!c.isConnected) return ac.abort();
+        if (e.key !== "Escape" || document.querySelector(".ovl") || !menue.hidden) return;
+        ac.abort(); z.chat = null; chats();
+      }, { signal: ac.signal });
+      const h = document.getElementById("chat-titel"); if (h) h.focus({ preventScroll: true });
+    }
+    function laufZeichnen(mid) {
+      const box = document.getElementById("nb-lauf"); if (!box) return;
+      const mt = z.matches.find((x) => x.id === mid); if (!mt) return;
+      const k = nachbar(mt.partner), l = (z.verlauf[mid] && z.verlauf[mid].liste) || [], aus = z.ausstehend[mid] || [];
+      box.innerHTML = l.map((n) => `<div class="blase ${n.von === ich() ? "von-mir" : "von-ihm"}"><span class="nurlesen">${n.von === ich() ? "Du" : esc(k.halter)}: </span>${esc(n.text)}</div>`).join("")
+        + aus.map((a) => `<div class="blase von-mir" data-nb-aus="${a.nr}" style="opacity:${a.status === "sendet" ? ".6" : "1"}"><span class="nurlesen">Du: </span>${esc(a.text)}</div>
+          ${a.status === "nicht" ? `<div data-nb-aus-zeile="${a.nr}" style="text-align:right;margin:-2px 0 10px">
+            <p class="klein" role="status" style="margin:0 0 6px;color:var(--alert)">Nicht gesendet. ${esc(a.grund)}</p>
+            <button type="button" class="chip" style="white-space:nowrap" data-nb-nochmal="${a.nr}">Nochmal senden</button> <button type="button" class="chip" style="white-space:nowrap" data-nb-weg="${a.nr}">Verwerfen</button></div>` : ""}`).join("")
+        || `<p class="klein" style="font-style:italic">Sag Hallo. ${esc(k.halter)} sieht deine Nachricht, sobald sie online ist.</p>`;
+      box.querySelectorAll("[data-nb-nochmal]").forEach((b) => b.onclick = () => {
+        const a = (z.ausstehend[mid] || []).find((x) => String(x.nr) === b.dataset.nbNochmal); if (a) senden(mid, a.text, a);
+      });
+      box.querySelectorAll("[data-nb-weg]").forEach((b) => b.onclick = () => {
+        z.ausstehend[mid] = (z.ausstehend[mid] || []).filter((x) => String(x.nr) !== b.dataset.nbWeg); laufZeichnen(mid);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+    // Eine Nachricht geht genau dann hinaus, wenn jemand auf Senden oder „Nochmal senden“ tippt. Scheitert es, bleibt sie
+    // als „nicht gesendet“ stehen, nur in diesem Fenster; nichts wird gespeichert und später still nachgeschickt.
+    async function senden(mid, text, alt) {
+      const a = alt || { nr: ++lokalNr, text };
+      a.status = "sendet"; a.grund = "";
+      if (!alt) (z.ausstehend[mid] = z.ausstehend[mid] || []).push(a);
+      laufZeichnen(mid);
+      try {
+        const n = await api.senden(mid, text);
+        z.ausstehend[mid] = (z.ausstehend[mid] || []).filter((x) => x !== a);
+        const v = z.verlauf[mid] = z.verlauf[mid] || { liste: [], stand: null };
+        if (n && !v.liste.some((x) => x.id === n.id)) v.liste.push(n);
+        v.stand = null;
+        if (n) api.gelesenSetzen(mid, n.erstellt);
+      } catch (e) {
+        a.status = "nicht";
+        a.grund = e instanceof B.BackendFehler && e.art === "offline" ? "Keine Verbindung." : fehlerText(e);
+        if (typeof melde === "function") melde("Nicht gesendet.");
+      }
+      if (z.chat === mid && S.tab === "chats") laufZeichnen(mid);
+    }
+
+    // ---------- Echtzeit ----------
+    // Eine Verbindung, solange jemand angemeldet ist. Neue Nachrichten und Matches kommen ohne Neuladen; nach einem Abbruch
+    // holt die Ansicht den Verlauf neu, sobald die Verbindung wieder steht.
+    let warWeg = false;
+    function liveStarten() {
+      if (z.live || !aktiv()) return;
+      try { z.live = api.live(beiLive); } catch (e) { z.live = null; }
+    }
+    function liveStoppen() { if (z.live) { z.live.schliessen(); z.live = null; } }
+    function beiLive(e) {
+      if (e.art === "status") {
+        if (!e.online) { warWeg = true; return; }
+        if (warWeg) { warWeg = false; neuZeigen(); }
+        return;
+      }
+      if (e.art === "nachricht") {
+        const n = e.nachricht, v = z.verlauf[n.match_id];
+        if (!v) { neuZeigen(); return; }
+        if (!v.liste.some((x) => x.id === n.id)) v.liste.push(n);
+        const mt = z.matches.find((x) => x.id === n.match_id);
+        if (n.von !== ich() && mt && typeof melde === "function") melde(`${nachbar(mt.partner).halter} schreibt: ${kurz(n.text)}`);
+        if (S.tab === "chats" && z.chat === n.match_id) { api.gelesenSetzen(n.match_id, n.erstellt); laufZeichnen(n.match_id); }
+        else if (S.tab === "chats" && !z.chat) chats();
+        badges();
+      }
+      if (e.art === "match") {
+        matchesLaden().then(() => {
+          const mt = z.matches.find((x) => x.id === e.match.id);
+          if (mt) hinweis(`Neues Match mit ${nachbar(mt.partner).hund}. Ihr könnt euch jetzt schreiben.`);
+          if (S.tab === "matches" || (S.tab === "chats" && !z.chat)) neuZeigen();
+        }, () => {});
+      }
+    }
+    function neuZeigen() {
+      if (!aktiv()) return;
+      if (S.tab === "matches") matches();
+      else if (S.tab === "chats") chats();
+      else if (S.tab === "entdecken") deck(true);
+      else matchesLaden().catch(() => {});
+    }
+    // Nach dem Anmelden: Verbindung auf, Zahlen holen; die geöffnete Seite zeigt ab jetzt Serverdaten.
+    function start() {
+      if (!aktiv()) return;
+      liveStarten();
+      matchesLaden().catch(() => badges());
+      if (["entdecken", "matches", "chats"].includes(S.tab) && typeof wechsle === "function") wechsle(S.tab);
+    }
+    // Nach dem Abmelden oder Löschen: Verbindung zu, alles aus dem Speicher dieser Seite weg, die Reiter wieder leer.
+    function ende() {
+      liveStoppen();
+      Object.assign(z, { matches: [], matchesStand: null, verlauf: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, zeichnung: z.zeichnung + 1 });
+      badges();
+      if (typeof S !== "undefined" && ["entdecken", "matches", "chats"].includes(S.tab) && typeof wechsle === "function") wechsle(S.tab);
+    }
+    // Von außen (Reiterwechsel, nach dem Übernehmen) wird immer frisch gefragt: Entdecken zeigt nie einen alten Stand.
+    return { aktiv, deck: () => deck(true), matches, chats, zahlen, start, ende };
+  })();
+
   // ---------- Rückkehr aus dem Link in der Mail (Web) ----------
   // Die Sitzung steht hinter # in der Adresse. Sie wird sofort aus der Adresszeile genommen und beim Server geprüft.
   if (/[#&](access_token|error_code)=/.test(location.hash)) {
     const adresse = location.href;
     history.replaceState(null, "", location.pathname + location.search);
-    api.sitzungAusAdresse(adresse).then((ok) => { if (ok) { hinweis("Angemeldet."); neuzeichnen(); profilAnbieten(); } }, (e) => hinweis(fehlerText(e)));
+    api.sitzungAusAdresse(adresse).then((ok) => { if (ok) { hinweis("Angemeldet."); neuzeichnen(); NB.start(); profilAnbieten(); } }, (e) => hinweis(fehlerText(e)));
   }
 
-  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api };
+  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.
@@ -271,4 +741,11 @@
     if (typeof S !== "undefined" && S && S.profil && S.tab === "profil" && !document.getElementById("konto-karte")
         && document.querySelector('nav.leiste .n.an[data-tab="profil"]') && typeof wechsle === "function") wechsle("profil");
   } catch (e) { /* die Karte erscheint dann beim nächsten Besuch des Profils */ }
+  // Dasselbe für Entdecken, Matches und Chats: wer schon angemeldet ist, sieht dort ab jetzt die Serverdaten; wer nicht
+  // angemeldet ist, sieht den leeren Reiter neu, jetzt mit dem Satz, dass es mit einem Konto schon geht.
+  try {
+    if (NB.aktiv()) NB.start();
+    else if (typeof S !== "undefined" && S && ["entdecken", "matches", "chats"].includes(S.tab) && document.querySelector("main [data-leer]")
+      && typeof wechsle === "function") wechsle(S.tab);
+  } catch (e) { /* dann beim nächsten Reiterwechsel */ }
 })();
