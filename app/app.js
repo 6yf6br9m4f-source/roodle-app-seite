@@ -2177,7 +2177,7 @@ function zeigeDeck() {
   const k = rest[0];
   const stapel = el(`<div class="stack"></div>`);
   const karte = el(`<article class="swipe">
-    <div class="foto${k.foto ? "" : " ohne-bild"}">${k.foto ? `<img src="${k.foto}" alt="${esc(k.hund)}" data-fotofall>` : `<div class="leer">Foto folgt</div>`}
+    <div class="foto${k.foto ? "" : " ohne-bild"}">${k.foto ? `<img src="${k.foto}" alt="${esc(k.hund)}" data-fotofall>` : `<div class="leer">Noch kein Foto</div>`}
       <div class="oben"><span class="beispiel">Beispiel</span></div>
       <div class="badge">${k.score} % Passung</div>
       <div class="unten">${(() => {
@@ -2224,7 +2224,7 @@ function fotoAusfallAuffangen(wurzel) {
     img.dataset.fotofallGesetzt = "1";
     img.addEventListener("error", () => {
       const behaelter = img.closest(".foto");
-      const ersatz = el(`<div class="leer">Foto folgt</div>`);
+      const ersatz = el(`<div class="leer">Noch kein Foto</div>`);
       if (img.parentNode) img.replaceWith(ersatz);
       if (behaelter) behaelter.classList.add("ohne-bild");
     }, { once: true });
@@ -5038,16 +5038,21 @@ const LEER_TEXTE = {
 };
 function leererReiter(art) {
   const [kopf, was] = LEER_TEXTE[art];
-  return el(`<div class="card deck-leer" data-leer="${art}">
+  // Wer angemeldet ist (nur mit den Konto-Dateien, nie in 1.0), merkt die Stadt im Konto vor und bleibt in der App
+  // (www/konto.js, vormerkung). Alle anderen gehen weiter den Weg über die Seite.
+  const imKonto = !!(window.ROODLE_KONTO && window.ROODLE_KONTO.vormerkung && window.ROODLE_KONTO.vormerkung.aktiv() && S && S.stadt);
+  const k = el(`<div class="card deck-leer" data-leer="${art}">
     <p class="gross">${kopf}</p>
     <p>${was}</p>
     <p>${window.ROODLE_KONTO && ["entdecken", "matches", "chats"].includes(art)
       // Web-Version mit Konto: der Weg zu echten Nachbarn steht schon offen, nur ohne Anmeldung bleibt es leer.
       ? `In der Web-Version geht das schon mit einem Konto: unter Profil, Konto anmelden und dein Profil übernehmen. Ohne Anmeldung bleibt es hier leer, und ${MARKE} erfindet keine Nachbarn.`
       : `Das kommt in einer späteren Version, mit echten Menschen. Heute gibt es in der App noch keine Nachbarn, und ${MARKE} erfindet keine.`}</p>
-    <a class="btn btn-sun" href="${esc(VORMERK_URL)}" target="_blank" rel="noopener" data-vormerken
+    ${imKonto ? `<div data-vormerk-konto></div>` : `<a class="btn btn-sun" href="${esc(VORMERK_URL)}" target="_blank" rel="noopener" data-vormerken
       style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:12px;text-decoration:none;box-sizing:border-box">Für meine Stadt vormerken</a>
-    <p class="klein" style="margin-top:8px">Der Link öffnet ${MARKE}-app.de im Browser. Die App selbst sendet nichts.</p></div>`);
+    <p class="klein" style="margin-top:8px">Der Link öffnet ${MARKE}-app.de im Browser. Die App selbst sendet nichts.</p>`}</div>`);
+  if (imKonto) window.ROODLE_KONTO.vormerkung.einsetzen(k.querySelector("[data-vormerk-konto]"), S.stadt);
+  return k;
 }
 function zeigeLeer(art) {
   const m = $("main");
@@ -5653,14 +5658,14 @@ function zeigeProfil() {
   const vorschauFoto = p.hundFoto || p.foto;
   m.appendChild(el(`<section class="card" style="margin-bottom:13px" aria-label="So sehen andere eure Karte">
     <div class="vorschau">
-      <div class="foto${vorschauFoto ? "" : " ohne-bild"}">${vorschauFoto ? `<img src="${esc(vorschauFoto)}" alt="${esc(p.hund)}">` : `<div class="leer">Foto folgt</div>`}
+      <div class="foto${vorschauFoto ? "" : " ohne-bild"}">${vorschauFoto ? `<img src="${esc(vorschauFoto)}" alt="${esc(p.hund)}">` : `<div class="leer"><span>Hier erscheint euer Foto</span><button type="button" class="chip" id="foto-hinzufuegen">Foto hinzufügen</button></div>`}
         <div class="oben"><span class="beispiel">${GEGENUEBER ? "So sehen andere euch" : "Eure Karte"}</span></div>
         <div class="unten"><h2 class="disp">${esc(p.hund)} (${esc((p.geburt && geburtAlterText(p.geburt)) || fmtAlter(p.alter))}) & ${esc(p.name)}${p.halterAlter && p.alterSichtbar !== false ? ` (${p.halterAlter})` : ""}</h2>
         <p>${esc(p.rasse)} · ${esc(L(GROESSEN, p.groesse))} - ${esc(p.viertel)}</p></div>
       </div>
     </div>
     <div class="vorschau-fuss">
-      <p class="klein">${esc(L(ENERGIEN, p.energie))}${p.hundGeschlecht ? " · " + esc(L(HUND_GESCHLECHT, p.hundGeschlecht)) + (p.kastriert === "nein" ? " (unkastriert)" : "") : ""}</p>
+      <p class="klein" id="profil-energie">Energie: ${esc(p.energie === "hoch" ? "Hoch" : L(ENERGIEN, p.energie))}${p.hundGeschlecht ? " · " + esc(L(HUND_GESCHLECHT, p.hundGeschlecht)) + (p.kastriert === "nein" ? " (unkastriert)" : "") : ""}</p>
       ${(p.hundFotos || []).length > 1 ? `<div id="profil-weitere-fotos" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">${p.hundFotos.slice(1).map((f, i) => `<img src="${esc(f)}" alt="Weiteres Foto von ${esc(p.hund)} (${i + 2})" style="width:64px;height:64px;border-radius:14px;object-fit:cover">`).join("")}</div>` : ""}
       ${p.hundBio ? `<p><b>Über ${esc(p.hund)}:</b> ${esc(p.hundBio)}</p>` : ""}
       ${(p.spiel && p.spiel.length) || p.spielFrei ? `<p><b>Spielt gern:</b> ${esc([...(p.spiel || []).map((x) => L(SPIEL, x)), p.spielFrei].filter(Boolean).join(", "))}</p>` : ""}
@@ -5682,6 +5687,9 @@ function zeigeProfil() {
       return `<p class="klein" id="profil-luecken" style="margin:11px 0 0;border-top:1px solid var(--edge);padding-top:9px">
         Es fehlt noch: ${esc(fehlt.join(" · "))}. <button type="button" class="chip" id="luecken-fuellen" style="margin-left:2px">Ergänzen</button></p>`;
     })()}</div></section>`));
+  // Derselbe Weg wie „Ergänzen": Schritt 1 des Formulars hat die Fotoauswahl für den Hund.
+  const fotoKnopf = $("#foto-hinzufuegen");
+  if (fotoKnopf) fotoKnopf.onclick = () => zeigeOnboarding(1, { ...p, stadt: S.stadt, _bearbeiten: true });
   const fuellen = $("#luecken-fuellen");
   // In den Schritt springen, in dem das Fehlende steht: wer „ein Foto von dir"
   // liest und auf „Ergänzen" tippt, landete auf „Dein Hund." und musste erst

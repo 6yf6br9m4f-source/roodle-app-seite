@@ -23,6 +23,8 @@
   const ZWISCHEN_KEY = "roodle-zwischen";
   const MAX_ENTDECKEN = 25;
   const MELDEGRUENDE = ["belaestigung", "unangemessen", "fake", "gefahr", "anderes"];
+  // Der Schlüssel einer Stadt, wie in www/assets/staedte.js und in der Tabelle stadt_vormerkung (schema-004).
+  const STADT_SCHLUESSEL = /^[a-z0-9-]{2,60}$/;
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const FOTO_PFAD = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
   // Dieselben Listen wie in app.js und im Schema (check-Bedingungen in backend/schema.sql).
@@ -524,6 +526,34 @@
       return handle;
     }
 
+    // ---------- Stadt vormerken (Felix, 19.10.2026) ----------
+    // Wer angemeldet ist, merkt seine Stadt im Konto vor: eine Zeile je Konto und Stadt in stadt_vormerkung, sonst nichts.
+    // Gezeigt wird nur, was der Server bestätigt hat: kein Zwischenspeicher, keine Warteschlange. Scheitert es, wirft die
+    // Funktion, und die Oberfläche sagt „nicht gespeichert“. Die Zahl je Stadt liest nur die Werkstatt mit dem geheimen
+    // Schlüssel (scripts/warteliste-zaehlen.mjs); die App kennt dafür keine Funktion.
+    const stadtOk = (stadt) => {
+      if (!STADT_SCHLUESSEL.test(String(stadt))) throw new BackendFehler("ungueltig", "Das ist keine Stadt der App.");
+      return String(stadt);
+    };
+    // Die Städte, die dieses Konto vorgemerkt hat.
+    async function vormerkungen() {
+      ich();
+      const rows = await rest("GET", "stadt_vormerkung", { query: { select: "stadt" } });
+      return (Array.isArray(rows) ? rows : []).map((r) => r.stadt).filter((s) => STADT_SCHLUESSEL.test(String(s)));
+    }
+    // Ein zweiter Tipp ist harmlos: der Server hat die Zeile schon (409), und es bleibt bei einer.
+    async function vormerken(stadt) {
+      const id = ich(); stadtOk(stadt);
+      try { await rest("POST", "stadt_vormerkung", { body: { konto_id: id, stadt }, kopf: { Prefer: "return=minimal" } }); }
+      catch (e) { if (!(e instanceof BackendFehler && e.status === 409)) throw e; }
+      return true;
+    }
+    async function vormerkungZuruecknehmen(stadt) {
+      const id = ich(); stadtOk(stadt);
+      await rest("DELETE", "stadt_vormerkung", { query: { konto_id: "eq." + id, stadt: "eq." + stadt } });
+      return true;
+    }
+
     // ---------- Melden, Blockieren, Konto löschen (Apple 1.2 und 5.1.1) ----------
     async function melden(ueber, grund, freitext) {
       const id = ich(); uuidOk(ueber);
@@ -581,12 +611,13 @@
       profilSpeichern, eigenesProfil, stadtOffen, fotoLaden,
       entdecken, wuffen, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
       matches, nachrichten, senden, live, gelesenSetzen, gelesenBis,
+      vormerkungen, vormerken, vormerkungZuruecknehmen,
       melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen,
     };
   }
 
   const api = { erzeuge, BackendFehler, profilZuZeile, profilAbweichung, profilProbleme, zeileZuProfil, schluesselErlaubt, urlErlaubt,
-    MELDEGRUENDE, PROFIL_SPALTEN, ERLAUBT, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
+    MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else wurzel.ROODLE_BACKEND = api;
 })(typeof window !== "undefined" ? window : globalThis);

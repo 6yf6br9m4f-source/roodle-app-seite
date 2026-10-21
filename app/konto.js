@@ -116,7 +116,7 @@
         } else {
           const nutzer = await api.codePruefen(mail, o.querySelector("#ko-code").value);
           o.remove(); hinweis(`Angemeldet als ${nutzer.email}.`); neuzeichnen();
-          NB.start(); profilAnbieten();
+          NB.start(); vormerkNeuZeigen(); profilAnbieten();
         }
       } catch (e) { meldung(o, fehlerText(e)); }
       weiter.disabled = false;
@@ -184,7 +184,7 @@
 
   async function abmelden() {
     await api.abmelden();
-    NB.ende(); neuzeichnen(); hinweis("Abgemeldet. Dein Profil auf diesem Gerät bleibt.");
+    NB.ende(); vormerkNeuZeigen(); neuzeichnen(); hinweis("Abgemeldet. Dein Profil auf diesem Gerät bleibt.");
   }
 
   // ---------- Konto löschen ----------
@@ -207,7 +207,7 @@
           location.reload();
           return;
         }
-        o.remove(); neuzeichnen(); hinweis("Dein Konto ist gelöscht.");
+        o.remove(); vormerkNeuZeigen(); neuzeichnen(); hinweis("Dein Konto ist gelöscht.");
       } catch (e) { meldung(o, "Dein Konto wurde nicht gelöscht. " + fehlerText(e)); ja.disabled = false; }
     };
   }
@@ -725,15 +725,71 @@
     return { aktiv, deck: () => deck(true), matches, chats, zahlen, start, ende };
   })();
 
+  // ---------- Stadt vormerken (Felix, 19.10.2026) ----------
+  // In den leeren Reitern steht für Abgemeldete der Link zur Seite (app.js, leererReiter). Wer angemeldet ist, bleibt in der
+  // App: ein Tipp legt im Konto genau eine Zeile für die Stadt an, ein zweiter Tipp nimmt nichts doppelt, „Zurücknehmen“
+  // löscht sie wieder. Der Knopf sagt „Vorgemerkt“ erst, wenn der Server es bestätigt hat, auch nach einem Neuladen. Ohne
+  // Netz oder bei einem Fehler steht „Nicht gespeichert“, und es wird nichts später still nachgeschickt. Kein Zähler.
+  const VORM = (() => {
+    const aktiv = () => api.angemeldet();
+    const stadtName = (k) => (typeof STAEDTE === "object" && STAEDTE && STAEDTE[k] && STAEDTE[k].name) || k;
+    function einsetzen(ort, stadt) {
+      const name = esc(stadtName(stadt));
+      const stil = "display:flex;align-items:center;justify-content:center;width:100%;margin-top:12px;box-sizing:border-box";
+      let vorgemerkt = false, laeuft = false, fehler = "";
+      const zeichnen = () => {
+        ort.dataset.vormerkZustand = vorgemerkt ? "vorgemerkt" : "offen";
+        ort.innerHTML = (vorgemerkt
+          ? `<button type="button" class="btn btn-ghost" data-vormerk-knopf disabled style="${stil}">Vorgemerkt</button>
+             <p class="klein" role="status" style="margin:8px 0 0">Dein Konto hat ${name} vorgemerkt. Gespeichert ist nur das, sonst nichts.</p>
+             <button type="button" class="chip" data-vormerk-zurueck style="margin-top:8px">Zurücknehmen</button>`
+          : `<button type="button" class="btn btn-sun" data-vormerk-knopf style="${stil}">Für meine Stadt vormerken</button>
+             <p class="klein" style="margin:8px 0 0">Dein Konto merkt sich ${name}, sonst nichts. Du bleibst in der App und kannst es jederzeit zurücknehmen.</p>`)
+          + (fehler ? `<p class="fehler" role="alert" data-vormerk-fehler style="margin:8px 0 0">${esc(fehler)}</p>` : "");
+      };
+      zeichnen();
+      // Spontan und Treffs stehen beide im Dokument: was der Server für die Stadt bestätigt hat, zeigen beide Knöpfe.
+      ort._vormerkStadt = stadt;
+      ort._vormerkSetzen = (v) => { vorgemerkt = v; fehler = ""; zeichnen(); };
+      ort.onclick = async (e) => {
+        const b = e.target.closest("[data-vormerk-knopf],[data-vormerk-zurueck]");
+        if (!b || b.disabled || laeuft) return;
+        const zurueck = b.hasAttribute("data-vormerk-zurueck");
+        laeuft = true; b.disabled = true; fehler = "";
+        try {
+          if (zurueck) await api.vormerkungZuruecknehmen(stadt); else await api.vormerken(stadt);
+          vorgemerkt = !zurueck;
+          document.querySelectorAll("[data-vormerk-konto]").forEach((o) => { if (o !== ort && o._vormerkStadt === stadt && o._vormerkSetzen) o._vormerkSetzen(vorgemerkt); });
+          hinweis(zurueck ? "Vormerkung zurückgenommen." : `Vorgemerkt: ${stadtName(stadt)}.`);
+        } catch (err) { fehler = (zurueck ? "Nicht zurückgenommen. " : "Nicht gespeichert. ") + fehlerText(err); }
+        laeuft = false; zeichnen();
+        const fokus = ort.querySelector(vorgemerkt ? "[data-vormerk-zurueck]" : "[data-vormerk-knopf]");
+        if (fokus) fokus.focus({ preventScroll: true });
+      };
+      // Was der Server schon hat, zeigt der Knopf erst, wenn er es bestätigt: bis dahin (und offline) steht „vormerken“.
+      api.vormerkungen().then((liste) => { if (liste.includes(stadt) && !laeuft) { vorgemerkt = true; zeichnen(); } }, () => { /* offline: der Knopf bleibt auf „vormerken“ */ });
+    }
+    return { aktiv, einsetzen };
+  })();
+  // Wer sich anmeldet oder abmeldet, während die Community offen ist, sieht den passenden Weg sofort (Knopf im Konto oder
+  // Link zur Seite), nicht erst nach dem nächsten Reiterwechsel.
+  function vormerkNeuZeigen() {
+    try {
+      if (typeof S === "undefined" || !S || S.tab !== "community" || typeof wechsle !== "function") return;
+      const knopf = !!document.querySelector("main [data-vormerk-konto]"), link = !!document.querySelector("main [data-vormerken]");
+      if ((api.angemeldet() && link) || (!api.angemeldet() && knopf)) wechsle("community");
+    } catch (e) { /* dann beim nächsten Reiterwechsel */ }
+  }
+
   // ---------- Rückkehr aus dem Link in der Mail (Web) ----------
   // Die Sitzung steht hinter # in der Adresse. Sie wird sofort aus der Adresszeile genommen und beim Server geprüft.
   if (/[#&](access_token|error_code)=/.test(location.hash)) {
     const adresse = location.href;
     history.replaceState(null, "", location.pathname + location.search);
-    api.sitzungAusAdresse(adresse).then((ok) => { if (ok) { hinweis("Angemeldet."); neuzeichnen(); NB.start(); profilAnbieten(); } }, (e) => hinweis(fehlerText(e)));
+    api.sitzungAusAdresse(adresse).then((ok) => { if (ok) { hinweis("Angemeldet."); neuzeichnen(); NB.start(); vormerkNeuZeigen(); profilAnbieten(); } }, (e) => hinweis(fehlerText(e)));
   }
 
-  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB };
+  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.
@@ -748,4 +804,6 @@
     else if (typeof S !== "undefined" && S && ["entdecken", "matches", "chats"].includes(S.tab) && document.querySelector("main [data-leer]")
       && typeof wechsle === "function") wechsle(S.tab);
   } catch (e) { /* dann beim nächsten Reiterwechsel */ }
+  // Und die Community: Wer angemeldet ist, bekommt dort den Vormerk-Knopf im Konto statt des Links zur Seite.
+  vormerkNeuZeigen();
 })();

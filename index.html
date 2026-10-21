@@ -52,6 +52,10 @@
   .vormerk select{ min-height:52px; padding:0 14px; border-radius:999px; border:1px solid var(--edge); background:#fff; color:var(--ink); font:inherit; min-width:200px; }
   .vormerk .knopf{ cursor:pointer; }
   .vormerk .knopf.wartet{ cursor:default; }
+  /* Hauptknopf (Tester, 19.10.2026): Der Vormerken-Knopf ist die einzige Aktion im Block und bleibt auch ohne gewählte Stadt gelb gefüllt, ohne gestrichelten Rand. Gesperrt ist er weiter (kein href, aria-disabled). */
+  .vormerk .knopf.sun.wartet{ color:var(--ink); background:var(--sun); border-color:var(--sun); border-style:solid; }
+  .vormerk .knopf.sun:hover, .vormerk .knopf.sun:focus-visible{ filter:brightness(0.96); }
+  .vormerk .knopf.sun:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
   footer{ border-top:1px solid var(--edge); padding:22px 20px 40px; max-width:720px; margin:0 auto; font-size:0.9rem; color:var(--ink2); }
   footer h2{ font-size:0.8rem; letter-spacing:0.08em; text-transform:uppercase; margin:0 0 6px; color:var(--ink2); }
   footer address{ font-style:normal; margin:0 0 14px; color:var(--ink); }

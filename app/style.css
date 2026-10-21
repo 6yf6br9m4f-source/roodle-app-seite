@@ -192,7 +192,8 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
    Kein :has(): das kennt iOS 15 nicht, auf das diese App zielt. */
 .foto.ohne-bild .unten{ background:none; color:var(--ink); padding-top:12px; }
 .foto.ohne-bild .unten p{ opacity:1; color:var(--ink2); }
-.foto.ohne-bild .leer{ align-content:start; padding-top:14px; }
+.foto.ohne-bild .leer{ align-content:center; justify-items:center; gap:10px; padding:0 16px; text-align:center; }
+.foto.ohne-bild .leer .chip{ position:relative; z-index:2; }
 .foto .unten h2{ margin:0; font-size:1.5rem;
   /* Höchstens zwei Zeilen: bei großer System-Schrift auf 320 px wuchs der Name
      nach oben über die BEISPIEL-Marke und die Passungs-Plakette (Rückkehr-Fund).
