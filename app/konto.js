@@ -15,7 +15,7 @@
   const B = window.ROODLE_BACKEND, K = window.ROODLE_KONFIG;
   if (!B || !K || !K.url || !K.anonKey) return;
   let api;
-  try { api = B.erzeuge({ url: K.url, anonKey: K.anonKey }); } catch (e) { return; }
+  try { api = B.erzeuge({ url: K.url, anonKey: K.anonKey, pruefAdresse: K.pruefAdresse }); } catch (e) { return; }
 
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const el = (h) => { const d = document.createElement("div"); d.innerHTML = h.trim(); return d.firstElementChild; };
@@ -91,6 +91,10 @@
       <div id="ko-schritt1">
         <p class="klein" style="margin:0 0 10px">Ohne Passwort: roodle schickt dir eine Mail mit einem Link und einem Code. Beides gilt nur kurz und nur einmal.</p>
         <input id="ko-mail" type="email" autocomplete="email" inputmode="email" autocapitalize="none" placeholder="deine@mail.de" aria-label="E-Mail-Adresse" style="width:100%">
+        <label class="klein" style="display:flex;gap:9px;align-items:flex-start;margin:12px 0 0;cursor:pointer">
+          <input type="checkbox" id="ko-bedingungen" style="margin-top:3px;flex:none">
+          <span>Ich bin mindestens 18 und nehme die <button type="button" id="ko-bedingungen-lesen" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer">Nutzungsbedingungen</button> an: kein anstößiger Inhalt, keine Belästigung, wer dagegen verstößt, wird gesperrt.</span>
+        </label>
       </div>
       <div id="ko-schritt2" style="display:none">
         <p class="klein" id="ko-gesendet" style="margin:0 0 10px"></p>
@@ -100,12 +104,29 @@
       <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-weiter">Link senden</button></div>`);
     const weiter = o.querySelector("#ko-weiter");
     o.querySelector("#ko-zu").onclick = () => o.remove();
-    let schritt = 1;
+    o.querySelector("#ko-bedingungen-lesen").onclick = (e) => { e.preventDefault(); bedingungenBlatt(); };
+    let schritt = 1, pruef = false;
     weiter.onclick = async () => {
       weiter.disabled = true; meldung(o, "");
       try {
         if (schritt === 1) {
           mail = o.querySelector("#ko-mail").value;
+          // Ohne angenommene Nutzungsbedingungen geht keine Mail raus (Apple 1.2). Fehlen sie im Paket, meldet sich niemand an.
+          if (!window.ROODLE_BEDINGUNGEN) { meldung(o, "Die Nutzungsbedingungen fehlen in dieser Fassung. Anmelden geht deshalb gerade nicht."); weiter.disabled = false; return; }
+          if (!o.querySelector("#ko-bedingungen").checked) { meldung(o, "Bitte bestätige erst, dass du mindestens 18 bist und die Nutzungsbedingungen annimmst."); weiter.disabled = false; return; }
+          pruef = api.istPruefAdresse(mail);
+          if (pruef) {
+            // Prüfzugang für Apple: keine Mail, sondern das Passwort, das in der Review-Notiz steht.
+            schritt = 2;
+            o.querySelector("#ko-schritt1").style.display = "none";
+            o.querySelector("#ko-schritt2").style.display = "";
+            o.querySelector("#ko-gesendet").textContent = "Prüfzugang: Gib das Passwort aus der Review-Notiz ein.";
+            const feld = o.querySelector("#ko-code");
+            feld.type = "password"; feld.inputMode = "text"; feld.autocomplete = "current-password";
+            feld.placeholder = "Passwort"; feld.setAttribute("aria-label", "Passwort");
+            weiter.textContent = "Anmelden"; feld.focus();
+            weiter.disabled = false; return;
+          }
           await api.linkAnfordern(mail, istApp ? undefined : location.origin + location.pathname);
           schritt = 2;
           o.querySelector("#ko-schritt1").style.display = "none";
@@ -114,13 +135,25 @@
           weiter.textContent = "Anmelden";
           o.querySelector("#ko-code").focus();
         } else {
-          const nutzer = await api.codePruefen(mail, o.querySelector("#ko-code").value);
+          const nutzer = pruef ? await api.passwortAnmelden(mail, o.querySelector("#ko-code").value)
+            : await api.codePruefen(mail, o.querySelector("#ko-code").value);
           o.remove(); hinweis(`Angemeldet als ${nutzer.email}.`); neuzeichnen();
           NB.start(); vormerkNeuZeigen(); profilAnbieten();
         }
       } catch (e) { meldung(o, fehlerText(e)); }
       weiter.disabled = false;
     };
+  }
+  // Die Nutzungsbedingungen aus www/nutzungsbedingungen.js, als Blatt über dem Anmelden-Dialog.
+  function bedingungenBlatt() {
+    const b = window.ROODLE_BEDINGUNGEN;
+    if (!b || !Array.isArray(b.absaetze)) { hinweis("Die Nutzungsbedingungen fehlen in dieser Fassung."); return; }
+    const o = blatt("Nutzungsbedingungen", `<div data-bedingungen style="max-height:60vh;overflow:auto">
+      <p class="klein" style="margin:0 0 8px">Stand ${esc(b.stand)}</p>
+      ${b.absaetze.map(([t, x]) => `<h3 style="margin:10px 0 3px;font-size:0.9375rem">${esc(t)}</h3><p class="klein" style="margin:0">${esc(x)}</p>`).join("")}
+    </div>
+    <div class="aktionen"><button type="button" class="btn btn-sun" id="ko-bed-zu">Schließen</button></div>`);
+    o.querySelector("#ko-bed-zu").onclick = () => o.remove();
   }
   // Nach dem ersten Anmelden: gibt es noch kein Profil im Konto, aber eines auf dem Gerät, fragt die App, ob es übernommen wird.
   async function profilAnbieten() {

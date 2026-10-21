@@ -1702,12 +1702,18 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
       <img src="assets/logo.png" alt="Zwei Hunde formen ein Herz" style="width:190px;height:auto;margin:6px auto 2px;display:block">
       <h1 class="disp" style="font-size:2.875rem;margin:6px 0 2px;text-transform:lowercase">${MARKE}</h1>
       <p class="claim" style="margin:0 0 10px">Find your pack<span class="punkt">.</span></p>
-      <p class="klein" style="max-width:300px;margin:0 auto">${GEGENUEBER ? "Die Community für glückliche Hunde und ihre Menschen. Reale Treffen, reale Runden - dein Rudel in deinem Viertel." : "Gassirunden für glückliche Hunde und ihre Menschen. Reale Runden in deiner Stadt; dein Rudel im Viertel kommt in einer späteren Version."}</p>
+      <p class="klein" style="max-width:300px;margin:0 auto">${GEGENUEBER ? "Die Community für glückliche Hunde und ihre Menschen. Reale Treffen, reale Runden - dein Rudel in deinem Viertel." : kontoAusgeliefert() ? "Gassirunden für glückliche Hunde und ihre Menschen. Reale Runden in deiner Stadt; dein Rudel im Viertel findest du mit einem Konto." : "Gassirunden für glückliche Hunde und ihre Menschen. Reale Runden in deiner Stadt; dein Rudel im Viertel kommt in einer späteren Version."}</p>
       <div class="banner" style="text-align:left;margin:18px 0 0">
         ${GEGENUEBER
           ? `<b>Das ist echt:</b> Deine Gassirunden sind echt und sofort da. Die Profile zum Kennenlernen
         sind gekennzeichnete Beispiele${S.profil ? ` aus ${esc(stadtName())}` : ""}, echtes Matching mit
         Nachbarn kommt in einer späteren Version. Alles bleibt auf deinem Gerät.`
+          // Mit Konto (App und Web-Fassung mit konto.js, 21.10.2026) gibt es Nachbarn schon: Der Satz „kommt in einer späteren
+          // Version“ wäre dann falsch. Ohne Konto bleibt er, wie in 1.0.
+          : kontoAusgeliefert()
+          ? `<b>Das ist echt:</b> Gassirunden mit Karte in ${Object.keys(STAEDTE).length} deutschen Städten, auch ohne
+        Netz. Mit einem freiwilligen Konto findest du Hunde aus deiner Stadt, sobald dort genug dabei sind; bis dahin
+        zeigt ${MARKE} dir niemanden, den es nicht gibt. Ohne Konto bleibt alles auf deinem Gerät.`
           : `<b>Das ist echt:</b> Gassirunden in ${Object.keys(STAEDTE).length} deutschen Städten, mit Karte,
         auch ohne Netz. Nachbarn finden und Hundetreffen kommen in einer späteren Version; bis dahin
         zeigt dir ${MARKE} niemanden, den es nicht gibt. Alles bleibt auf deinem Gerät.`}
@@ -5023,6 +5029,9 @@ function zeigeCommunity() {
 // Etappe c und d (19.10.2026): Mit Konto und Anmeldung zeigen Entdecken, Matches und Chats echte Nachbarn vom Server
 // (www/konto.js, ROODLE_KONTO.nachbarn). Ohne die Konto-Dateien, wie in Version 1.0, ist das hier immer null und alles
 // bleibt, wie es war.
+// Wird diese Fassung mit Konto ausgeliefert? backend-konfig.js lädt vor app.js (konto.js erst danach), deshalb fragt der erste
+// Render die Konfiguration und nicht ROODLE_KONTO. In 1.0 und in www/ gibt es sie nicht.
+function kontoAusgeliefert() { return !!(typeof window !== "undefined" && window.ROODLE_KONFIG && window.ROODLE_KONFIG.url); }
 const nachbarnAusKonto = () => (window.ROODLE_KONTO && window.ROODLE_KONTO.nachbarn && S && S.profil && !nurDogwalker()
   && window.ROODLE_KONTO.nachbarn.aktiv() ? window.ROODLE_KONTO.nachbarn : null);
 // Version 1.0 hat keine Gegenüber (GEGENUEBER = false), zeigt die Bereiche aber ehrlich leer: ein Satz,
