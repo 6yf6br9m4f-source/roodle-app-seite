@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>roodle - Das Sozialleben deines Hundes. Und deins?</title>
-<meta name="description" content="Entdecke Gassirunden für dich und deinen Hund, mit Leinenregeln dort, wo sie belegt sind, und einem Profil für deinen Vierbeiner. Alles in einer App.">
+<meta name="description" content="Neue Gassirunden, neue Hundemenschen und die besten Anlaufstellen für deinen Vierbeiner. Alles in einer App.">
 <meta property="og:title" content="roodle - Das Sozialleben deines Hundes. Und deins?">
-<meta property="og:description" content="Entdecke Gassirunden für dich und deinen Hund, mit Leinenregeln dort, wo sie belegt sind, und einem Profil für deinen Vierbeiner. Alles in einer App.">
+<meta property="og:description" content="Neue Gassirunden, neue Hundemenschen und die besten Anlaufstellen für deinen Vierbeiner. Alles in einer App.">
 <meta property="og:url" content="https://roodle-app.de/">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://roodle-app.de/assets/logo.png">
@@ -61,48 +61,92 @@
   footer address{ font-style:normal; margin:0 0 14px; color:var(--ink); }
   footer a{ color:var(--ink); }
   footer .zeile{ display:flex; flex-wrap:wrap; gap:16px; }
+  /* Gassiweg (Felix, 21.10.2026): neues Layout in den bestehenden Markenfarben. Ein Weg führt vom Foto oben durch die Abschnitte bis zum Vormerken;
+     beim Scrollen läuft ein Punkt mit. Keine Fremdquellen: Fotos liegen unter assets/fotos/ (Unsplash-Lizenz, siehe FOTOS-QUELLEN.md im Repo). */
+  header, main, footer{ max-width:1080px; }
+  header .vor{ margin-left:auto; min-height:42px; padding:0 18px; border-radius:999px; background:var(--ink); color:#fff; font-weight:700; font-size:0.92rem; text-decoration:none; display:inline-flex; align-items:center; }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .hero{ display:grid; grid-template-columns:1.05fr 0.95fr; gap:48px; align-items:center; text-align:left; padding:36px 0 30px; }
+  .hero .claim{ font-size:clamp(2.4rem,5.6vw,4.6rem); line-height:1.0; letter-spacing:-0.035em; text-transform:none; margin:0 0 20px; }
+  .hero .claim .punkt{ color:var(--ink); }
+  .hero .claim .und{ white-space:normal; margin-top:4px; }
+  .hero .claim .zus{ white-space:normal; }
+  .hero p{ max-width:520px; margin:0; }
+  .hero p.lead{ font-size:1.15rem; }
+  .hero .knoepfe{ justify-content:flex-start; }
+  .foto{ position:relative; max-width:440px; width:100%; justify-self:center; }
+  .foto .bild{ border-radius:38px; overflow:hidden; aspect-ratio:4/5; transform:rotate(2.5deg); box-shadow:0 34px 60px -24px rgba(47,47,47,.45); background:var(--sky); }
+  .hero .foto img, .station img{ width:100%; height:100%; object-fit:cover; display:block; margin:0; max-width:none; }
+  .foto .plakette{ position:absolute; left:-22px; bottom:30px; width:118px; height:118px; border-radius:50%; background:#fff; display:grid; place-items:center; padding:20px; box-shadow:0 14px 30px -10px rgba(47,47,47,.35); transform:rotate(-8deg); }
+  .hero .foto .plakette img{ width:100%; height:auto; }
+  .foto .sticker{ position:absolute; top:22px; right:-14px; background:var(--sun); color:var(--ink); padding:10px 18px; border-radius:999px; transform:rotate(7deg); box-shadow:0 10px 24px -8px rgba(47,47,47,.35); }
+  .weg{ position:relative; padding:60px 0 20px; }
+  .weg svg.linie{ position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+  .station{ position:relative; width:min(480px,46%); margin:0 0 80px; }
+  .station:nth-of-type(even){ margin-left:auto; }
+  .station .kasten{ background:#fff; border-radius:32px; overflow:hidden; box-shadow:0 22px 44px -22px rgba(47,47,47,.3); border:1px solid var(--edge); position:relative; z-index:1; }
+  .station .foto2{ aspect-ratio:16/10; overflow:hidden; }
+  .station .text{ padding:22px 26px 26px; }
+  .station h2{ font-size:clamp(1.5rem,2.6vw,2rem); line-height:1.02; letter-spacing:-0.03em; margin:0 0 8px; }
+  .station p{ margin:0; }
+  .halt{ position:absolute; top:30px; width:28px; height:28px; border-radius:50%; background:var(--sun); border:6px solid var(--cream); box-shadow:0 0 0 2px var(--meadow-deep); z-index:2; }
+  .station:nth-of-type(odd) .halt{ right:-48px; } .station:nth-of-type(even) .halt{ left:-48px; }
+  .station.ehrlich-st .kasten{ background:var(--sky); box-shadow:none; border:0; }
+  .station.ehrlich-st strong{ font-family:"Nunito",-apple-system,sans-serif; font-weight:800; font-size:1.3rem; display:block; margin-bottom:4px; }
+  .station.ziel{ width:min(780px,100%); margin:0 auto 40px; }
+  .station.ziel .halt{ left:50%; right:auto; top:-48px; transform:translateX(-50%); width:36px; height:36px; background:var(--ink); box-shadow:0 0 0 2px var(--ink); }
+  .station.ziel .ehrlich{ margin:0; padding:30px 32px; border-radius:32px; }
+  .station.ziel .ehrlich > p:first-child strong{ font-family:"Nunito",-apple-system,sans-serif; font-weight:800; font-size:1.9rem; line-height:1.05; letter-spacing:-0.03em; display:block; margin-bottom:8px; }
+  .laeufer{ position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; border-radius:50%; background:var(--ink); border:4px solid #fff; box-shadow:0 0 0 2px var(--ink); z-index:3; pointer-events:none; }
+  footer .foto-hinweis{ color:var(--ink2); }
+  @media (max-width:820px){
+    .hero{ grid-template-columns:1fr; gap:34px; }
+    .foto{ max-width:330px; } .foto .plakette{ width:92px; height:92px; left:-10px; }
+    .station, .station.ziel{ width:auto; margin:0 0 50px 40px; }
+    .station .halt, .station.ziel .halt{ left:-40px; right:auto; top:30px; transform:none; width:26px; height:26px; }
+    .station.ziel .ehrlich{ padding:26px 22px; }
+  }
+  @media (prefers-reduced-motion: reduce){ *{ transition:none !important; animation:none !important; } }
 </style>
 </head>
 <body>
 <header>
   <img src="assets/logo.png" alt="">
   <span class="disp wortmarke">roodle</span>
+  <a class="vor" href="#vormerken">Vormerken</a>
 </header>
 <main>
   <section class="hero">
-    <img src="assets/logo.png" alt="Zwei Hunde formen ein Herz">
-    <h1 class="disp">roodle</h1>
+    <div>
+    <h1 class="sr">roodle</h1>
     <p class="claim disp">Das Sozialleben <span class="zus">deines Hundes<span class="punkt">.</span></span> <span class="und">Und deins?</span></p>
-    <p>Entdecke Gassirunden für dich und deinen Hund, mit Leinenregeln dort, wo sie belegt sind, und einem Profil für deinen Vierbeiner. Alles in einer App.</p>
+    <p class="lead">Neue Gassirunden, neue Hundemenschen und die besten Anlaufstellen für deinen Vierbeiner. Alles in einer App.</p>
     <div class="knoepfe" id="knoepfe">
       <a class="knopf sun" data-link="appstore" href="#">Im App Store laden</a>
       <a class="knopf sky" data-link="instagram" href="#">Auf Instagram</a>
       <a class="knopf wiese" href="https://roodle-app.de/app/">Im Browser öffnen</a>
     </div>
-    <p class="klein">Im Browser ohne Konto und ohne Anmeldung; was du eingibst, bleibt in deinem Browser.</p>
-  </section>
-
-  <section class="karten">
-    <div class="karte">
-      <h2 class="disp">Finde deine Runde.</h2>
-      <p>Gassirunden in ganz Deutschland, jede auf einer eingebauten Karte, die auch ohne Netz funktioniert. Zu jeder steht da, was zählt: Wasser, Schatten, Freilauf, Untergrund, Länge.</p>
+    <p class="klein">Im Browser läuft die ganze App, mit Anmeldung und allem, was dazugehört.</p>
     </div>
-    <div class="karte himmel">
-      <h2 class="disp">Plane abwechslungsreiche Spaziergänge.</h2>
-      <p>Ein Vorschlag für heute passt sich Viertel, Uhrzeit und Temperament deines Hundes an. Geht ihr los, siehst du eure Runde und wie weit ihr seid.</p>
-    </div>
-    <div class="karte wiese">
-      <h2 class="disp">Dein Hund, dein Profil.</h2>
-      <p>Du legst deinen Hund einmal an: Größe, Energie, Spielweise, Gassi-Zeiten. Leinenregeln stehen dort, wo sie belegt sind. Alles bleibt auf deinem Gerät.</p>
+    <div class="foto" id="start">
+      <div class="bild"><img src="assets/fotos/ohren.jpg" alt="Ein Hund hält den Kopf aus dem Autofenster, die Ohren wehen im Fahrtwind" width="615" height="820"></div>
+      <span class="plakette"><img src="assets/logo.png" alt=""></span>
+      <span class="sticker disp">Ohren auf Durchzug</span>
     </div>
   </section>
 
-  <section class="ehrlich">
-    <p><strong>Bald in deiner Stadt:</strong> Matches, Chats und Hundetreffen sind in der App schon zu sehen. Sie starten in einer Stadt, sobald dort genug Hundemenschen dabei sind. Bis dahin zeigt dir roodle niemanden, den es nicht gibt.</p>
-  </section>
-
+  <section class="weg" id="weg">
+    <svg class="linie" id="linie" aria-hidden="true"></svg><span class="laeufer" id="laeufer" aria-hidden="true"></span>
+    <div class="station"><span class="halt"></span><div class="kasten"><div class="foto2"><img src="assets/fotos/rudel.jpg" alt="Zwei Hunde rennen zusammen über eine Wiese" width="820" height="547" loading="lazy"></div>
+      <div class="text"><h2 class="disp">Rudel gesucht.</h2><p>Hundemenschen in deiner Nähe, die genauso gern um sieben im Park stehen wie du.</p></div></div></div>
+    <div class="station"><span class="halt"></span><div class="kasten"><div class="foto2"><img src="assets/fotos/runde.jpg" alt="Ein Border Collie schnüffelt auf einem Waldweg voller Herbstlaub" width="820" height="512" loading="lazy"></div>
+      <div class="text"><h2 class="disp">Nie wieder dieselbe Runde.</h2><p>Neue Gassirouten, gemeinsame Spaziergänge, mehr Abwechslung. Dein Hund merkt den Unterschied.</p></div></div></div>
+    <div class="station"><span class="halt"></span><div class="kasten"><div class="foto2"><img src="assets/fotos/chef.jpg" alt="Ein schwarzer Hund mit blauem Jeanshalsband schaut in die Kamera" width="589" height="820" loading="lazy"></div>
+      <div class="text"><h2 class="disp">Alles für den Chef.</h2><p>Hundeschulen, Tierärzte, Tierheime, Dogwalker und vieles mehr in deiner Umgebung.</p></div></div></div>
+    <div class="station ehrlich-st"><span class="halt"></span><div class="kasten"><div class="text"><p><strong>Ehrlich gesagt:</strong> Matches, Chats und Hundetreffen siehst du schon in der App. Sie starten in deiner Stadt, sobald genug Hundemenschen dabei sind. Bis dahin zeigt dir roodle niemanden, den es nicht gibt.</p></div></div></div>
+    <div class="station ziel"><span class="halt"></span>
   <section class="ehrlich" id="vormerken">
-    <p><strong>Hol roodle in deine Stadt:</strong> Stadt wählen, Mail absenden, fertig. Sobald genug Leute aus deiner Stadt dabei sind, schreiben wir dir einmal. Wann das ist, wissen wir noch nicht.</p>
+    <p><strong>Bell mal laut für deine Stadt:</strong> Stadt wählen, Mail absenden, fertig. Sind genug Leute aus deiner Stadt dabei, schreiben wir dir einmal. Wann das ist? Wissen wir selbst noch nicht.</p>
     <div class="vormerk">
       <label for="stadt">Deine Stadt</label>
       <select id="stadt"><option value="">Stadt wählen</option></select>
@@ -110,12 +154,15 @@
     </div>
     <p class="klein">Der Knopf öffnet dein Mail-Programm. Ohne eingerichtetes Mail-Programm schreib einfach an <span id="vormerk-adresse">hello@roodle-app.de</span> mit dem Betreff „Warteliste“ und deiner Stadt. Was mit deiner Adresse passiert, steht in der <a href="datenschutz/#warteliste">Datenschutzerklärung</a>.</p>
   </section>
+    </div>
+  </section>
 </main>
 <footer>
   <div class="zeile">
     <a href="anbieter.html">Anbieter</a>
     <a href="datenschutz/">Datenschutzerklärung</a>
     <span>Kartendaten © OpenStreetMap-Mitwirkende (ODbL)</span>
+    <span class="foto-hinweis">Fotos: Unsplash</span>
   </div>
 </footer>
 <script>
@@ -153,6 +200,32 @@
       knopf.setAttribute("aria-disabled", "true");
     }
   });
+</script>
+<script>
+  // Gassiweg (21.10.2026): zeichnet die gestrichelte Linie vom Foto oben durch alle Halte und lässt einen Punkt beim Scrollen mitlaufen.
+  // Spätestens wenn das Ziel gut im Bild ist oder die Seite ganz unten steht, ist er am Ziel.
+  (function () {
+    var weg = document.getElementById("weg"), linie = document.getElementById("linie"), laeufer = document.getElementById("laeufer"), pfad = null, laenge = 0;
+    function zeichnen() {
+      var b = weg.getBoundingClientRect(), st = document.getElementById("start").getBoundingClientRect(), punkte = [];
+      document.querySelectorAll(".halt").forEach(function (h) { var q = h.getBoundingClientRect(); punkte.push([q.left + q.width / 2 - b.left, q.top + q.height / 2 - b.top]); });
+      punkte.unshift(innerWidth < 820 ? [punkte[0][0], 0] : [st.left + st.width / 2 - b.left, st.bottom - b.top - 20]);
+      var d = "M" + punkte[0][0] + " " + punkte[0][1];
+      for (var i = 1; i < punkte.length; i++) { var a = punkte[i - 1], c = punkte[i], m = (a[1] + c[1]) / 2; d += " C" + a[0] + " " + m + " " + c[0] + " " + m + " " + c[0] + " " + c[1]; }
+      linie.innerHTML = '<path d="' + d + '" fill="none" stroke="#EBE4D2" stroke-width="4" stroke-dasharray="2 12" stroke-linecap="round"/><path id="gelaufen" d="' + d + '" fill="none" stroke="#8FB380" stroke-width="5" stroke-linecap="round"/>';
+      pfad = document.getElementById("gelaufen"); laenge = pfad.getTotalLength(); pfad.style.strokeDasharray = laenge; laufen();
+    }
+    function laufen() {
+      if (!pfad) return;
+      var r = weg.getBoundingClientRect(), h = innerHeight, z = document.querySelector(".ziel .halt").getBoundingClientRect(), zy = z.top + z.height / 2 - r.top;
+      var t = (h * 0.75 - r.top) / (h * 0.05 + zy);
+      if (z.top + z.height / 2 <= h * 0.7 || scrollY + h >= document.body.offsetHeight - 4) t = 1;
+      t = Math.min(1, Math.max(0, t));
+      pfad.style.strokeDashoffset = laenge * (1 - t);
+      var q = pfad.getPointAtLength(laenge * t); laeufer.style.left = q.x + "px"; laeufer.style.top = q.y + "px";
+    }
+    addEventListener("load", zeichnen); addEventListener("resize", zeichnen); addEventListener("scroll", laufen, { passive: true });
+  })();
 </script>
 </body>
 </html>

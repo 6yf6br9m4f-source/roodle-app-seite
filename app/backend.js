@@ -152,10 +152,6 @@
     if (!schluesselErlaubt(o.anonKey)) throw new BackendFehler("nicht_konfiguriert", "Der Schlüssel ist kein öffentlicher Schlüssel.");
     const url = new URL(o.url).origin;
     const anonKey = o.anonKey;
-    // Prüfzugang für Apple (Weg A, backend/REVIEW-ZUGANG-1.1.md): genau eine Adresse darf sich mit Passwort anmelden. Sie steht
-    // öffentlich in der Konfiguration; das Passwort setzt Felix in Supabase und steht nie im Repo und nie im Bundle.
-    const pruefAdresse = typeof o.pruefAdresse === "string" && /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(o.pruefAdresse.trim().toLowerCase())
-      ? o.pruefAdresse.trim().toLowerCase() : null;
     const holen = o.fetch || (typeof fetch === "function" ? fetch.bind(wurzel) : null);
     const WS = o.WebSocket || (typeof WebSocket === "function" ? WebSocket : null);
     const speicher = o.speicher || (typeof localStorage !== "undefined" ? localStorage : null);
@@ -312,16 +308,6 @@
       if (!EMAIL.test(adresse) || !/^\d{6,8}$/.test(ziffern)) throw new BackendFehler("ungueltig", "Der Code besteht aus den Ziffern aus der Mail.");
       const r = await roh("POST", "/auth/v1/verify", { body: { type: "email", email: adresse, token: ziffern }, token: anonKey });
       if (!r.ok) throw r.status === 429 ? fehlerAus(r) : new BackendFehler("ungueltig", "Der Code stimmt nicht oder ist abgelaufen. Fordere einen neuen an.", r.status);
-      sitzungSetzen(sitzungAus(r.daten));
-      return sitzung.nutzer;
-    }
-    const istPruefAdresse = (email) => !!pruefAdresse && text(email, 254).toLowerCase() === pruefAdresse;
-    async function passwortAnmelden(email, passwort) {
-      if (!istPruefAdresse(email)) throw new BackendFehler("ungueltig", "Mit Passwort meldet sich nur das Prüfkonto an. Alle anderen bekommen einen Code per Mail.");
-      const pw = String(passwort || "");
-      if (pw.length < 8 || pw.length > 200) throw new BackendFehler("ungueltig", "Das Passwort stimmt nicht.");
-      const r = await roh("POST", "/auth/v1/token", { query: { grant_type: "password" }, body: { email: pruefAdresse, password: pw }, token: anonKey });
-      if (!r.ok) throw r.status === 429 ? fehlerAus(r) : new BackendFehler("ungueltig", "Das Passwort stimmt nicht.", r.status);
       sitzungSetzen(sitzungAus(r.daten));
       return sitzung.nutzer;
     }
@@ -621,7 +607,7 @@
       nutzer: () => (sitzung ? { ...sitzung.nutzer } : null),
       status: () => verbindung,
       beiStatus(f) { hoerer.add(f); return () => hoerer.delete(f); },
-      linkAnfordern, codePruefen, istPruefAdresse, passwortAnmelden, sitzungAusAdresse, abmelden,
+      linkAnfordern, codePruefen, sitzungAusAdresse, abmelden,
       profilSpeichern, eigenesProfil, stadtOffen, fotoLaden,
       entdecken, wuffen, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
       matches, nachrichten, senden, live, gelesenSetzen, gelesenBis,
