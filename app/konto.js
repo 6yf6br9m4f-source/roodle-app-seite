@@ -15,7 +15,7 @@
   const B = window.ROODLE_BACKEND, K = window.ROODLE_KONFIG;
   if (!B || !K || !K.url || !K.anonKey) return;
   let api;
-  try { api = B.erzeuge({ url: K.url, anonKey: K.anonKey }); } catch (e) { return; }
+  try { api = B.erzeuge({ url: K.url, anonKey: K.anonKey, pruefAdresse: K.pruefAdresse }); } catch (e) { return; }
 
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const el = (h) => { const d = document.createElement("div"); d.innerHTML = h.trim(); return d.firstElementChild; };
@@ -90,22 +90,45 @@
     const o = blatt("Anmelden", `
       <div id="ko-schritt1">
         <p class="klein" style="margin:0 0 10px">Ohne Passwort: roodle schickt dir eine Mail mit einem Link und einem Code. Beides gilt nur kurz und nur einmal.</p>
-        <input id="ko-mail" type="email" autocomplete="email" inputmode="email" autocapitalize="none" placeholder="deine@mail.de" aria-label="E-Mail-Adresse" style="width:100%">
+        <div class="feld" style="margin-bottom:0"><label for="ko-mail">Deine E-Mail</label>
+          <input id="ko-mail" type="email" autocomplete="email" inputmode="email" autocapitalize="none" placeholder="deine@mail.de"></div>
+        <label class="klein" style="display:flex;gap:9px;align-items:flex-start;margin:12px 0 0;cursor:pointer">
+          <input type="checkbox" id="ko-bedingungen" style="margin-top:3px;flex:none">
+          <span>Ich bin mindestens 18 und nehme die <button type="button" id="ko-bedingungen-lesen" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer">Nutzungsbedingungen</button> an: kein anstößiger Inhalt, keine Belästigung, wer dagegen verstößt, wird gesperrt.</span>
+        </label>
       </div>
       <div id="ko-schritt2" style="display:none">
         <p class="klein" id="ko-gesendet" style="margin:0 0 10px"></p>
-        <input id="ko-code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Code aus der Mail" aria-label="Code aus der Mail" style="width:100%">
+        <div class="feld" style="margin-bottom:0"><label for="ko-code" id="ko-code-label">Code aus der Mail</label>
+          <input id="ko-code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"></div>
       </div>
       ${FEHLERZEILE}
       <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-weiter">Link senden</button></div>`);
     const weiter = o.querySelector("#ko-weiter");
     o.querySelector("#ko-zu").onclick = () => o.remove();
-    let schritt = 1;
+    o.querySelector("#ko-bedingungen-lesen").onclick = (e) => { e.preventDefault(); bedingungenBlatt(); };
+    let schritt = 1, pruef = false;
     weiter.onclick = async () => {
       weiter.disabled = true; meldung(o, "");
       try {
         if (schritt === 1) {
           mail = o.querySelector("#ko-mail").value;
+          // Ohne angenommene Nutzungsbedingungen geht keine Mail raus (Apple 1.2). Fehlen sie im Paket, meldet sich niemand an.
+          if (!window.ROODLE_BEDINGUNGEN) { meldung(o, "Die Nutzungsbedingungen fehlen in dieser Fassung. Anmelden geht deshalb gerade nicht."); weiter.disabled = false; return; }
+          if (!o.querySelector("#ko-bedingungen").checked) { meldung(o, "Bitte bestätige erst, dass du mindestens 18 bist und die Nutzungsbedingungen annimmst."); weiter.disabled = false; return; }
+          pruef = api.istPruefAdresse(mail);
+          if (pruef) {
+            // Prüfzugang für Apple: keine Mail, sondern das Passwort, das in der Review-Notiz steht.
+            schritt = 2;
+            o.querySelector("#ko-schritt1").style.display = "none";
+            o.querySelector("#ko-schritt2").style.display = "";
+            o.querySelector("#ko-gesendet").textContent = "Prüfzugang: Gib das Passwort aus der Review-Notiz ein.";
+            const feld = o.querySelector("#ko-code");
+            feld.type = "password"; feld.inputMode = "text"; feld.autocomplete = "current-password";
+            feld.placeholder = ""; o.querySelector("#ko-code-label").textContent = "Passwort";
+            weiter.textContent = "Anmelden"; feld.focus();
+            weiter.disabled = false; return;
+          }
           await api.linkAnfordern(mail, istApp ? undefined : location.origin + location.pathname);
           schritt = 2;
           o.querySelector("#ko-schritt1").style.display = "none";
@@ -114,13 +137,25 @@
           weiter.textContent = "Anmelden";
           o.querySelector("#ko-code").focus();
         } else {
-          const nutzer = await api.codePruefen(mail, o.querySelector("#ko-code").value);
+          const nutzer = pruef ? await api.passwortAnmelden(mail, o.querySelector("#ko-code").value)
+            : await api.codePruefen(mail, o.querySelector("#ko-code").value);
           o.remove(); hinweis(`Angemeldet als ${nutzer.email}.`); neuzeichnen();
           NB.start(); vormerkNeuZeigen(); profilAnbieten();
         }
       } catch (e) { meldung(o, fehlerText(e)); }
       weiter.disabled = false;
     };
+  }
+  // Die Nutzungsbedingungen aus www/nutzungsbedingungen.js, als Blatt über dem Anmelden-Dialog.
+  function bedingungenBlatt() {
+    const b = window.ROODLE_BEDINGUNGEN;
+    if (!b || !Array.isArray(b.absaetze)) { hinweis("Die Nutzungsbedingungen fehlen in dieser Fassung."); return; }
+    const o = blatt("Nutzungsbedingungen", `<div data-bedingungen style="max-height:60vh;overflow:auto">
+      <p class="klein" style="margin:0 0 8px">Stand ${esc(b.stand)}</p>
+      ${b.absaetze.map(([t, x]) => `<h3 style="margin:10px 0 3px;font-size:0.9375rem">${esc(t)}</h3><p class="klein" style="margin:0">${esc(x)}</p>`).join("")}
+    </div>
+    <div class="aktionen"><button type="button" class="btn btn-sun" id="ko-bed-zu">Schließen</button></div>`);
+    o.querySelector("#ko-bed-zu").onclick = () => o.remove();
   }
   // Nach dem ersten Anmelden: gibt es noch kein Profil im Konto, aber eines auf dem Gerät, fragt die App, ob es übernommen wird.
   async function profilAnbieten() {
@@ -332,7 +367,9 @@
       const g = api.gelesenBis()[mid] || "";
       return ((z.verlauf[mid] && z.verlauf[mid].liste) || []).filter((n) => n.von !== ich() && n.erstellt > g).length;
     };
-    const zahlen = () => ({ matches: aktiv() ? z.matches.length : 0, ungelesen: aktiv() ? z.matches.filter((m) => ungelesen(m.id) > 0).length : 0 });
+    // Matches: nur die, die nach `seit` (ms, letztes Öffnen des Reiters) entstanden sind; ohne `seit` alle.
+    const neuSeit = (m, seit) => !Number.isFinite(seit) || Date.parse(m.erstellt) > seit;
+    const zahlen = (seit) => ({ matches: aktiv() ? z.matches.filter((m) => neuSeit(m, seit)).length : 0, ungelesen: aktiv() ? z.matches.filter((m) => ungelesen(m.id) > 0).length : 0 });
     const badges = () => { try { if (typeof badgeMatches === "function") badgeMatches(); } catch (e) { /* Leiste noch nicht da */ } };
 
     async function matchesLaden() {
@@ -411,7 +448,7 @@
         <div class="foto ohne-bild">${k.fotoPfad ? `<span data-nb-foto="${esc(k.fotoPfad)}" data-alt="${esc(k.hund)}"></span>` : ""}<div class="leer">${k.fotoPfad ? "Foto lädt" : "Kein Foto"}</div>
           <div class="badge">${k.score} % Passung</div>
           <div class="unten">${hin.length ? `<span class="karten-hinweis">${esc(hinweisKurz(hin[0]))}</span>` : ""}<h2 class="disp">${esc(paarName(k))}</h2>
-            <p>${esc(k.rasse)}${k.rasse ? " · " : ""}${esc(L(GROESSEN, k.groesse))} - ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p></div>
+            <p>${esc(k.rasse)}${k.rasse ? " · " : ""}${esc(L(GROESSEN, k.groesse))} · ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p></div>
           <button type="button" class="details-auf" data-nb-details aria-haspopup="dialog" aria-label="Mehr über ${esc(k.hund)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
         </div></article>`);
       stapel.appendChild(karte); m.appendChild(stapel);
@@ -476,7 +513,7 @@
       const gruende = k.gruende.filter((g) => !g.startsWith("Hinweis"));
       const chips = (liste, tabelle) => liste.map((c) => `<span class="chip">${esc(L(tabelle, c))}</span>`).join("");
       const o = blatt(paarName(k), `<div class="karteninhalt">
-        <p class="klein">${esc(k.rasse)}${k.rasse ? " · " : ""}${esc(L(GROESSEN, k.groesse))} · ${esc(L(ENERGIEN, k.energie))} - ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p>
+        <p class="klein">${esc(k.rasse)}${k.rasse ? " · " : ""}${esc(L(GROESSEN, k.groesse))} · ${esc(L(ENERGIEN, k.energie))} · ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p>
         ${hinweise.map((h) => `<p class="sicher"><b>Hinweis:</b> ${esc(h)}</p>`).join("")}
         ${k.hundBio ? `<h3>Über ${esc(k.hund)}</h3><p>${esc(k.hundBio)}</p>` : ""}
         <h3>Am anderen Ende der Leine</h3>
@@ -789,7 +826,57 @@
     api.sitzungAusAdresse(adresse).then((ok) => { if (ok) { hinweis("Angemeldet."); neuzeichnen(); NB.start(); vormerkNeuZeigen(); profilAnbieten(); } }, (e) => hinweis(fehlerText(e)));
   }
 
-  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM };
+  // ---------- Hunde-Chat (Felix, 21.10.2026: „chatbot“) ----------
+  // Im Ratgeber, nur mit Konto. app.js setzt den Platz (data-hunde-chat), hier kommt das Feld hinein. Die letzte Frage und Antwort
+  // liegen nur im Speicher dieser Seite: nach Neustart ist das Feld leer. Kein Verlauf, kein Zähler, keine Erinnerung.
+  const CHAT = (function () {
+    let letzte = null;
+    const aktiv = () => api.angemeldet();
+    function einsetzen(ort, optionen) {
+      const oeffne = optionen && optionen.oeffneText;
+      let laeuft = false, fehler = "";
+      const zeichnen = () => {
+        if (!api.angemeldet()) {
+          ort.innerHTML = `<p class="klein" data-chat-anmelden style="margin:0">Fragen zu den Texten stellen geht mit Konto. Anmelden kannst du im Profil.</p>`;
+          return;
+        }
+        const e = letzte && letzte.ergebnis;
+        ort.innerHTML = `<form data-chat-form style="margin:0">
+            <label for="chat-frage" class="klein" style="display:block;margin-bottom:5px">Frag ${esc(typeof MARKE !== "undefined" ? MARKE : "roodle")} zu Futter und Alltag</label>
+            <textarea id="chat-frage" data-chat-frage maxlength="300" rows="2" style="width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge)">${esc(letzte ? letzte.frage : "")}</textarea>
+            <button type="submit" class="btn btn-sun" data-chat-senden ${laeuft ? "disabled" : ""} style="width:100%;margin-top:8px">${laeuft ? "Fragt …" : "Fragen"}</button>
+          </form>`
+          + (fehler ? `<p class="fehler" role="alert" data-chat-fehler style="margin:8px 0 0">${esc(fehler)}</p>` : "")
+          + (e ? `<div class="card" data-chat-antwort data-chat-art="${esc(e.art)}" role="status" style="padding:14px;margin-top:10px">
+              <p style="margin:0;line-height:1.5">${esc(e.antwort)}</p>
+              ${e.quellen.length ? `<p class="klein" style="margin:8px 0 0">Aus den Texten: ${e.quellen.map((q) => `<button type="button" class="chip" data-chat-text="${esc(q.id)}" style="min-height:44px">${esc(q.titel)}</button>`).join(" ")}</p>
+              <p class="klein" style="margin:6px 0 0">Quelle: ${e.quellen.map((q) => `<a href="${esc(q.web)}" target="_blank" rel="noopener" data-chat-quelle style="color:var(--ink)">${esc(q.quelle)}</a>`).join(", ")}</p>` : ""}
+              <p class="klein" style="margin:8px 0 0">${e.art === "antwort" ? "Formuliert von einer KI, nur aus den geprüften Texten. " : ""}Das ersetzt den Tierarzt nicht.</p>
+            </div>` : "")
+          + `<p class="klein" style="margin:8px 0 0">Deine Frage geht ohne Angaben zu dir an Anthropic, damit die Antwort entsteht, und wird nicht gespeichert. ${typeof PREMIUM_SICHTBAR !== "undefined" && PREMIUM_SICHTBAR ? "Fünf Fragen am Tag, mit roodle plus zwanzig." : "Höchstens fünf Fragen am Tag."}</p>`;
+      };
+      zeichnen();
+      ort.onclick = (ev) => {
+        const t = ev.target.closest("[data-chat-text]");
+        if (t && typeof oeffne === "function") oeffne(t.getAttribute("data-chat-text"));
+      };
+      ort.onsubmit = async (ev) => {
+        ev.preventDefault();
+        if (laeuft) return;
+        const feld = ort.querySelector("[data-chat-frage]");
+        const frage = feld ? feld.value : "";
+        laeuft = true; fehler = ""; letzte = { frage, ergebnis: null }; zeichnen();
+        try { letzte.ergebnis = await api.hundeChat(frage); }
+        catch (err) { fehler = err && err.art === "ungueltig" ? err.message : "Keine Antwort. " + fehlerText(err); }
+        laeuft = false; zeichnen();
+        const ziel = ort.querySelector(fehler ? "[data-chat-fehler]" : "[data-chat-antwort]");
+        if (ziel) { ziel.setAttribute("tabindex", "-1"); ziel.focus({ preventScroll: true }); }
+      };
+    }
+    return { aktiv, einsetzen };
+  })();
+
+  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.

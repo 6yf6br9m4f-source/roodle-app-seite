@@ -63,6 +63,17 @@ h2.caps, h3.caps{ margin:0; font-size:0.625rem; }
 
 header.kopf{ padding:calc(10px + env(safe-area-inset-top)) 16px 8px;
   display:flex; align-items:center; justify-content:space-between; gap:10px; }
+/* Sprachwahl DE | EN (22.10.2026): klein, rechts im Kopf, nicht höher als das Logo (30 px), damit der Kopf nicht wächst.
+   Die Tippfläche ragt per ::after auf 44 px hinaus. */
+.kopf-r{ display:flex; align-items:center; gap:10px; min-width:0; }
+.sprachwahl{ display:inline-flex; border:1px solid var(--edge); border-radius:999px; background:var(--surface); flex:none; }
+.sprachwahl button{ position:relative; border:0; background:transparent; color:var(--ink); font:inherit; font-size:0.75rem; font-weight:700;
+  letter-spacing:.06em; min-width:36px; height:28px; padding:0 8px; cursor:pointer; }
+.sprachwahl button:first-child{ border-radius:999px 0 0 999px; }
+.sprachwahl button:last-child{ border-radius:0 999px 999px 0; }
+.sprachwahl button::after{ content:""; position:absolute; left:0; right:0; top:-8px; bottom:-8px; }
+.sprachwahl button[aria-pressed="true"]{ background:var(--sun); }
+.sprachwahl button:focus-visible{ outline:2px solid var(--ink); outline-offset:-3px; }
 .marke{ display:flex; align-items:center; gap:7px; }
 .marke b{ font-size:1.3125rem; }
 main{ flex:1; padding:4px 16px calc(92px + env(safe-area-inset-bottom)); }
@@ -96,6 +107,10 @@ main{ flex:1; padding:4px 16px calc(92px + env(safe-area-inset-bottom)); }
   border-radius:999px; padding:11px 14px; font-size:0.8438rem; margin:0 6px 8px 0;
   font-family:inherit; cursor:pointer; color:var(--ink); min-height:44px; }
 .chip-on{ background:var(--sun); border-color:var(--sun-deep); font-weight:600; }
+/* Fokusring für alles, was man mit Tastatur oder Schalter erreicht (Zugänglichkeit Nr. 3, 4: ink 2 px, Abstand 2 px,
+   Verhältnis zu Creme und Weiß über 3:1). `:where` hat keine Gewichtung: die eigenen Regeln weiter unten (Innenring bei
+   Zeilen und Menüs) gewinnen weiter. Kein Knopf und kein Feld nimmt den Ring weg; die Prüfung „Fokusring und Pflichtfelder“ wacht darüber. */
+:where(button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
 /* Runden-Stapel (Community): eine Karte, Pfeile links und rechts. touch-action lässt das senkrechte Scrollen
    dem Browser, damit ein Wisch seitwärts blättert und die Seite nie seitwärts wandert. */
 .stapel-kopf{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 6px; }
@@ -124,8 +139,9 @@ main{ flex:1; padding:4px 16px calc(92px + env(safe-area-inset-bottom)); }
   font-size:1rem; font-family:inherit; background:var(--surface); color:var(--ink);
   transition:border-color .15s, box-shadow .15s; }
 .feld textarea{ resize:vertical; min-height:64px; line-height:1.4; }
-.feld input::placeholder, .feld textarea::placeholder{ color:var(--ink2); opacity:.55; }
-.feld input:focus, .feld textarea:focus{ outline:none; border-color:var(--sun-deep);
+.feld input::placeholder, .feld textarea::placeholder{ color:var(--ink2); opacity:1; }
+.chip.foto-weg::after{ content:""; position:absolute; inset:-8px; } /* Tipp-Fläche 44 px, Kreuz bleibt 28 px */
+.feld input:focus, .feld textarea:focus{ border-color:var(--sun-deep);
   box-shadow:0 0 0 3px var(--sun-tint); }
 .feld.zeigt-fehler input{ border-color:var(--alert); box-shadow:0 0 0 3px rgba(143,59,50,.12); }
 .feld .pflicht{ color:var(--alert); }
@@ -376,7 +392,7 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
    Claim-Punkt (Flotten-Fund: der Satzpunkt in "Find your pack." pulsierte als
    schwebender 8x8-Kreis). Der Claim behält .punkt als reine Textfarbe. */
 .livepunkt{ display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--meadow-deep);
-  animation:puls 1.4s ease-in-out infinite; }
+  animation:puls 1.4s ease-in-out 3; }
 @keyframes puls{ 0%,100%{opacity:.5} 50%{opacity:1} }
 @media (prefers-reduced-motion: reduce){ .livepunkt{ animation:none } .swipe{ transition:none } }
 
@@ -385,9 +401,11 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
    Scrollen die Oberkante der Karte samt Knöpfen zu. Der gewählte trägt die Sonnenfarbe, die
    anderen bleiben still. Der Punkt am Reiter „Spontan" ist derselbe ruhige Punkt wie im Streifen. */
 .reiter{ display:flex; gap:4px; padding:6px 0 8px; margin:0 0 6px; }
-.reiter button{ flex:1 1 0; min-width:0; min-height:44px; border:1px solid var(--edge); background:var(--surface);
+/* Die Breite richtet sich nach dem Wort (flex-basis auto, kein min-width:0): „Anlaufstellen" ist das längste und
+   bekommt seinen Platz samt Rand, statt in ein Viertel gepresst an die Kante zu stoßen (Tester, 22.10.2026). */
+.reiter button{ flex:1 1 auto; min-width:0; min-height:44px; border:1px solid var(--edge); background:var(--surface);
   border-radius:999px; font-family:inherit; font-size:0.75rem; font-weight:600; color:var(--ink);
-  cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:0 4px; }
+  cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:0 10px; white-space:nowrap; }
 .reiter button[aria-selected="true"]{ background:var(--sun); border-color:var(--sun-deep); font-weight:800; }
 .reiter button:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
 .reiterfeld[hidden]{ display:none; }
@@ -482,6 +500,8 @@ nav.leiste .n .mzahl{ position:absolute; top:-3px; right:2px; min-width:16px; he
   display:grid; place-items:center; background:var(--sun); border:1px solid rgba(47,47,47,.16);
   border-radius:999px; font-size:0.625rem; font-weight:800; color:var(--ink); padding:0 4px; line-height:1; }
 nav.leiste .n svg{ display:block; }
+/* Der Profil-Reiter trägt den Hundenamen; die Kürzung auf Zeichen macht app.js, das hier fängt den Rest ab. */
+nav.leiste .n .nname{ display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 nav.leiste .n.an{ color:var(--ink); font-weight:800; }
 nav.leiste .n.an .emblem{ background:var(--sun); color:var(--ink); }
 

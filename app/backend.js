@@ -152,6 +152,10 @@
     if (!schluesselErlaubt(o.anonKey)) throw new BackendFehler("nicht_konfiguriert", "Der Schlüssel ist kein öffentlicher Schlüssel.");
     const url = new URL(o.url).origin;
     const anonKey = o.anonKey;
+    // Prüfzugang für Apple (Weg A, backend/REVIEW-ZUGANG-1.1.md): genau eine Adresse darf sich mit Passwort anmelden. Sie steht
+    // öffentlich in der Konfiguration; das Passwort setzt Felix in Supabase und steht nie im Repo und nie im Bundle.
+    const pruefAdresse = typeof o.pruefAdresse === "string" && /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(o.pruefAdresse.trim().toLowerCase())
+      ? o.pruefAdresse.trim().toLowerCase() : null;
     const holen = o.fetch || (typeof fetch === "function" ? fetch.bind(wurzel) : null);
     const WS = o.WebSocket || (typeof WebSocket === "function" ? WebSocket : null);
     const speicher = o.speicher || (typeof localStorage !== "undefined" ? localStorage : null);
@@ -308,6 +312,16 @@
       if (!EMAIL.test(adresse) || !/^\d{6,8}$/.test(ziffern)) throw new BackendFehler("ungueltig", "Der Code besteht aus den Ziffern aus der Mail.");
       const r = await roh("POST", "/auth/v1/verify", { body: { type: "email", email: adresse, token: ziffern }, token: anonKey });
       if (!r.ok) throw r.status === 429 ? fehlerAus(r) : new BackendFehler("ungueltig", "Der Code stimmt nicht oder ist abgelaufen. Fordere einen neuen an.", r.status);
+      sitzungSetzen(sitzungAus(r.daten));
+      return sitzung.nutzer;
+    }
+    const istPruefAdresse = (email) => !!pruefAdresse && text(email, 254).toLowerCase() === pruefAdresse;
+    async function passwortAnmelden(email, passwort) {
+      if (!istPruefAdresse(email)) throw new BackendFehler("ungueltig", "Mit Passwort meldet sich nur das Prüfkonto an. Alle anderen bekommen einen Code per Mail.");
+      const pw = String(passwort || "");
+      if (pw.length < 8 || pw.length > 200) throw new BackendFehler("ungueltig", "Das Passwort stimmt nicht.");
+      const r = await roh("POST", "/auth/v1/token", { query: { grant_type: "password" }, body: { email: pruefAdresse, password: pw }, token: anonKey });
+      if (!r.ok) throw r.status === 429 ? fehlerAus(r) : new BackendFehler("ungueltig", "Das Passwort stimmt nicht.", r.status);
       sitzungSetzen(sitzungAus(r.daten));
       return sitzung.nutzer;
     }
@@ -601,18 +615,50 @@
       return true;
     }
 
+    // ---------- Hunde-Chat (21.10.2026) ----------
+    // Die Antwort kommt von der Server-Funktion hunde-chat (backend/functions/hunde-chat). Gesendet wird nur die Frage; wer fragt, weiß der
+    // Server aus der Anmeldung. Quellen nimmt die App nur mit https-Adresse an, höchstens drei. Nichts davon wird gespeichert.
+    const CHAT_ARTEN = ["antwort", "kein-text", "notfall", "nur-texte", "zu_oft"];
+    async function hundeChat(frage) {
+      ich();
+      const f = String(frage == null ? "" : frage).replace(/\s+/g, " ").trim();
+      if (f.length < 3) throw new BackendFehler("ungueltig", "Die Frage ist zu kurz.");
+      if (f.length > 300) throw new BackendFehler("ungueltig", "Höchstens 300 Zeichen.");
+      if (sitzung && sitzung.ablauf - jetzt() < 60000) await erneuern();
+      let r = await roh("POST", "/functions/v1/hunde-chat", { body: { frage: f } });
+      if (r.status === 401 && sitzung) { await erneuern(); r = await roh("POST", "/functions/v1/hunde-chat", { body: { frage: f } }); }
+      const d = r.daten || {};
+      if ((r.ok || r.status === 429) && CHAT_ARTEN.includes(d.art)) {
+        const quellen = (Array.isArray(d.quellen) ? d.quellen : []).filter((q) => q && /^https:\/\/[^\s"<>]+$/.test(String(q.web)))
+          .slice(0, 3).map((q) => ({ id: text(q.id, 60), titel: text(q.titel, 120), quelle: text(q.quelle, 160), web: String(q.web) }));
+        return { art: d.art, antwort: text(d.antwort, 1200), quellen };
+      }
+      throw fehlerAus(r);
+    }
+
+    // ---------- roodle plus (Etappe 2, 21.10.2026) ----------
+    // Meldet einen Kauf an die Server-Funktion kauf-pruefen. Gesendet wird nur die Kennung der Transaktion; was sie bedeutet, fragt der Server
+    // selbst bei Apple. Antwort: art "plus" (mit gueltig_bis) oder "keine" (mit Grund).
+    async function kaufPruefen(kennung) {
+      ich();
+      const k = String(kennung == null ? "" : kennung);
+      if (!/^\d{1,32}$/.test(k)) throw new BackendFehler("ungueltig", "Keine gültige Kennung.");
+      const d = await anfrage("POST", "/functions/v1/kauf-pruefen", { body: { kennung: k } });
+      return { art: d && d.art === "plus" ? "plus" : "keine", gueltigBis: d && d.gueltig_bis ? String(d.gueltig_bis) : null, text: text(d && d.text, 200) };
+    }
+
     return {
       konfiguriert: true,
       angemeldet: () => !!sitzung,
       nutzer: () => (sitzung ? { ...sitzung.nutzer } : null),
       status: () => verbindung,
       beiStatus(f) { hoerer.add(f); return () => hoerer.delete(f); },
-      linkAnfordern, codePruefen, sitzungAusAdresse, abmelden,
+      linkAnfordern, codePruefen, istPruefAdresse, passwortAnmelden, sitzungAusAdresse, abmelden,
       profilSpeichern, eigenesProfil, stadtOffen, fotoLaden,
       entdecken, wuffen, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
       matches, nachrichten, senden, live, gelesenSetzen, gelesenBis,
       vormerkungen, vormerken, vormerkungZuruecknehmen,
-      melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen,
+      melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, hundeChat, kaufPruefen,
     };
   }
 
