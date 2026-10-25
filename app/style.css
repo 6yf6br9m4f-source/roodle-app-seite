@@ -416,6 +416,13 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 /* Mit dem Dogwalker-Reiter sind es sechs: die Leiste scrollt seitlich, statt die Namen zu quetschen. */
 .reiter[data-viele]{ overflow-x:auto; }
 .reiter[data-viele] button{ flex:1 0 auto; padding:0 10px; }
+/* Unter 360 Punkten passen die Namen nicht mehr nebeneinander: Die Leiste scrollt, kein Wort wird beschnitten.
+   Am Ende bleibt Rand, und der angeschnittene nächste Reiter zeigt, dass man wischen kann. */
+@media (max-width: 359px){
+  .reiter{ overflow-x:auto; padding-right:12px; scrollbar-width:none; }
+  .reiter::-webkit-scrollbar{ display:none; }
+  .reiter button{ flex:1 0 auto; }
+}
 /* Die kleine Zahl am Chat-Reiter (Playmatches, Dogwalker): Chats mit Ungelesenem. Grün wie der Punkt
    in der Chat-Liste, kein Rot, keine Bewegung. Auf dem gewählten (grünen) Reiter steht sie weiß mit grüner Schrift. */
 .reiter .rzahl{ min-width:20px; height:20px; padding:0 5px; border-radius:999px; background:var(--sun-strong); color:var(--on-sun);
