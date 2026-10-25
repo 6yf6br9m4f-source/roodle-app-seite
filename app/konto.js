@@ -120,7 +120,7 @@
     let mail = "";
     const o = blatt("Anmelden", `
       <div id="ko-schritt1">
-        <p class="klein" style="margin:0 0 10px">Ohne Passwort: roodle schickt dir eine Mail mit einem Link und einem Code. Beides gilt nur kurz und nur einmal.</p>
+        <p class="klein" style="margin:0 0 10px">Ohne Passwort: roodle schickt dir eine Mail mit einem Link und einem Code. Link und Code gelten ${esc(B.ANMELDE_GUELTIG || "kurze Zeit")} und nur einmal.</p>
         <div class="feld" style="margin-bottom:0"><label for="ko-mail">Deine E-Mail</label>
           <input id="ko-mail" type="email" autocomplete="email" inputmode="email" autocapitalize="none" placeholder="deine@mail.de"></div>
         <label class="klein" style="display:flex;gap:9px;align-items:flex-start;margin:12px 0 0;cursor:pointer">
@@ -594,11 +594,9 @@
     }
     function matchFenster(k, matchId) {
       const o = el(`<div class="ovl mitte"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neues Match" style="text-align:center">
-        <img src="assets/logo.png" alt="" style="width:74px;height:auto;margin:0 auto 4px;display:block">
-        <p class="disp" style="font-size:1.6875rem;margin:0">Doppel-Wuff!</p>
-        <p style="margin:4px 0 0;font-size:0.875rem">${esc(k.hund)} und ${esc(S.profil.hund)} wollen sich kennenlernen.</p>
+        ${matchKopfHtml(k)}
         <p class="klein" style="margin:4px 0 0">${esc(k.halter)} hat auch gewufft. Ab jetzt könnt ihr euch schreiben. Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine.</p>
-        <div class="aktionen"><button class="btn btn-sun" id="m-chat">Schreiben</button><button class="btn btn-ghost" id="m-weiter">Weiterwischen</button></div></div></div>`);
+        <div class="aktionen"><button class="btn btn-sun" id="m-chat">Nachricht schreiben</button><button class="btn btn-ghost" id="m-weiter">Später</button></div></div></div>`);
       document.body.appendChild(o); if (typeof dialogFokus === "function") dialogFokus(o);
       const weiterwischen = () => { o.remove(); deck(); };
       o.querySelector("#m-chat").onclick = () => { o.remove(); z.chat = matchId; wechsle("chats"); };
@@ -959,7 +957,9 @@
     try {
       if (typeof S === "undefined" || !S || S.tab !== "community" || typeof wechsle !== "function") return;
       const knopf = !!document.querySelector("main [data-vormerk-konto]"), link = !!document.querySelector("main [data-vormerken]");
-      if ((api.angemeldet() && link) || (!api.angemeldet() && knopf)) wechsle("community");
+      // Dasselbe für die Plätze unter Runden und Parks (Einchecken, Warnungen): nur mit Anmeldung vorhanden.
+      const plaetze = !!document.querySelector("main [data-ort]"), plaetzeMoeglich = !!document.querySelector("main [data-stapel-karte], main [data-ort-moeglich]");
+      if ((api.angemeldet() && (link || (plaetzeMoeglich && !plaetze))) || (!api.angemeldet() && (knopf || plaetze))) wechsle("community");
     } catch (e) { /* dann beim nächsten Reiterwechsel */ }
   }
 
@@ -1062,7 +1062,127 @@
     return { abgleichen, geaendert };
   })();
 
-  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE };
+  // ---------- Orte: Einchecken und Gefahrenmeldungen (schema-012, Felix und Laura, 23.10.2026) ----------
+  // Unter jeder Gassirunde und jedem Hundepark (app.js setzt den Platz, hier kommt der Inhalt hinein), nur mit Konto. Der Park zeigt,
+  // wie viele Hunde gerade eingecheckt oder unterwegs dorthin sind: zwei Zahlen vom Server, keine Namen, kein Standort. Ist der
+  // Server nicht erreichbar, steht da, dass die Zahl fehlt, nie eine 0. Ein Check-in ist ein bewusster Tipp, läuft von selbst ab
+  // (3 Stunden, unterwegs 60 Minuten) und hat keine Erinnerung, keine Serie, keine Liste der Stammgäste. Warnungen stammen von
+  // Nutzern, sind als nicht geprüft gekennzeichnet, tragen ihr Datum und laufen nach 14 Tagen ab; andere tippen "nicht mehr da"
+  // oder "stimmt nicht". Fehlen die Funktionen auf dem Server (schema-012 nicht eingespielt), verschwindet der Platz ganz.
+  const ORTE = (() => {
+    const aktiv = () => api.angemeldet();
+    const marke = typeof MARKE !== "undefined" ? MARKE : "roodle";
+    const ARTEN = [["giftkoeder", "Giftköder"], ["scherben", "Scherben oder Glas"], ["weidetiere_wild", "Weidetiere oder Wild"], ["blaualgen", "Blaualgen im Gewässer"], ["sonstiges", "Sonstiges"]];
+    const artName = (k) => (ARTEN.find((x) => x[0] === k) || [k, "Gefahr"])[1];
+    const p2 = (n) => String(n).padStart(2, "0");
+    const tagDe = (iso) => { const d = new Date(iso); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.${d.getFullYear()}`; };
+    const uhrDe = (iso) => { const d = new Date(iso); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+    const hundeWort = (n) => `${n} ${n === 1 ? "Hund" : "Hunde"}`;
+    function einsetzen(slot, o) {
+      const ort = o.ort, mitCheckin = o.checkin === true;
+      let zahl = null, mein = null, liste = null, formular = false, meldeFehler = "", aktion = "", laeuft = false, geladen = false, hunde = 1;
+      slot.innerHTML = `<details class="auf" data-ort-details style="margin-top:9px"><summary>${mitCheckin ? "Einchecken und Warnungen" : "Warnungen und Gefahr melden"}</summary><div data-ort-inhalt style="padding:6px 0 8px"></div></details>`;
+      const det = slot.firstElementChild, inh = det.querySelector("[data-ort-inhalt]");
+      const zeichnen = () => {
+        let h = "";
+        if (mitCheckin) {
+          h += `<div data-ort-checkin>`;
+          h += zahl === "fehler" ? `<p class="klein" data-ort-zahl style="margin:0">Die Zahl der Hunde ist gerade nicht erreichbar.</p>`
+            : zahl ? `<p data-ort-zahl style="margin:0;font-size:0.9375rem"><b>${zahl.da + zahl.unterwegs === 0 ? "Gerade ist niemand eingecheckt." : `Gerade eingecheckt: ${hundeWort(zahl.da)} da, ${hundeWort(zahl.unterwegs)} unterwegs hierher.`}</b></p>`
+            : `<p class="klein" data-ort-zahl style="margin:0">Wird geladen …</p>`;
+          if (mein && mein.ort === o.ort) {
+            h += `<p class="klein" data-ort-mein style="margin:6px 0 0">Du bist eingecheckt: ${hundeWort(mein.hunde)}, ${mein.art === "da" ? "da" : "unterwegs hierher"}, bis ${uhrDe(mein.bis)} Uhr.</p>
+              <button type="button" class="btn btn-ghost" data-ort-aus style="width:100%;margin-top:8px;min-height:44px" ${laeuft ? "disabled" : ""}>Auschecken</button>`;
+          } else {
+            h += `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:9px">
+                <select data-ort-hunde aria-label="Wie viele Hunde sind dabei?" style="min-height:44px;font:inherit;border-radius:12px;border:1px solid var(--edge);padding:0 8px">
+                  ${Array.from({ length: B.CHECKIN_HUNDE_MAX }, (_, i) => `<option value="${i + 1}" ${hunde === i + 1 ? "selected" : ""}>${hundeWort(i + 1)}</option>`).join("")}</select>
+                <button type="button" class="btn btn-sun" data-ort-ein="da" style="min-height:44px" ${laeuft ? "disabled" : ""}>Wir sind da</button>
+                <button type="button" class="btn btn-ghost" data-ort-ein="unterwegs" style="min-height:44px" ${laeuft ? "disabled" : ""}>Wir sind unterwegs hierher</button></div>`
+              + (mein ? `<p class="klein" style="margin:6px 0 0">Du bist gerade an einem anderen Ort eingecheckt. Ein neuer Check-in ersetzt den alten.</p>` : "");
+          }
+          h += `<p class="klein" style="margin:8px 0 0">Gezählt werden nur Hunde von Menschen mit ${esc(marke)}-Konto, die sich selbst eingecheckt haben. Der Eintrag endet von selbst: nach 3 Stunden, bei unterwegs nach 60 Minuten. ${esc(marke)} nutzt kein GPS und zeigt keine Namen.</p></div>`;
+        }
+        h += `<div data-ort-gefahren${mitCheckin ? ' style="margin-top:14px"' : ""}><p class="caps" style="margin:0 0 3px">Warnungen</p>
+          <p class="klein" style="margin:0 0 7px">Von Nutzern gemeldet, von ${esc(marke)} nicht geprüft. Schilder vor Ort gelten. Jede Meldung läuft nach ${B.GEFAHR_TAGE} Tagen ab.</p>`;
+        if (liste === "fehler") h += `<p class="klein" data-ort-warnungen-fehler style="margin:0">Die Warnungen sind gerade nicht erreichbar.</p>`;
+        else if (!liste) h += `<p class="klein" style="margin:0">Wird geladen …</p>`;
+        else if (!liste.length) h += `<p class="klein" data-ort-keine style="margin:0">Keine Warnung gemeldet.</p>`;
+        else for (const g of liste) {
+          h += `<div class="card" data-gefahr="${esc(g.id)}" data-gefahr-art="${esc(g.art)}" style="padding:11px;margin:0 0 8px">
+            <p style="margin:0;font-size:0.9375rem"><b>${esc(artName(g.art))}</b>${g.stelle ? ` · ${esc(g.stelle)}` : ""}</p>
+            ${g.text ? `<p style="margin:3px 0 0;font-size:0.875rem">${esc(g.text)}</p>` : ""}
+            <p class="klein" style="margin:4px 0 0;font-size:0.75rem">Gemeldet am ${tagDe(g.erstellt)}, sichtbar bis ${tagDe(g.bis)}. Hinweis eines Nutzers, nicht geprüft.</p>
+            ${g.art === "giftkoeder" ? `<p class="klein" style="margin:4px 0 0;font-size:0.75rem">Bei Verdacht auf Giftköder: Tierarztpraxis oder Notdienst anrufen und die Polizei informieren.</p>` : ""}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">${g.meine
+              ? `<button type="button" class="chip" data-gefahr-zurueck="${esc(g.id)}" style="min-height:44px;margin:0">Meine Meldung zurückziehen</button>`
+              : `<button type="button" class="chip ${g.meinHinweis === "weg" ? "chip-on" : ""}" data-gefahr-hinweis="weg" data-id="${esc(g.id)}" aria-pressed="${g.meinHinweis === "weg"}" style="min-height:44px;margin:0">Nicht mehr da</button>
+                 <button type="button" class="chip ${g.meinHinweis === "falsch" ? "chip-on" : ""}" data-gefahr-hinweis="falsch" data-id="${esc(g.id)}" aria-pressed="${g.meinHinweis === "falsch"}" style="min-height:44px;margin:0">Stimmt nicht</button>`}</div></div>`;
+        }
+        if (formular) {
+          h += `<form data-gefahr-form style="margin-top:8px">
+            <select data-gefahr-art-wahl aria-label="Art der Gefahr" style="width:100%;box-sizing:border-box;min-height:44px;font:inherit;border-radius:12px;border:1px solid var(--edge);padding:0 8px">
+              ${ARTEN.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join("")}</select>
+            <input data-gefahr-stelle type="text" maxlength="${B.GEFAHR_STELLE_MAX}" placeholder="Wo genau? (zum Beispiel: am Spielplatz)" aria-label="Wo genau"
+              style="width:100%;box-sizing:border-box;min-height:44px;font:inherit;border-radius:12px;border:1px solid var(--edge);padding:0 10px;margin-top:6px">
+            <textarea data-gefahr-text maxlength="${B.GEFAHR_TEXT_MAX}" rows="2" placeholder="Kurz, was du gesehen hast (freiwillig)" aria-label="Was hast du gesehen"
+              style="width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge);margin-top:6px"></textarea>
+            <p class="klein" style="margin:5px 0 0">Schreib nur, was du selbst gesehen hast, ohne Namen von Menschen. Die Meldung ist ${B.GEFAHR_TAGE} Tage sichtbar, mit Datum.</p>
+            <div style="display:flex;gap:8px;margin-top:8px"><button type="submit" class="btn btn-sun" data-gefahr-senden style="min-height:44px" ${laeuft ? "disabled" : ""}>Melden</button>
+              <button type="button" class="btn btn-ghost" data-gefahr-abbrechen style="min-height:44px">Abbrechen</button></div></form>`;
+        } else h += `<button type="button" class="btn btn-ghost" data-gefahr-melden style="width:100%;margin-top:6px;min-height:44px">Gefahr melden</button>`;
+        if (meldeFehler) h += `<p class="fehler" role="alert" data-ort-fehler style="margin:8px 0 0">${esc(meldeFehler)}</p>`;
+        if (aktion) h += `<p class="klein" role="status" data-ort-status style="margin:8px 0 0">${esc(aktion)}</p>`;
+        inh.innerHTML = h + `</div>`;
+      };
+      // Fehlt eine Funktion auf dem Server (404), ist schema-012 nicht eingespielt: dann gibt es hier nichts zu zeigen.
+      const nichtDa = (e) => e && e.status === 404;
+      async function laden() {
+        let weg = false;
+        const sicher = async (f) => { try { return await f(); } catch (e) { if (nichtDa(e)) weg = true; return "fehler"; } };
+        const [z, m, l] = await Promise.all([mitCheckin ? sicher(() => api.ortZahl(ort)) : null, mitCheckin ? sicher(() => api.meinCheckin()) : null, sicher(() => api.gefahren(ort))]);
+        if (weg) { slot.hidden = true; slot.innerHTML = ""; return; }
+        zahl = z; mein = m === "fehler" ? null : m; liste = l;
+        zeichnen();
+      }
+      zeichnen();
+      det.addEventListener("toggle", () => { if (det.open && !geladen) { geladen = true; laden(); } });
+      const nachher = async (f, text) => {
+        if (laeuft) return;
+        laeuft = true; meldeFehler = ""; aktion = ""; zeichnen();
+        try { await f(); aktion = text; } catch (e) { meldeFehler = fehlerText(e); }
+        laeuft = false;
+        await laden();
+        if (text && !meldeFehler) hinweis(text);
+        // Die gedrückte Taste gibt es nach dem Zeichnen nicht mehr: der Fokus geht zur Antwort, damit ein Screenreader sie liest.
+        const antwort = inh.querySelector("[data-ort-fehler],[data-ort-status]");
+        if (antwort) { antwort.setAttribute("tabindex", "-1"); antwort.focus({ preventScroll: true }); }
+      };
+      inh.addEventListener("change", (ev) => { const s = ev.target.closest("[data-ort-hunde]"); if (s) hunde = Number(s.value) || 1; });
+      inh.addEventListener("click", (ev) => {
+        const t = ev.target.closest("button"); if (!t || t.disabled) return;
+        if (t.hasAttribute("data-ort-ein")) {
+          const art = t.getAttribute("data-ort-ein"), n = Number((inh.querySelector("[data-ort-hunde]") || {}).value) || hunde;
+          hunde = n;
+          nachher(() => api.einchecken(ort, art, n), art === "da" ? `Eingecheckt: ${hundeWort(n)} da.` : `Eingecheckt: ${hundeWort(n)} unterwegs hierher.`);
+        } else if (t.hasAttribute("data-ort-aus")) nachher(() => api.auschecken(), "Ausgecheckt.");
+        else if (t.hasAttribute("data-gefahr-melden")) { formular = true; meldeFehler = ""; aktion = ""; zeichnen(); const f = inh.querySelector("[data-gefahr-art-wahl]"); if (f) f.focus({ preventScroll: true }); }
+        else if (t.hasAttribute("data-gefahr-abbrechen")) { formular = false; meldeFehler = ""; zeichnen(); }
+        else if (t.hasAttribute("data-gefahr-hinweis")) nachher(() => api.gefahrHinweis(t.getAttribute("data-id"), t.getAttribute("data-gefahr-hinweis")), "Danke für den Hinweis.");
+        else if (t.hasAttribute("data-gefahr-zurueck")) nachher(() => api.gefahrZurueckziehen(t.getAttribute("data-gefahr-zurueck")), "Meldung zurückgezogen.");
+      });
+      inh.addEventListener("submit", (ev) => {
+        const f = ev.target.closest("[data-gefahr-form]"); if (!f) return;
+        ev.preventDefault();
+        const art = f.querySelector("[data-gefahr-art-wahl]").value, stelle = f.querySelector("[data-gefahr-stelle]").value, freitext = f.querySelector("[data-gefahr-text]").value;
+        formular = false;
+        nachher(() => api.gefahrMelden(ort, art, stelle, freitext), "Gemeldet. Danke.").then(() => { if (meldeFehler) { formular = true; zeichnen(); } });
+      });
+    }
+    return { aktiv, einsetzen };
+  })();
+
+  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.

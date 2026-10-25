@@ -2645,14 +2645,34 @@ function wuffSenden(k) {
   if (funkt && neu && !S.matches[k.id]) statusBand("Euer Wuff ist raus. In der Beispiel-Runde wuffen nur Profile ab 55 % Passung zurück, echte Nachbarn entscheiden später selbst.");
 }
 
+// Gemeinsamkeiten für die Match-Seite: höchstens drei, nur aus Feldern, die beide Profile wirklich tragen
+// (Größe, Spielweisen, Viertel). Nichts Erfundenes; gibt es keine, ist die Zeile leer und entfällt.
+function gemeinsamZeile(k) {
+  const p = S.profil || {}, z = [];
+  if (p.groesse && k.groesse && p.groesse === k.groesse) z.push(`gleiche Größe (${L(GROESSEN, k.groesse)})`);
+  const spiel = (k.spiel || []).filter((s) => (p.spiel || []).includes(s));
+  spiel.slice(0, 2).forEach((s) => z.push(`spielt gern ${L(SPIEL, s)}`));
+  if (p.viertel && k.viertel && p.viertel === k.viertel) z.push(`beide in ${k.viertel}`);
+  return z.slice(0, 3).join(" · ");
+}
+function paarFotosHtml(k) {
+  const leer = `<span class="fotoleer">${PFOTE_SVG}</span>`;
+  const eigen = S.profil.hundFoto || S.profil.foto;
+  return `<div class="paarfotos">${eigen ? `<img src="${esc(eigen)}" alt="">` : leer}${k.foto ? `<img src="${esc(k.foto)}" alt="">` : leer}</div>`;
+}
+function matchKopfHtml(k) {
+  const g = gemeinsamZeile(k);
+  return `<img src="assets/logo.png" alt="" style="width:74px;height:auto;margin:0 auto 4px;display:block">
+    ${paarFotosHtml(k)}
+    <p class="caps" style="margin:0 0 2px">Doppel-Wuff</p>
+    <p class="disp" style="font-size:1.6875rem;margin:0">${esc(S.profil.hund)} und ${esc(k.hund)} wollen zusammen los!</p>
+    <p style="margin:4px 0 0;font-size:0.875rem">Lust auf eine Runde?</p>
+    ${g ? `<p class="klein" data-gemeinsam style="margin:4px 0 0">Gemeinsam: ${esc(g)}</p>` : ""}`;
+}
+
 function zeigeMatch(k) {
   const o = el(`<div class="ovl mitte"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neues Match" style="text-align:center">
-    <img src="assets/logo.png" alt="" style="width:74px;height:auto;margin:0 auto 4px;display:block">
-    <div class="paarfotos">${S.profil.hundFoto ? `<img src="${esc(S.profil.hundFoto)}" alt="">`
-      : S.profil.foto ? `<img src="${esc(S.profil.foto)}" alt="">`
-      : `<span class="fotoleer">${PFOTE_SVG}</span>`}${k.foto ? `<img src="${k.foto}" alt="">` : `<span class="fotoleer">${PFOTE_SVG}</span>`}</div>
-    <p class="disp" style="font-size:1.6875rem;margin:0">Doppel-Wuff!</p>
-    <p style="margin:4px 0 0;font-size:0.875rem">${esc(k.hund)} und ${esc(S.profil.hund)} wollen sich kennenlernen.</p>
+    ${matchKopfHtml(k)}
     <p class="klein" style="margin:4px 0 0">${esc(k.hund)} ist ein Beispiel-Profil und antwortet automatisch, damit du den Weg bis zum Spieltreff siehst.</p>
     ${(() => {
       // Sicherheitsnote NICHT unter „Warum ihr passt" - sie ist kein Passungsgrund,
@@ -2663,8 +2683,8 @@ function zeigeMatch(k) {
         + hinweise.map((h) => `<p class="klein" style="margin:8px 0 0;color:var(--alert)">${esc(h)}</p>`).join("");
     })()}
     <div class="aktionen">
-      <button class="btn btn-sun" id="m-chat">Schreiben</button>
-      <button class="btn btn-ghost" id="m-weiter">Weiterwischen</button>
+      <button class="btn btn-sun" id="m-chat">Nachricht schreiben</button>
+      <button class="btn btn-ghost" id="m-weiter">Später</button>
     </div></div></div>`);
   const bruckeMatch = gassiBruecke(); if (bruckeMatch) o.querySelector(".aktionen").before(bruckeMatch);
   document.body.appendChild(o); dialogFokus(o);
@@ -3546,7 +3566,11 @@ function karteAnsichtVergessen() { karteAnsicht = null; karteAnsichtFuer = ""; k
 // Ortsnamen aus- und einblenden statt an den Rand zu klemmen. Zusätzlich werden
 // Namen versteckt, die einander überdecken würden - in Leipzig lagen
 // „Zentrum-Ost" und „Neustadt-Neuschönefeld" übereinander (Felix, 30.08.).
-function karteLabelsSichten(svg, vb) {
+// In der Übersicht (Ansicht mindestens 70 % der Stadtbreite) zeigt die Karte höchstens
+// so viele Ortsnamen; die übrigen erscheinen beim Hineinzoomen (Tester, 23.10.2026).
+const ORTE_UEBERSICHT_MAX = 6;
+const ORTE_UEBERSICHT_AB = 0.7;
+function karteLabelsSichten(svg, vb, voll) {
   // Rundennamen ZUERST - sie sind der Inhalt der Karte, die Stadtteilnamen nur
   // die Orientierung. Wer zuerst kommt, behält seinen Platz.
   const namen = [...svg.querySelectorAll("text.karte-runde"), ...svg.querySelectorAll("text.karte-ort")];
@@ -3609,9 +3633,11 @@ function karteLabelsSichten(svg, vb) {
       const ziel = g.classList.contains("treff-marke") ? (g.querySelector("rect:not(.treff-griff)") || g) : g;
       let k = null;
       try { k = ziel.getBBox(); } catch { k = null; }
-      if (k && k.width) belegt.push({ x: k.x, y: k.y, width: k.width, height: k.height });
+      if (k && k.width) belegt.push({ x: k.x, y: k.y, width: k.width, height: k.height, marker: true });
     }
   }
+  const uebersicht = !!(voll && voll.w && vb.w >= voll.w * ORTE_UEBERSICHT_AB);
+  let orteGezeigt = 0;
   for (const t of namen) {
     // IMMER von der Ursprungslage aus rechnen. Sonst wandert ein ausgewichener
     // Name bei jedem Zoom-Schritt ein Stück weiter - die Verschiebung würde sich
@@ -3653,8 +3679,13 @@ function karteLabelsSichten(svg, vb) {
     // Etwas Luft zwischen den Namen: Kästen, die sich gerade so verfehlen, lesen
     // sich trotzdem als ein Klumpen.
     const luft = kasten.height * 0.3;
-    const frei = (k) => !belegt.some((b) => !(k.x + k.width + luft < b.x || k.x > b.x + b.width + luft
-      || k.y + k.height + luft < b.y || k.y > b.y + b.height + luft));
+    // Um Start, Hundepunkte und Treff-Marker liegt ein größerer Hof (0,6 Schrifthöhen):
+    // ein Name klebt nie an einem Symbol.
+    const frei = (k) => !belegt.some((b) => {
+      const l = b.marker ? kasten.height * 0.6 : luft;
+      return !(k.x + k.width + l < b.x || k.x > b.x + b.width + l
+        || k.y + k.height + l < b.y || k.y > b.y + b.height + l);
+    });
     const imBild = (k) => k.x - rd >= vb.x && k.x + k.width + rd <= vb.x + vb.w
       && k.y - rd >= vb.y && k.y + k.height + rd <= vb.y + vb.h;
     // ERST AUSWEICHEN, dann verschwinden. „Flaucher" - der Name der empfohlenen
@@ -3681,6 +3712,10 @@ function karteLabelsSichten(svg, vb) {
       if (frei(k) && imBild(k)) { platz = { dx, dy, k }; break; }
     }
     if (!platz) { t.style.display = "none"; continue; }
+    if (t.classList.contains("karte-ort")) {
+      if (uebersicht && orteGezeigt >= ORTE_UEBERSICHT_MAX) { t.style.display = "none"; continue; }
+      orteGezeigt++;
+    }
     // Auch x IMMER von der Ursprungslage aus rechnen, sonst summiert sich der
     // Versatz ueber die Zoomschritte auf - derselbe Grund wie bei y.
     if (t.dataset.x0 === undefined) t.dataset.x0 = t.getAttribute("x");
@@ -3797,7 +3832,7 @@ function karteBedienbar(svg) {
     // --kpx: `calc(44px * var(--kpx,1))` sind ueberall 44 Bildschirmpixel.
     kpxSetzen();
     karteAnsicht = [vb.x, vb.y, vb.w, vb.h]; karteAnsichtFuer = merk;
-    karteLabelsSichten(svg, vb);
+    karteLabelsSichten(svg, vb, voll);
     if (typeof massstabZeichnen === "function") massstabZeichnen();
     // „Stadt" ist in der Übersicht sinnlos und verdeckt dort nur einen Ortsnamen.
     // Er kommt erst, wenn es etwas zurückzuholen gibt.
@@ -4094,7 +4129,7 @@ function karteBedienbar(svg) {
   // überdecken, ohne dass die Kollisionsprüfung etwas sah („Zentrum-Ost" über
   // „Neustadt-Neuschönefeld" in Leipzig).
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => {
-    kpxSetzen(); massstabZeichnen(); karteLabelsSichten(svg, vb);
+    kpxSetzen(); massstabZeichnen(); karteLabelsSichten(svg, vb, voll);
   });
   // Und bei jeder Groessenaenderung des Kartenfelds: dreht sich das Geraet oder
   // waechst die Systemschrift, aendert sich die Pixelbreite ohne dass setzen() laeuft.
@@ -4109,7 +4144,7 @@ function karteBedienbar(svg) {
     istGanz: () => vb.w >= voll.w * 0.92,
     // Neu messen, wenn die Karte erst sichtbar wird: unter einem versteckten Reiter
     // liefert das Layout Nullen (Breite, Beschriftungen), und die Namen lägen übereinander.
-    messen: () => { kpxSetzen(); massstabZeichnen(); karteLabelsSichten(svg, vb); },
+    messen: () => { kpxSetzen(); massstabZeichnen(); karteLabelsSichten(svg, vb, voll); },
     // Der laufenden Runde folgen: die Mitte wandert auf den aktuellen Punkt, der
     // Zoom bleibt. Nur solange niemand die Karte selbst bewegt hat.
     folgen: (x, y) => {
@@ -4216,6 +4251,7 @@ function gassiSektion() {
           <div class="karte-massstab" aria-hidden="true"></div>
           <p class="karte-quelle">${esc((window.KARTE && window.KARTE.attribution) || "© OpenStreetMap-Mitwirkende")}</p>
         </div>
+        <p class="klein" data-karte-start-erklaerung style="margin:6px 13px 0">Start: Hier beginnt die Runde.</p>
         <p class="karte-ansage nurlesen" aria-live="polite"></p>
         <div class="karte-knoepfe" role="group" aria-label="Karte bedienen">
           <button type="button" data-karte="rein" aria-label="Karte vergrößern"><span>+</span></button>
@@ -4272,7 +4308,9 @@ function gassiSektion() {
         ${eigene.route.boden ? `<br><span class="klein"><b>Untergrund:</b> ${esc(eigene.route.boden)}</span>` : ""}</div>`
         : eigene.route.boden ? `<p class="klein" style="margin:9px 0 0"><b>Untergrund:</b> ${esc(eigene.route.boden)}</p>` : ""}
       <p class="klein" style="margin:7px 0 0">Nach 2 Stunden endet die Runde von selbst. ${MARKE} nutzt kein GPS und zeichnet keinen Weg auf. Für die Rückschau merkt sich die App nur, welche Runde ihr gewählt habt, wie lange und wann.</p>
+      ${ortSlot("runde", eigene.route.key, eigene.route.name, false)}
       <button class="btn btn-ghost" style="margin-top:11px;width:100%" id="gassi-ende">Runde beenden</button>`;
+    ortSlotsEinsetzen(steuer);
     steuer.querySelector("#gassi-ende").onclick = () => {
       // JETZT frisch messen statt `eigene` aus der Closure zu lesen (Flotten-Fund
       // HOCH, selbst gebaut): der 60-s-Ticker schreibt nur Text und Balken, der
@@ -4398,6 +4436,7 @@ function gassiSektion() {
           </div>
         </details>
         ${highlightsBlock(r)}
+        ${ortSlot("runde", r.key, r.name, false)}
       </div>
       ${gassiPlanZeit
         ? `<button class="btn btn-sun" style="width:100%;margin-top:11px" id="gassi-vormerken">Für ${esc(L(GASSI_ZEITEN, gassiPlanZeit))} vormerken</button>
@@ -4455,6 +4494,7 @@ function gassiSektion() {
     };
     function stapelZeichnen(fokusAuf) {
       stapelEl.innerHTML = stapelHTML();
+      ortSlotsEinsetzen(stapelEl);
       stapelEl.querySelectorAll("[data-stapel]").forEach((b) => b.onclick = () => blaettern(b.dataset.stapel === "weiter" ? 1 : -1));
       const karte = stapelEl.querySelector("[data-stapel-karte]");
       // Wisch: deutlich mehr seitwärts als senkrecht. touch-action:pan-y (CSS) lässt das Scrollen nach
@@ -4741,6 +4781,18 @@ function profilReiter() {
   const text = profilReiterText(S.profil && S.profil.hund);
   if (t.textContent !== text) t.textContent = text;
   knopf.setAttribute("aria-label", "Profil");
+  // Das Emblem zeigt das Hundefoto (nur hundFoto, nie das Foto des Menschen), ohne Foto eine Pfote.
+  // Ohne Profil bleibt die Figur des Menschen. Das Foto bleibt auf dem Gerät, es ist dasselbe wie auf der Profilkarte.
+  const emb = knopf.querySelector(".emblem");
+  if (!emb) return;
+  const foto = S.profil && S.profil.hund && typeof S.profil.hundFoto === "string" && /^(data:image\/|assets\/|blob:)/.test(S.profil.hundFoto) ? S.profil.hundFoto : "";
+  const art = !(S.profil && S.profil.hund) ? "figur" : foto ? "foto" : "pfote";
+  const marke = art + "|" + foto;
+  if (emb.dataset.reiter === marke) return;
+  emb.dataset.reiter = marke;
+  if (art === "figur") return;
+  emb.innerHTML = art === "foto" ? `<img class="reiterfoto" alt="" src="${esc(foto)}">`
+    : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="5.4" cy="10.6" rx="1.9" ry="2.4"/><ellipse cx="9.8" cy="7.4" rx="2" ry="2.5"/><ellipse cx="14.6" cy="7.4" rx="2" ry="2.5"/><ellipse cx="18.9" cy="10.6" rx="1.9" ry="2.4"/><path d="M12.2 11.6c-2.9 0-5.5 2.3-5.5 5 0 1.9 1.5 3.2 3.3 3.2 1 0 1.5-.4 2.2-.4s1.2.4 2.2.4c1.8 0 3.3-1.3 3.3-3.2 0-2.7-2.6-5-5.5-5z"/></svg>`;
 }
 // Chats-Badge: zählt Chats mit Ungelesenem, nicht Nachrichten. Ohne Ungelesenes steht kein Badge da.
 function badgeChats() {
@@ -4903,6 +4955,7 @@ function zeigeCommunity() {
     if (gassiGibtEs() && (!window.KARTE || geladeneKarte !== S.stadt) && !karteKaputt)
       karteLaden().then(() => { if (S.tab === "community") zeigeCommunity(); });
     m.appendChild(gassiSektion());
+    const parks10 = parksSektion(); if (parks10) m.appendChild(parks10);
     if (REITER_LEER) reiterLeerUmhuellen(m);
     karteMessen();
     if (gemeinschaftTicker) { clearInterval(gemeinschaftTicker); gemeinschaftTicker = null; }
@@ -5015,6 +5068,7 @@ function zeigeCommunity() {
   if (gassiGibtEs() && (!window.KARTE || geladeneKarte !== S.stadt) && !karteKaputt)
     karteLaden().then(() => { if (S.tab === "community") zeigeCommunity(); });
   felder.runden.appendChild(gassiSektion());
+  const parksMit = parksSektion(); if (parksMit) felder.runden.appendChild(parksMit);
   if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());
   felder.schulen.appendChild(schulenSektion());
   felder.schulen.appendChild(tierheimeSektion());
@@ -5124,8 +5178,15 @@ const LEER_TEXTE = {
   treffs: ["Noch keine Spieltreffs.", "Hier stehen später Treffen in deiner Stadt, zu denen du zu- oder absagen kannst."],
   dwchats: ["Noch keine Gespräche mit Dogwalkern.", "Gespräche mit Dogwalkern stehen später hier, eine Zeile pro Gespräch."],
 };
+// Browser oder iPhone-App? Dieselbe Kleinstprüfung wie in premium.js: nur die native Hülle von Capacitor ist die App.
+function imBrowser() {
+  const C = window.Capacitor;
+  return !(C && typeof C.isNativePlatform === "function" && C.isNativePlatform());
+}
 function leererReiter(art) {
   const [kopf, was] = LEER_TEXTE[art];
+  // Im Browser mit Konto verweist der Text nicht auf den Browser und der Link-Satz entfällt.
+  const browserKonto = !!window.ROODLE_KONTO && imBrowser();
   // Wer angemeldet ist (nur mit den Konto-Dateien, nie in 1.0), merkt die Stadt im Konto vor und bleibt in der App
   // (www/konto.js, vormerkung). Alle anderen gehen weiter den Weg über die Seite.
   const imKonto = !!(window.ROODLE_KONTO && window.ROODLE_KONTO.vormerkung && window.ROODLE_KONTO.vormerkung.aktiv() && S && S.stadt);
@@ -5134,11 +5195,16 @@ function leererReiter(art) {
     <p>${was}</p>
     <p>${window.ROODLE_KONTO && ["entdecken", "matches", "chats"].includes(art)
       // Mit Konto: der Weg zu echten Nachbarn steht schon offen, nur ohne Anmeldung bleibt es leer.
-      ? `Das geht mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind: unter Profil, Konto, Anmelden und dein Profil übernehmen. Ohne Anmeldung bleibt es hier leer, und ${MARKE} erfindet keine Nachbarn.`
+      // Matches sagen je Umgebung denselben Stand wie die Startseite: Nachbarn aus der Stadt kommen später.
+      ? (browserKonto
+        ? `Melde dich unter Profil an, dann geht das mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind.${art === "matches" ? " Nachbarn aus deiner Stadt kommen in einer späteren Version." : ""}`
+        : art === "matches"
+        ? `Matches gibt es hier noch nicht. Nachbarn aus deiner Stadt kommen in einer späteren Version, und ${MARKE} erfindet keine.`
+        : `Das geht mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind: unter Profil, Konto, Anmelden und dein Profil übernehmen. Ohne Anmeldung bleibt es hier leer, und ${MARKE} erfindet keine Nachbarn.`)
       : `Das kommt in einer späteren Version, mit echten Menschen. Heute gibt es in der App noch keine Nachbarn, und ${MARKE} erfindet keine.`}</p>
     ${imKonto ? `<div data-vormerk-konto></div>` : `<a class="btn btn-sun" href="${esc(VORMERK_URL)}" target="_blank" rel="noopener" data-vormerken
       style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:12px;text-decoration:none;box-sizing:border-box">Für meine Stadt vormerken</a>
-    <p class="klein" style="margin-top:8px">Der Link öffnet ${MARKE}-app.de im Browser. Die App selbst sendet nichts.</p>`}</div>`);
+    ${browserKonto && ["entdecken", "matches", "chats"].includes(art) ? "" : `<p class="klein" style="margin-top:8px">Der Link öffnet ${MARKE}-app.de im Browser. Die App selbst sendet nichts.</p>`}`}</div>`);
   if (imKonto) window.ROODLE_KONTO.vormerkung.einsetzen(k.querySelector("[data-vormerk-konto]"), S.stadt);
   return k;
 }
@@ -5644,6 +5710,68 @@ function tieraerzteSektion() {
       style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:9px;text-decoration:none;box-sizing:border-box">Webseite öffnen</a>
     <p class="klein" style="margin:7px 0 0">Quelle: ${esc(v.quelle)} · geprüft am ${esc(datumDe(v.geprueft))}</p>
   </article>`));
+  return sek;
+}
+
+// ---------- Hundeparks, Einchecken und Warnungen ----------
+// Hundeparks (Felix und Laura, 23.10.2026) sind eingezäunte Freilaufflächen und Hundewiesen, von Hand gepflegt in assets/parks.js:
+// Name, Stadt, Lage, Leinenregel, Webseite, Quelle, Prüfdatum und die Freigabe von Felix und Laura aus der Runden-Abstimmung. Ein Eintrag,
+// dem eines davon fehlt, bleibt unsichtbar; ohne gültigen Eintrag erscheint gar nichts (kein leerer Kasten, keine Beispielzahl).
+// Einchecken und Warnungen gibt es nur mit Konto (www/konto.js, ROODLE_KONTO.orte); ohne Konto, wie in Version 1.0, sagt die Karte das und
+// zeigt keine Zahl. Die Gefahrenmeldung hängt auch an jeder Gassirunde: app.js setzt nur den Platz (data-ort), der Inhalt kommt vom Konto.
+const PARK_LEINE = { frei: "Freilauf erlaubt", pflicht: "Leinenpflicht", teils: "Leinenpflicht in Teilen" };
+const parkGueltig = (p) => schuleGueltig(p) && /^[a-z0-9-]{2,60}$/.test(String(p.schluessel || ""))
+  && Number.isFinite(p.lat) && p.lat > 47 && p.lat < 55.2 && Number.isFinite(p.lon) && p.lon > 5.8 && p.lon < 15.1
+  && Object.prototype.hasOwnProperty.call(PARK_LEINE, p.leine) && typeof p.eingezaeunt === "boolean"
+  && Array.isArray(p.freigabe) && p.freigabe.includes("felix") && p.freigabe.includes("laura");
+const parksListe = () => {
+  const d = (typeof window !== "undefined" && window.PARKS) || {};
+  const gesehen = new Set();
+  return (Array.isArray(d.eintraege) ? d.eintraege : [])
+    .filter((p) => parkGueltig(p) && !gesehen.has(p.schluessel) && gesehen.add(p.schluessel))
+    .filter((p) => p.stadt === S.stadt)
+    .sort((a, b) => a.name.localeCompare(b.name, "de"));
+};
+const orteAusKonto = () => (window.ROODLE_KONTO && window.ROODLE_KONTO.orte && window.ROODLE_KONTO.orte.aktiv() ? window.ROODLE_KONTO.orte : null);
+// "runde:<stadt>-<runde>" oder "park:<schluessel>", wie in der Tabelle des Servers; null, wenn der Schlüssel dort nicht passen würde.
+const ortSchluessel = (art, teil) => {
+  const k = `${art}:${art === "runde" ? S.stadt + "-" : ""}${String(teil).toLowerCase()}`;
+  return /^(runde|park):[a-z0-9-]{2,60}$/.test(k) ? k : null;
+};
+function ortSlot(art, teil, name, checkin) {
+  const k = orteAusKonto() ? ortSchluessel(art, teil) : null;
+  return k ? `<div data-ort="${esc(k)}" data-ort-name="${esc(name)}"${checkin ? " data-ort-checkin-an" : ""}></div>` : "";
+}
+function ortSlotsEinsetzen(wurzel) {
+  const o = orteAusKonto();
+  if (!o || !wurzel) return;
+  wurzel.querySelectorAll("[data-ort]").forEach((s) => {
+    if (s.dataset.ortFertig) return;
+    s.dataset.ortFertig = "1";
+    o.einsetzen(s, { ort: s.dataset.ort, name: s.dataset.ortName, checkin: s.hasAttribute("data-ort-checkin-an") });
+  });
+}
+function parksSektion() {
+  const liste = parksListe();
+  if (!liste.length) return null;
+  const sek = el(`<section data-parks style="margin-bottom:13px"><h2 class="caps">Hundeparks in ${esc(stadtName())}</h2>
+    <p class="klein" style="margin:3px 0 0">Eingezäunte Freilaufflächen und Hundewiesen, von Hand geprüft. ${MARKE} bewertet keinen Park.</p>
+    <div style="margin-top:9px"></div></section>`);
+  const box = sek.querySelector("div");
+  const mitKonto = !!orteAusKonto();
+  for (const p of liste) box.appendChild(el(`<article class="card" data-park="${esc(p.schluessel)}" data-ort-moeglich style="padding:14px;margin-bottom:9px">
+    <p class="disp" style="margin:0;font-size:1rem">${esc(p.name)}</p>
+    <p class="klein" style="margin:2px 0 0;font-size:0.75rem">${esc(stadtName())}${p.ort ? " · " + esc(p.ort) : ""}</p>
+    <p class="klein" style="margin:5px 0 0">${esc(PARK_LEINE[p.leine])} · ${p.eingezaeunt ? "eingezäunt" : "Einzäunung nicht belegt"}</p>
+    <a class="btn btn-ghost" href="${esc(p.web)}" target="_blank" rel="noopener" data-park-web aria-label="Webseite öffnen: ${esc(p.name)}"
+      style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:9px;text-decoration:none;box-sizing:border-box">Webseite öffnen</a>
+    ${mitKonto ? ortSlot("park", p.schluessel, p.name, true)
+      : `<p class="klein" data-park-ohne-konto style="margin:8px 0 0">${window.ROODLE_KONTO
+        ? `Wie viele Hunde gerade hier sind, weiß ${MARKE} nicht. Einchecken und Warnungen gibt es mit Konto: unter Profil anmelden.`
+        : `Wie viele Hunde gerade hier sind, weiß ${MARKE} nicht. Einchecken und Warnungen kommen in einer späteren Version, eine Zahl gibt es bis dahin nicht.`}</p>`}
+    <p class="klein" style="margin:7px 0 0">Quelle: ${esc(p.quelle)} · geprüft am ${esc(datumDe(p.geprueft))}</p>
+  </article>`));
+  ortSlotsEinsetzen(sek);
   return sek;
 }
 

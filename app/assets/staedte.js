@@ -1344,7 +1344,7 @@ window.STAEDTE = {
    49.4539,
    11.0773
   ],
-  "runden": 6
+  "runden": 7
  },
  "duisburg": {
   "name": "Duisburg",
@@ -2794,7 +2794,7 @@ window.STAEDTE = {
    50.7764,
    6.0839
   ],
-  "runden": 6
+  "runden": 7
  },
  "halle-saale": {
   "name": "Halle (Saale)",
@@ -2948,7 +2948,7 @@ window.STAEDTE = {
    49.9995,
    8.2736
   ],
-  "runden": 4
+  "runden": 6
  },
  "krefeld": {
   "name": "Krefeld",
@@ -3378,7 +3378,7 @@ window.STAEDTE = {
    51.4696,
    6.8514
   ],
-  "runden": 6
+  "runden": 7
  },
  "rostock": {
   "name": "Rostock",
@@ -4134,7 +4134,7 @@ window.STAEDTE = {
    51.1722,
    7.0846
   ],
-  "runden": 4
+  "runden": 6
  },
  "oldenburg": {
   "name": "Oldenburg",
@@ -4306,7 +4306,7 @@ window.STAEDTE = {
    49.4704,
    8.4382
   ],
-  "runden": 4
+  "runden": 5
  },
  "leverkusen": {
   "name": "Leverkusen",
@@ -4454,7 +4454,7 @@ window.STAEDTE = {
    49.8728,
    8.6512
   ],
-  "runden": 5
+  "runden": 7
  },
  "neuss": {
   "name": "Neuss",
@@ -4614,7 +4614,7 @@ window.STAEDTE = {
    51.538,
    7.22
   ],
-  "runden": 6
+  "runden": 7
  },
  "heidelberg": {
   "name": "Heidelberg",
@@ -4700,7 +4700,7 @@ window.STAEDTE = {
    49.4094,
    8.6947
   ],
-  "runden": 1
+  "runden": 7
  },
  "paderborn": {
   "name": "Paderborn",
@@ -4732,7 +4732,7 @@ window.STAEDTE = {
    51.7177,
    8.7527
   ],
-  "runden": 5
+  "runden": 7
  },
  "regensburg": {
   "name": "Regensburg",
@@ -4818,7 +4818,7 @@ window.STAEDTE = {
    49.0195,
    12.0975
   ],
-  "runden": 4
+  "runden": 7
  },
  "offenbach-am-main": {
   "name": "Offenbach am Main",
@@ -4862,7 +4862,7 @@ window.STAEDTE = {
    50.1055,
    8.7611
   ],
-  "runden": 3
+  "runden": 4
  },
  "goettingen": {
   "name": "Göttingen",
@@ -5182,7 +5182,7 @@ window.STAEDTE = {
    48.763,
    11.425
   ],
-  "runden": 2
+  "runden": 7
  },
  "wuerzburg": {
   "name": "Würzburg",
@@ -5496,7 +5496,7 @@ window.STAEDTE = {
    49.5977,
    11.0037
   ],
-  "runden": 3
+  "runden": 4
  },
  "pforzheim": {
   "name": "Pforzheim",
@@ -5638,7 +5638,7 @@ window.STAEDTE = {
    53.5505,
    8.5852
   ],
-  "runden": 6
+  "runden": 7
  },
  "remscheid": {
   "name": "Remscheid",
@@ -5862,7 +5862,7 @@ window.STAEDTE = {
    48.492,
    9.2114
   ],
-  "runden": 1
+  "runden": 3
  },
  "jena": {
   "name": "Jena",
@@ -5948,7 +5948,7 @@ window.STAEDTE = {
    50.9282,
    11.5879
   ],
-  "runden": 6
+  "runden": 7
  },
  "koblenz": {
   "name": "Koblenz",
@@ -6206,7 +6206,7 @@ window.STAEDTE = {
    49.7596,
    6.6442
   ],
-  "runden": 5
+  "runden": 7
  },
  "moers": {
   "name": "Moers",
@@ -6378,7 +6378,7 @@ window.STAEDTE = {
    52.1504,
    10.3593
   ],
-  "runden": 4
+  "runden": 7
  },
  "guetersloh": {
   "name": "Gütersloh",
@@ -6464,7 +6464,7 @@ window.STAEDTE = {
    51.9064,
    8.3782
   ],
-  "runden": 2
+  "runden": 4
  },
  "hanau": {
   "name": "Hanau",
@@ -6520,7 +6520,7 @@ window.STAEDTE = {
    50.1329,
    8.917
   ],
-  "runden": 4
+  "runden": 7
  },
  "siegen": {
   "name": "Siegen",
@@ -6864,6 +6864,6 @@ window.STAEDTE = {
    49.4432,
    7.769
   ],
-  "runden": 2
+  "runden": 3
  }
 };

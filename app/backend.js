@@ -26,6 +26,12 @@
   // Der Schlüssel einer Stadt, wie in www/assets/staedte.js und in der Tabelle stadt_vormerkung (schema-004).
   const STADT_SCHLUESSEL = /^[a-z0-9-]{2,60}$/;
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  // Orte, an denen man einchecken oder eine Gefahr melden kann (schema-012): "runde:<schluessel>" oder "park:<schluessel>".
+  const ORT_SCHLUESSEL = /^(runde|park):[a-z0-9-]{2,60}$/;
+  const CHECKIN_ARTEN = ["da", "unterwegs"];
+  const CHECKIN_HUNDE_MAX = 5;
+  const GEFAHR_ARTEN = ["giftkoeder", "scherben", "weidetiere_wild", "blaualgen", "sonstiges"];
+  const GEFAHR_TAGE = 14, GEFAHR_STELLE_MAX = 60, GEFAHR_TEXT_MAX = 140;
   const FOTO_PFAD = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
   // Dieselben Listen wie in app.js und im Schema (check-Bedingungen in backend/schema.sql).
   const ERLAUBT = {
@@ -72,7 +78,17 @@
   }
 
   const text = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
-  const liste = (v, erlaubt) => (Array.isArray(v) ? v : []).filter((x) => erlaubt.includes(x));
+  // Eine Gefahrenmeldung vom Server gilt nur mit Kennung, bekannter Art, Datum und Ablaufdatum (höchstens 14 Tage nach dem Anlegen),
+  // das noch nicht verstrichen ist, und nicht von drei Konten als "weg" oder "falsch" gemeldet. Alles andere zeigt die App nicht,
+  // auch wenn der Server es schickt (ein Fehler dort darf keine alte Warnung stehen lassen).
+  function gefahrGueltig(g, jetztMs) {
+    if (!g || typeof g !== "object" || !UUID.test(String(g.id)) || !GEFAHR_ARTEN.includes(g.art)) return false;
+    const von = Date.parse(g.erstellt), bis = Date.parse(g.bis);
+    if (!Number.isFinite(von) || !Number.isFinite(bis)) return false;
+    if (bis <= jetztMs || bis - von > GEFAHR_TAGE * 86400000 + 1000 || von > jetztMs + 60000) return false;
+    return !((Number(g.weg) || 0) >= 3 || (Number(g.falsch) || 0) >= 3);
+  }
+  const liste =(v, erlaubt) => (Array.isArray(v) ? v : []).filter((x) => erlaubt.includes(x));
   // Der Gruß beim Wuff (schema-010): freiwillig, höchstens 140 Zeichen, eine Zeile. Zeilenumbrüche und Steuerzeichen werden zu
   // Leerzeichen, die Ränder fallen weg; leer heißt kein Gruß. Zu lang wird abgewiesen, nie still gekürzt.
   const GRUSS_MAX = 140;
@@ -422,11 +438,11 @@
       const i = s.indexOf("#");
       if (i < 0) return false;
       const p = new URLSearchParams(s.slice(i + 1));
-      if (p.get("error") || p.get("error_code")) throw new BackendFehler("ungueltig", "Der Link ist abgelaufen oder schon benutzt. Fordere einen neuen an.");
+      if (p.get("error") || p.get("error_code")) throw new BackendFehler("ungueltig", `Der Link ist abgelaufen oder schon benutzt. Er gilt ${ANMELDE_GUELTIG} und nur einmal. Fordere einen neuen an.`);
       const access = p.get("access_token"), refresh = p.get("refresh_token");
       if (!access || !refresh) return false;
       const r = await roh("GET", "/auth/v1/user", { token: access });
-      if (!r.ok) throw new BackendFehler("ungueltig", "Der Link ist abgelaufen oder schon benutzt. Fordere einen neuen an.", r.status);
+      if (!r.ok) throw new BackendFehler("ungueltig", `Der Link ist abgelaufen oder schon benutzt. Er gilt ${ANMELDE_GUELTIG} und nur einmal. Fordere einen neuen an.`, r.status);
       sitzungSetzen(sitzungAus({ access_token: access, refresh_token: refresh, expires_in: p.get("expires_in"), user: r.daten }));
       return true;
     }
@@ -773,6 +789,64 @@
       return true;
     }
 
+    // ---------- Orte: Einchecken und Gefahrenmeldungen (schema-012, 25.10.2026) ----------
+    // Alles läuft über Funktionen des Servers. Die Zahl an einem Ort sind nur zwei Zahlen (Hunde da, Hunde unterwegs), nie ein Name.
+    // Eine Antwort, die nicht nach Zahlen aussieht, wird nicht zu "0": die App zeigt dann keine Zahl, statt eine zu behaupten.
+    const ortOk = (ort) => {
+      if (!ORT_SCHLUESSEL.test(String(ort))) throw new BackendFehler("ungueltig", "Das ist kein Ort der App.");
+      return String(ort);
+    };
+    async function ortZahl(ort) {
+      ich(); ortOk(ort);
+      const r = await rpc("ort_zahl", { p_ort: ort });
+      const z = Array.isArray(r) ? r[0] : r;
+      const ok = (v) => Number.isInteger(v) && v >= 0 && v <= 100000;
+      if (!z || !ok(z.da) || !ok(z.unterwegs)) throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
+      return { da: z.da, unterwegs: z.unterwegs };
+    }
+    async function einchecken(ort, art, hunde) {
+      ich(); ortOk(ort);
+      if (!CHECKIN_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Bitte wähl, ob ihr da seid oder unterwegs.");
+      if (!Number.isInteger(hunde) || hunde < 1 || hunde > CHECKIN_HUNDE_MAX) throw new BackendFehler("ungueltig", `Bitte gib 1 bis ${CHECKIN_HUNDE_MAX} Hunde an.`);
+      const bis = await rpc("ort_einchecken", { p_ort: ort, p_art: art, p_hunde: hunde });
+      return { ort, art, hunde, bis: typeof bis === "string" && Number.isFinite(Date.parse(bis)) ? bis : null };
+    }
+    async function auschecken() { ich(); await rpc("ort_auschecken"); return true; }
+    // Der eigene, noch laufende Eintrag oder null.
+    async function meinCheckin() {
+      ich();
+      const r = await rpc("ort_mein_checkin");
+      const z = Array.isArray(r) ? r[0] : null;
+      if (!z || !ORT_SCHLUESSEL.test(String(z.ort)) || !CHECKIN_ARTEN.includes(z.art) || !Number.isInteger(z.hunde) || !Number.isFinite(Date.parse(z.bis)) || Date.parse(z.bis) <= jetzt()) return null;
+      return { ort: z.ort, art: z.art, hunde: z.hunde, bis: z.bis };
+    }
+    async function gefahren(ort) {
+      ich(); ortOk(ort);
+      const r = await rpc("gefahren_lesen", { p_ort: ort });
+      return (Array.isArray(r) ? r : []).filter((g) => gefahrGueltig(g, jetzt())).map((g) => ({
+        id: g.id, art: g.art, stelle: text(g.stelle, GEFAHR_STELLE_MAX), text: text(g.text, GEFAHR_TEXT_MAX),
+        erstellt: g.erstellt, bis: g.bis, weg: Number(g.weg) || 0, falsch: Number(g.falsch) || 0, meine: g.meine === true,
+        meinHinweis: g.mein_hinweis === "weg" || g.mein_hinweis === "falsch" ? g.mein_hinweis : null,
+      }));
+    }
+    async function gefahrMelden(ort, art, stelle, freitext) {
+      ich(); ortOk(ort);
+      if (!GEFAHR_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Bitte wähl eine Art.");
+      const s = text(stelle, 1000).replace(/\s+/g, " "), t = text(freitext, 1000).replace(/\s+/g, " ");
+      if (s.length > GEFAHR_STELLE_MAX) throw new BackendFehler("ungueltig", `Die Stelle darf höchstens ${GEFAHR_STELLE_MAX} Zeichen haben.`);
+      if (t.length > GEFAHR_TEXT_MAX) throw new BackendFehler("ungueltig", `Der Text darf höchstens ${GEFAHR_TEXT_MAX} Zeichen haben.`);
+      const id = await rpc("gefahr_melden", { p_ort: ort, p_art: art, p_stelle: s, p_text: t });
+      if (!UUID.test(String(id))) throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
+      return id;
+    }
+    async function gefahrHinweis(id, art) {
+      ich(); uuidOk(id);
+      if (art !== "weg" && art !== "falsch") throw new BackendFehler("ungueltig", "Bitte wähl einen Hinweis.");
+      await rpc("gefahr_hinweis_setzen", { p_id: id, p_art: art });
+      return true;
+    }
+    async function gefahrZurueckziehen(id) { ich(); uuidOk(id); await rpc("gefahr_zurueckziehen", { p_id: id }); return true; }
+
     // ---------- Melden, Blockieren, Konto löschen (Apple 1.2 und 5.1.1) ----------
     async function melden(ueber, grund, freitext) {
       const id = ich(); uuidOk(ueber);
@@ -863,12 +937,18 @@
       entdecken, wuffen, grussMoeglich, matchGruesse, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
       matches, nachrichten, senden, live, gelesenSetzen, gelesenBis,
       vormerkungen, vormerken, vormerkungZuruecknehmen,
+      ortZahl, einchecken, auschecken, meinCheckin, gefahren, gefahrMelden, gefahrHinweis, gefahrZurueckziehen,
       melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, hundeChat, kaufPruefen,
     };
   }
 
-  const api = { erzeuge, BackendFehler, profilZuZeile, profilAbweichung, profilProbleme, zeileZuProfil, schluesselErlaubt, urlErlaubt,
+  // Wie lange Link und Code aus der Anmelde-Mail gelten. Das legt Supabase fest (Authentication, Sign In / Providers, Email,
+  // "Email OTP Expiration", Standard 3600 Sekunden), nicht dieser Code: wer dort etwas anderes einstellt, ändert diese Zeile mit.
+  const ANMELDE_GUELTIG = "1 Stunde";
+
+  const api = { erzeuge, BackendFehler, ANMELDE_GUELTIG, profilZuZeile, profilAbweichung, profilProbleme, zeileZuProfil, schluesselErlaubt, urlErlaubt,
     hundeAbgleich, hundZuZeile, HUNDE_MAX, HUND_SPALTEN,
+    ORT_SCHLUESSEL, CHECKIN_ARTEN, CHECKIN_HUNDE_MAX, GEFAHR_ARTEN, GEFAHR_TAGE, GEFAHR_STELLE_MAX, GEFAHR_TEXT_MAX, gefahrGueltig,
     MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, GRUSS_MAX, grussBereinigt, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else wurzel.ROODLE_BACKEND = api;
