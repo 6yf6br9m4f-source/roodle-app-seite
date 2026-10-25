@@ -5631,6 +5631,11 @@ const schulenListe = () => {
     .sort((a, b) => a.name.localeCompare(b.name, "de"));
 };
 const datumDe = (iso) => iso.split("-").reverse().join(".");
+// Opt-out (Felix, 25.10.2026: „ja, mit opt-out“): Die Verzeichnisse nennen Betriebe ohne deren Einwilligung, mit öffentlichen
+// Geschäftsdaten aus OpenStreetMap. Unter jeder Liste steht deshalb, wie ein Betrieb wieder herauskommt; die Adresse steht als
+// Text da, weil ein mailto-Link nicht überall öffnet. Ein Widerspruch landet in data/verzeichnis-raus.json und gilt für jeden Lauf.
+const VERZEICHNIS_RAUS = `Euer Betrieb soll hier nicht stehen oder eine Angabe stimmt nicht? Eine Mail an ${SUPPORT_KONTAKT} genügt, dann nehmen wir den Eintrag heraus.`;
+const verzeichnisRaus = () => `<p class="klein" data-verzeichnis-raus style="margin:4px 0 0">${esc(VERZEICHNIS_RAUS)}</p>`;
 function schulenSektion() {
   const liste = schulenListe();
   const kopf = `<h2 class="caps">Hundeschulen in ${esc(stadtName())}</h2>
@@ -5639,7 +5644,7 @@ function schulenSektion() {
     <div class="card" data-schulen-leer style="padding:14px;margin-top:9px">
       <p class="disp" style="margin:0;font-size:1rem">Noch keine Hundeschulen eingetragen.</p>
       <p class="klein" style="margin:5px 0 0">Für ${esc(stadtName())} ist noch keine Schule von Hand geprüft. ${MARKE} trägt nur ein, was geprüft ist, und erfindet nichts.</p></div></section>`);
-  const sek = el(`<section data-schulen style="margin-bottom:13px">${kopf}<div style="margin-top:9px"></div></section>`);
+  const sek = el(`<section data-schulen style="margin-bottom:13px">${kopf}<div style="margin-top:9px"></div>${verzeichnisRaus()}</section>`);
   const box = sek.querySelector("div");
   for (const s of liste) box.appendChild(el(`<article class="card" data-schule style="padding:14px;margin-bottom:9px">
     <p class="disp" style="margin:0;font-size:1rem">${esc(s.name)}</p>
@@ -5670,7 +5675,7 @@ function tierheimeSektion() {
     <div class="card" data-tierheime-leer style="padding:14px;margin-top:9px">
       <p class="disp" style="margin:0;font-size:1rem">Noch keine Tierheime eingetragen.</p>
       <p class="klein" style="margin:5px 0 0">Für ${esc(stadtName())} ist noch kein Tierheim von Hand geprüft. ${MARKE} trägt nur ein, was geprüft ist, und erfindet nichts.</p></div></section>`);
-  const sek = el(`<section data-tierheime style="margin-bottom:13px">${kopf}<div style="margin-top:9px"></div></section>`);
+  const sek = el(`<section data-tierheime style="margin-bottom:13px">${kopf}<div style="margin-top:9px"></div>${verzeichnisRaus()}</section>`);
   const box = sek.querySelector("div");
   for (const t of liste) box.appendChild(el(`<article class="card" data-tierheim style="padding:14px;margin-bottom:9px">
     <p class="disp" style="margin:0;font-size:1rem">${esc(t.name)}</p>
@@ -5701,7 +5706,7 @@ function tieraerzteSektion() {
     <div class="card" data-tieraerzte-leer style="padding:14px;margin-top:9px">
       <p class="disp" style="margin:0;font-size:1rem">Noch keine Tierärzte eingetragen.</p>
       <p class="klein" style="margin:5px 0 0">Für ${esc(stadtName())} ist noch keine Praxis von Hand geprüft. ${MARKE} trägt nur ein, was geprüft ist, und erfindet nichts.</p></div></section>`);
-  const sek = el(`<section data-tieraerzte style="margin-bottom:13px">${kopf}<div style="margin-top:9px"></div></section>`);
+  const sek = el(`<section data-tieraerzte style="margin-bottom:13px">${kopf}<div style="margin-top:9px"></div>${verzeichnisRaus()}</section>`);
   const box = sek.querySelector("div");
   for (const v of liste) box.appendChild(el(`<article class="card" data-tierarzt style="padding:14px;margin-bottom:9px">
     <p class="disp" style="margin:0;font-size:1rem">${esc(v.name)}</p>

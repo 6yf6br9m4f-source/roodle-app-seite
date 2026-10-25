@@ -68,6 +68,8 @@
     "Noch keine Tierärzte eingetragen.": "No vets listed yet.",
     "roodle trägt nur ein, was geprüft ist, und erfindet nichts.": "roodle only lists what has been checked and invents nothing.",
     "Webseite öffnen": "Open website",
+    "Euer Betrieb soll hier nicht stehen oder eine Angabe stimmt nicht? Eine Mail an hello@roodle-app.de genügt, dann nehmen wir den Eintrag heraus.": "Your business should not be listed here, or something is wrong? An email to hello@roodle-app.de is enough and we will remove the entry.",
+    "OpenStreetMap-Mitwirkende (ODbL)": "OpenStreetMap contributors (ODbL)",
     // Profil
     "So sehen andere eure Karte": "How others see your card", "Eure Karte": "Your card", "Hier erscheint euer Foto": "Your photo appears here",
     "Ergänzen": "Complete",
