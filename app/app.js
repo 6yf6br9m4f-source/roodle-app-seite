@@ -5195,9 +5195,9 @@ function leererReiter(art) {
     <p>${was}</p>
     <p>${window.ROODLE_KONTO && ["entdecken", "matches", "chats"].includes(art)
       // Mit Konto: der Weg zu echten Nachbarn steht schon offen, nur ohne Anmeldung bleibt es leer.
-      // Matches sagen je Umgebung denselben Stand wie die Startseite: Nachbarn aus der Stadt kommen später.
+      // Im Browser sagt der Leerzustand wie Startseite und Profil: mit Konto geht es, sobald genug Nachbarn dabei sind.
       ? (browserKonto
-        ? `Melde dich unter Profil an, dann geht das mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind.${art === "matches" ? " Nachbarn aus deiner Stadt kommen in einer späteren Version." : ""}`
+        ? `Melde dich unter Profil an, dann geht das mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind.`
         : art === "matches"
         ? `Matches gibt es hier noch nicht. Nachbarn aus deiner Stadt kommen in einer späteren Version, und ${MARKE} erfindet keine.`
         : `Das geht mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind: unter Profil, Konto, Anmelden und dein Profil übernehmen. Ohne Anmeldung bleibt es hier leer, und ${MARKE} erfindet keine Nachbarn.`)
