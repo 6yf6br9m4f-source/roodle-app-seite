@@ -33,7 +33,7 @@
     "Das kommt in einer späteren Version, mit echten Menschen.": "That comes in a later version, with real people.",
     "Heute gibt es in der App noch keine Nachbarn, und roodle erfindet keine.": "Today the app has no neighbors yet, and roodle does not invent any.",
     "Für meine Stadt vormerken": "Join the waitlist for my city",
-    "Der Link öffnet roodle-app.de im Browser.": "The link opens roodle-app.de in your browser.",
+    "Öffnet roodle-app.de im Browser": "Opens roodle-app.de in your browser",
     "Die App selbst sendet nichts.": "The app itself sends nothing.",
     // Eigene Einträge
     "Eintragen": "Add entry",
