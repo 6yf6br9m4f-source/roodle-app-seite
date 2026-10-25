@@ -1751,7 +1751,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     m.appendChild(el(`<div class="ob-schritt" style="text-align:center;padding:20px 6px">
       <img src="assets/logo.png" alt="Zwei Hunde formen ein Herz" style="width:190px;height:auto;margin:6px auto 2px;display:block">
       <p class="disp" style="font-size:2.875rem;margin:6px 0 2px;text-transform:lowercase">${MARKE}</p>
-      <p class="claim" style="margin:0 0 10px">Find your pack<span class="punkt">.</span></p>
+      <p class="claim" style="margin:0 0 10px">Finde dein Rudel<span class="punkt">.</span></p>
       <p class="klein" style="max-width:300px;margin:0 auto">${GEGENUEBER ? "Die Community für glückliche Hunde und ihre Menschen. Reale Treffen, reale Runden: dein Rudel in deinem Viertel." : "Gassirunden für glückliche Hunde und ihre Menschen."}</p>
       <div class="banner" style="text-align:left;margin:18px 0 0">
         ${GEGENUEBER
@@ -1768,7 +1768,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
         auch ohne Netz. Nachbarn finden und Hundetreffen kommen in einer späteren Version; bis dahin
         zeigt dir ${MARKE} niemanden, den es nicht gibt. Alles bleibt auf deinem Gerät.`}
       </div>
-      <button class="btn btn-sun btn-breit" style="margin-top:18px" id="los">Los geht's</button>
+      <button class="btn btn-sun btn-breit" style="margin-top:18px" id="los">Los geht’s</button>
       ${DOGWALKER && !S.profil ? `<p class="klein" style="margin:16px 0 6px">Du hast keinen Hund?</p>
       <button class="btn btn-ghost btn-breit" id="dw-start">Dogwalker, ohne Hund</button>` : ""}
     </div>`));

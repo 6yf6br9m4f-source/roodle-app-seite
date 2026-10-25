@@ -25,7 +25,7 @@
     "Ohne Konto läuft alles lokal, und alles bleibt auf deinem Gerät.": "Without an account, everything runs locally and stays on your device.",
     "Nachbarn finden und Hundetreffen kommen in einer späteren Version; bis dahin zeigt dir roodle niemanden, den es nicht gibt.": "Finding neighbors and dog meetups come in a later version; until then roodle shows you no one who does not exist.",
     "Alles bleibt auf deinem Gerät.": "Everything stays on your device.",
-    "Los geht's": "Let's go",
+    "Los geht’s":"Let's go",
     "Du hast keinen Hund?": "No dog?",
     // Schritt 1
     "Dein Hund.": "Your dog.", "Erst der Hund.": "The dog first.",
