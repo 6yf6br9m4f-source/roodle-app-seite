@@ -5918,7 +5918,7 @@ function zeigeProfil() {
       ].filter(Boolean);
       if (!fehlt.length) return "";
       return `<p class="klein" id="profil-luecken" style="margin:11px 0 0;border-top:1px solid var(--edge);padding-top:9px">
-        Es fehlt noch: ${esc(fehlt.join(" · "))}. <button type="button" class="chip" id="luecken-fuellen" style="margin-left:2px">Ergänzen</button></p>`;
+        Es fehlt noch: ${esc(fehlt.join(" · "))}.<span style="display:block;margin-top:8px"><button type="button" class="chip" id="luecken-fuellen">Ergänzen</button></span></p>`;
     })()}</div></section>`));
   // Derselbe Weg wie „Ergänzen": Schritt 1 des Formulars hat die Fotoauswahl für den Hund.
   const fotoKnopf = $("#foto-hinzufuegen");
