@@ -77,6 +77,10 @@ const HUNDE_CHAT_SICHTBAR = false;
 // roodle plus (Felix, 21.10.2026: „mit premium möglichkeit“; backend/PREMIUM.md). Kauf über Apple, nur in der iPhone-App (www/premium.js,
 // ios/App/App/RoodleKauf.swift). Aus, bis die Produkte in App Store Connect angelegt sind und plus mindestens einen gebauten Vorteil hat.
 const PREMIUM_SICHTBAR = false;
+// Weitere Hunde eines Profils auch im Konto (Roadmap roodle, Felix und Laura; backend/schema-011-weitere-hunde.sql, www/konto.js `hunde`).
+// Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt und der Absatz zu gespeicherten Hunden in der Datenschutzseite ergänzt
+// sein. Aus verhält sich alles wie vorher, im Speicher des Geräts entsteht nichts Neues. Der erste Hund bleibt im Profil.
+const HUNDE_IM_KONTO = false;
 const VORMERK_URL = `https://${MARKE}-app.de/#vormerken`; // die Landingpage in site/, Abschnitt „vormerken“
 const TABS = GEGENUEBER ? ["entdecken", "matches", "chats", "community", "profil"]
   : REITER_LEER ? ["community", "entdecken", "matches", "chats", "profil"] : ["community", "profil"];
@@ -833,6 +837,14 @@ function stadtWechseln(neu) {
   return true;
 }
 if (!Array.isArray(S.beendet)) S.beendet = [];
+// Weitere Hunde auf dem Gerät (S.weitereHunde, S.aktiverHund; nur mit HUNDE_IM_KONTO abgeglichen). Es entsteht nie ein Schlüssel, der
+// nicht schon da ist; Kaputtes fliegt raus, und ein aktiver Hund, den es nicht gibt, heißt wieder der erste Hund.
+if ("weitereHunde" in S) {
+  S.weitereHunde = Array.isArray(S.weitereHunde)
+    ? S.weitereHunde.filter((h) => h && typeof h === "object" && !Array.isArray(h) && typeof h.hund === "string" && h.hund.trim()).slice(0, 10) : [];
+}
+if ("aktiverHund" in S && !(typeof S.aktiverHund === "string" && (S.weitereHunde || []).some((h) => h.id === S.aktiverHund))) delete S.aktiverHund;
+if ("weitereHunde" in S && !S.weitereHunde.length) delete S.weitereHunde;
 // Vorgemerkte Runde („abends für morgen früh planen"). Sie wählt beim nächsten
 // Öffnen die Runde vor - mehr nicht: kein Wecker, keine Erinnerung (HUMANE-TECH).
 // Auch hier NICHT nach der Route filtern: Der Merker läuft beim START, und da sind
@@ -1061,7 +1073,9 @@ const sichern = () => {
     }
   }
   // Badge hängt am selben Nerv wie das Speichern - kein Pfad kann es vergessen.
-  try { badgeMatches(); } catch { /* Nav noch nicht im DOM */ } };
+  try { badgeMatches(); } catch { /* Nav noch nicht im DOM */ }
+  // Weitere Hunde im Konto: nur mit Schalter und nur, wenn die Konto-Dateien da sind. Still, ohne Anzeige.
+  try { if (HUNDE_IM_KONTO && window.ROODLE_KONTO && window.ROODLE_KONTO.hunde) window.ROODLE_KONTO.hunde.geaendert(); } catch { /* nie ein Fehler für Nutzer */ } };
 
 // Tages-Kontingent: neuer Tag = frischer Zähler (on-read, kein Timer nötig).
 function wischStand() {
@@ -1738,7 +1752,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
       <img src="assets/logo.png" alt="Zwei Hunde formen ein Herz" style="width:190px;height:auto;margin:6px auto 2px;display:block">
       <p class="disp" style="font-size:2.875rem;margin:6px 0 2px;text-transform:lowercase">${MARKE}</p>
       <p class="claim" style="margin:0 0 10px">Find your pack<span class="punkt">.</span></p>
-      <p class="klein" style="max-width:300px;margin:0 auto">${GEGENUEBER ? "Die Community für glückliche Hunde und ihre Menschen. Reale Treffen, reale Runden: dein Rudel in deinem Viertel." : kontoAusgeliefert() ? "Gassirunden für glückliche Hunde und ihre Menschen. Reale Runden in deiner Stadt; dein Rudel im Viertel findest du mit einem Konto." : "Gassirunden für glückliche Hunde und ihre Menschen. Reale Runden in deiner Stadt; dein Rudel im Viertel kommt in einer späteren Version."}</p>
+      <p class="klein" style="max-width:300px;margin:0 auto">${GEGENUEBER ? "Die Community für glückliche Hunde und ihre Menschen. Reale Treffen, reale Runden: dein Rudel in deinem Viertel." : "Gassirunden für glückliche Hunde und ihre Menschen."}</p>
       <div class="banner" style="text-align:left;margin:18px 0 0">
         ${GEGENUEBER
           ? `<b>Das ist echt:</b> Deine Gassirunden sind echt und sofort da. Die Profile zum Kennenlernen
@@ -2928,7 +2942,9 @@ function zeigeChats() {
       tabindex="${chatArt === k ? 0 : -1}"${n ? ` aria-label="${name}, ${n} ${n === 1 ? "Chat" : "Chats"} mit Ungelesenem"` : ""}>${name}${n
         ? `<span class="rzahl" data-rzahl="${k}" aria-hidden="true">${n > 9 ? "9+" : n}</span>` : ""}</button>`).join("") + `</div>`);
   m.insertBefore(leiste, m.firstChild);
-  const waehle = (k) => { if (k === chatArt) return; chatArt = k; dwChatOffen = null; zeigeChats(); fokusNach(`#chatreiter-${k}`); };
+  const waehle = (k) => { if (k === chatArt) return; chatArt = k; dwChatOffen = null; zeigeChats(); fokusNach(`#chatreiter-${k}`);
+    const kn = document.getElementById(`chatreiter-${k}`);
+    if (kn) melde(`${(kn.getAttribute("aria-label") || kn.textContent).trim()}, Reiter gewählt`); };
   leiste.addEventListener("click", (ev) => { const b = ev.target.closest("[data-chatreiter]"); if (b) waehle(b.dataset.chatreiter); });
   leiste.addEventListener("keydown", (ev) => {
     if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
@@ -3397,7 +3413,7 @@ function gassiSVG(selKey, eigene, beispiele) {
     const cx = x, cy = y;
     // Volle Deckkraft: mit opacity .85 lag der gemessene Kontrast bei 3,87:1 und
     // damit unter WCAG AA (4,5:1 für kleine Schrift). Ohne Aufhellung sind es 4,9:1.
-    return `<text class="karte-ort" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" fill="var(--ink2)" stroke="var(--cream)" stroke-linejoin="round" style="font-weight:600;font-family:-apple-system,sans-serif;font-size:calc(0.6875rem * var(--kpx,1));letter-spacing:.06em;paint-order:stroke;stroke-width:calc(1.4px * var(--kpx,1))">${esc(t)}</text>`;
+    return `<text class="karte-ort" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" fill="var(--ink2)" stroke="var(--cream)" stroke-linejoin="round" style="font-weight:600;font-family:-apple-system,sans-serif;font-size:calc(0.75rem * var(--kpx,1));letter-spacing:.06em;paint-order:stroke;stroke-width:calc(1.4px * var(--kpx,1))">${esc(t)}</text>`;
   }).join("");
   return `<svg id="gassi-svg" viewBox="${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}" style="display:block;width:100%" role="img"
       aria-label="Karte von ${esc(stadtName())} mit Gassirunden${beispiele.length ? `, ${beispiele.length} Beispiel-${beispiele.length === 1 ? "Hund" : "Hunde"} unterwegs` : ""}${eigene ? ", deine Runde läuft" : ""}">
@@ -4370,7 +4386,7 @@ function gassiSektion() {
           <div><b>${esc(kmText)}</b><span>${strecke ? "km einfach" : "km"}</span></div>
         </div>
         ${zeilen.length ? `<p class="klein" style="margin:0 0 6px">${zeilen.join(" · ")}</p>` : ""}
-        <div>${r.merkmale.slice(0, 3).map((mm) => `<span class="chip" style="pointer-events:none;font-size:0.7188rem;padding:4px 10px;min-height:0">${esc(L(GASSI_MERKMALE, mm))}</span>`).join("")}</div>
+        <div>${r.merkmale.slice(0, 3).map((mm) => `<span class="chip" style="pointer-events:none;font-size:0.75rem;padding:4px 10px;min-height:0">${esc(L(GASSI_MERKMALE, mm))}</span>`).join("")}</div>
         ${istTages ? `<p style="margin:4px 0 0;font-size:0.8438rem"><b>Warum:</b> ${esc(tages.grund)}</p>` : ""}
         ${kurzBlock}
         <details class="auf" data-mehr ${mehrOffen ? "open" : ""} style="margin-top:8px"><summary>Mehr zur Runde</summary>
@@ -4958,7 +4974,7 @@ function zeigeCommunity() {
       ? `<div style="border-top:1px solid var(--edge);margin-top:12px;padding-top:11px">
           <p class="caps" style="margin-bottom:7px">Jetzt auch unterwegs · ${pool.length}</p><div class="pool">` +
           pool.map((k) => `<div class="p">${k.foto ? `<img src="${k.foto}" alt="">` : ""}
-            <div><b style="font-size:0.7812rem">${esc(k.hund)}</b> <span class="livepunkt"></span><span class="klein" style="font-size:0.6875rem">${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</span></div></div>`).join("") + `</div>
+            <div><b style="font-size:0.7812rem">${esc(k.hund)}</b> <span class="livepunkt"></span><span class="klein" style="font-size:0.75rem">${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</span></div></div>`).join("") + `</div>
           <p class="klein" style="margin:8px 0 0">Beispiel-Profile. Mit echten Nachbarn wird dieser Streifen zur Verabredung.</p></div>`
       // KEINE Aussage über andere Menschen. Hier stand „Um diese Uhrzeit ist niemand
       // spontan draußen" und „In deiner Ecke ist gerade sonst niemand draußen. Du
@@ -5026,9 +5042,9 @@ function zeigeCommunity() {
     const a = el(`<article class="card" data-treff-nr="${i}" tabindex="-1" style="padding:14px;margin-bottom:9px">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
         <p class="disp" style="margin:0;font-size:1rem">${esc(t.titel)}</p>
-        ${t.viertel && S.profil && t.viertel === S.profil.viertel ? `<span class="chip chip-on" style="margin:0;font-size:0.625rem;padding:3px 8px">dein Viertel</span>` : ""}
+        ${t.viertel && S.profil && t.viertel === S.profil.viertel ? `<span class="chip chip-on" style="margin:0;font-size:0.75rem;padding:3px 8px">dein Viertel</span>` : ""}
       </div>
-      <p class="klein" style="margin:2px 0 0;font-size:0.7188rem">${esc(t.wann)} · ${esc(t.ort)}</p>
+      <p class="klein" style="margin:2px 0 0;font-size:0.75rem">${esc(t.wann)} · ${esc(t.ort)}</p>
       <p class="klein" style="margin:5px 0 0">mit ${esc(t.gast)} <span class="beispiel">Beispiel</span></p>
       <!-- Drei Spieltreffs, dreimal derselbe Name "Wir kommen": beim Springen von
            Knopf zu Knopf nicht unterscheidbar. Der Titel gehoert in die Beschriftung. -->
@@ -5117,8 +5133,8 @@ function leererReiter(art) {
     <p class="gross">${kopf}</p>
     <p>${was}</p>
     <p>${window.ROODLE_KONTO && ["entdecken", "matches", "chats"].includes(art)
-      // Web-Version mit Konto: der Weg zu echten Nachbarn steht schon offen, nur ohne Anmeldung bleibt es leer.
-      ? `In der Web-Version geht das mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind: unter Profil, Konto, Anmelden und dein Profil übernehmen. Ohne Anmeldung bleibt es hier leer, und ${MARKE} erfindet keine Nachbarn.`
+      // Mit Konto: der Weg zu echten Nachbarn steht schon offen, nur ohne Anmeldung bleibt es leer.
+      ? `Das geht mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind: unter Profil, Konto, Anmelden und dein Profil übernehmen. Ohne Anmeldung bleibt es hier leer, und ${MARKE} erfindet keine Nachbarn.`
       : `Das kommt in einer späteren Version, mit echten Menschen. Heute gibt es in der App noch keine Nachbarn, und ${MARKE} erfindet keine.`}</p>
     ${imKonto ? `<div data-vormerk-konto></div>` : `<a class="btn btn-sun" href="${esc(VORMERK_URL)}" target="_blank" rel="noopener" data-vormerken
       style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:12px;text-decoration:none;box-sizing:border-box">Für meine Stadt vormerken</a>
@@ -5145,7 +5161,7 @@ function eigeneSektion(art) {
     ${liste.length ? `<h2 class="caps" style="margin:14px 0 0">${spontan ? "Dein Spontan-Eintrag" : "Deine Treffs"}</h2>
     <div data-eigen-liste style="margin-top:7px">${liste.map((e) => `<article class="card" data-eigen-eintrag="${esc(e.id)}" style="padding:14px;margin-bottom:9px">
       <p class="disp" style="margin:0;font-size:1rem">${esc(spontan ? e.ort : e.titel)}</p>
-      <p class="klein" style="margin:2px 0 0;font-size:0.7188rem"><span data-eigen-wann="${esc(e.id)}">${esc(eigenWann(art, e))}</span>${spontan ? "" : ` · ${esc(e.ort)}`}</p>
+      <p class="klein" style="margin:2px 0 0;font-size:0.75rem"><span data-eigen-wann="${esc(e.id)}">${esc(eigenWann(art, e))}</span>${spontan ? "" : ` · ${esc(e.ort)}`}</p>
       ${e.notiz ? `<p style="margin:5px 0 0">${esc(e.notiz)}</p>` : ""}
       <button type="button" class="chip" data-eigen-weg="${esc(e.id)}" style="margin-top:9px"
         aria-label="Löschen: ${esc(spontan ? e.ort : e.titel)}, ${esc(eigenWann(art, e))}">Löschen</button>
@@ -5523,7 +5539,7 @@ function highlightsBlock(r) {
   return `<div data-highlights style="margin:11px 0 0">
     <p class="caps" style="margin:0 0 5px">Highlights an der Route</p>
     ${liste.map(({ h, a }) => `<article data-highlight style="margin:0 0 8px">
-      <p style="margin:0;font-size:0.9375rem"><b>${esc(h.name)}</b> <span class="chip" style="pointer-events:none;font-size:0.7188rem;padding:2px 8px;min-height:0">${esc(HL_ARTEN[h.art])}</span></p>
+      <p style="margin:0;font-size:0.9375rem"><b>${esc(h.name)}</b> <span class="chip" style="pointer-events:none;font-size:0.75rem;padding:2px 8px;min-height:0">${esc(HL_ARTEN[h.art])}</span></p>
       <p class="klein" style="margin:2px 0 0">${esc(wo(a.anteil))}, ${esc(ab(a.meter))}</p>
       ${h.hund ? `<p class="klein" style="margin:2px 0 0"><b>Hunde:</b> ${esc(h.hund)}</p>` : ""}
       <p class="klein" style="margin:2px 0 0">Quelle: <a href="${esc(h.web)}" target="_blank" rel="noopener" data-highlight-quelle aria-label="${esc(h.quelle)} zu ${esc(h.name)}" style="color:var(--ink)">${esc(h.quelle)}</a> · geprüft am ${esc(datumDe(h.geprueft))}</p>
@@ -5561,7 +5577,7 @@ function schulenSektion() {
   const box = sek.querySelector("div");
   for (const s of liste) box.appendChild(el(`<article class="card" data-schule style="padding:14px;margin-bottom:9px">
     <p class="disp" style="margin:0;font-size:1rem">${esc(s.name)}</p>
-    <p class="klein" style="margin:2px 0 0;font-size:0.7188rem">${esc(stadtName())}${s.ort ? " · " + esc(s.ort) : ""}</p>
+    <p class="klein" style="margin:2px 0 0;font-size:0.75rem">${esc(stadtName())}${s.ort ? " · " + esc(s.ort) : ""}</p>
     <a class="btn btn-sun" href="${esc(s.web)}" target="_blank" rel="noopener" data-schule-web aria-label="Webseite öffnen: ${esc(s.name)}"
       style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:9px;text-decoration:none;box-sizing:border-box">Webseite öffnen</a>
     <p class="klein" style="margin:7px 0 0">Quelle: ${esc(s.quelle)} · geprüft am ${esc(datumDe(s.geprueft))}</p>
@@ -5592,7 +5608,7 @@ function tierheimeSektion() {
   const box = sek.querySelector("div");
   for (const t of liste) box.appendChild(el(`<article class="card" data-tierheim style="padding:14px;margin-bottom:9px">
     <p class="disp" style="margin:0;font-size:1rem">${esc(t.name)}</p>
-    <p class="klein" style="margin:2px 0 0;font-size:0.7188rem">${esc(stadtName())}${t.ort ? " · " + esc(t.ort) : ""}</p>
+    <p class="klein" style="margin:2px 0 0;font-size:0.75rem">${esc(stadtName())}${t.ort ? " · " + esc(t.ort) : ""}</p>
     <a class="btn btn-sun" href="${esc(t.web)}" target="_blank" rel="noopener" data-tierheim-web aria-label="Webseite öffnen: ${esc(t.name)}"
       style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:9px;text-decoration:none;box-sizing:border-box">Webseite öffnen</a>
     <p class="klein" style="margin:7px 0 0">Quelle: ${esc(t.quelle)} · geprüft am ${esc(datumDe(t.geprueft))}</p>
@@ -5623,7 +5639,7 @@ function tieraerzteSektion() {
   const box = sek.querySelector("div");
   for (const v of liste) box.appendChild(el(`<article class="card" data-tierarzt style="padding:14px;margin-bottom:9px">
     <p class="disp" style="margin:0;font-size:1rem">${esc(v.name)}</p>
-    <p class="klein" style="margin:2px 0 0;font-size:0.7188rem">${esc(stadtName())}${v.ort ? " · " + esc(v.ort) : ""}</p>
+    <p class="klein" style="margin:2px 0 0;font-size:0.75rem">${esc(stadtName())}${v.ort ? " · " + esc(v.ort) : ""}</p>
     <a class="btn btn-sun" href="${esc(v.web)}" target="_blank" rel="noopener" data-tierarzt-web aria-label="Webseite öffnen: ${esc(v.name)}"
       style="display:flex;align-items:center;justify-content:center;width:100%;margin-top:9px;text-decoration:none;box-sizing:border-box">Webseite öffnen</a>
     <p class="klein" style="margin:7px 0 0">Quelle: ${esc(v.quelle)} · geprüft am ${esc(datumDe(v.geprueft))}</p>
@@ -5708,11 +5724,14 @@ function setzeCReiter(r) {
     const f = document.getElementById("feld-ratgeber");
     if (f) { f.innerHTML = ""; f.appendChild(ratgeberSektion()); }
   }
+  const vorher = S.cReiter;
   S.cReiter = r; sichern();
   document.querySelectorAll(".reiter [data-reiter]").forEach((b) => {
     const an = b.dataset.reiter === r;
     b.setAttribute("aria-selected", String(an));
     b.tabIndex = an ? 0 : -1;
+    // Reiterwechsel ansagen (Zugänglichkeit Nr. 23): der Name steht im Knopf, beim Spontan-Punkt im aria-label.
+    if (an && vorher !== r) melde(`${(b.getAttribute("aria-label") || b.textContent).trim()}, Reiter gewählt`);
   });
   for (const x of C_REITER) { const f = document.getElementById("feld-" + x); if (f) f.hidden = x !== r; }
   if (r === "runden") karteMessen(true);
@@ -5831,12 +5850,12 @@ function zeigeProfil() {
       noch eine ausgewählte Organisation. Sobald beides steht, sagen wir hier, wer es ist.</p></details>
     <details class="auf"><summary>Deine Daten</summary>
       <p>${window.ROODLE_KONTO
-        // Web-Version mit Konto (19.10.2026): ohne Anmeldung gilt das Gerätewort weiter, mit Konto nennt der Satz den Server.
+        // Mit Konto (19.10.2026): ohne Anmeldung gilt das Gerätewort weiter, mit Konto nennt der Satz den Server.
         ? "Ohne Anmeldung bleibt alles auf diesem Gerät. Meldest du dich an und übernimmst dein Profil, liegt es zusätzlich in deinem Konto bei unserem Anbieter in der EU, und dort laufen dann auch deine Wuffs, Matches und Nachrichten (Datenschutz, Abschnitt 12). Kein Tracking. Löschen jederzeit über"
         : "Alles bleibt auf diesem Gerät. Kein Konto, kein Server, kein Tracking. Löschen jederzeit über"}
       „Alles zurücksetzen" ganz unten${window.ROODLE_KONTO ? ", das Konto unter Konto, „Konto löschen“" : ""}.</p></details>
     <details class="auf"><summary>Faires Matching</summary>
-      <p>${GEGENUEBER ? "" : window.ROODLE_KONTO ? "Mit einem Konto läuft das Matching in der Web-Version schon, nach dieser Regel: " : "Matching kommt in einer späteren Version. Dein Profil ist dafür schon vorbereitet, und die Regel steht fest: "}Die Passung rechnet mit Größe, Energie, Spielweise, Verträglichkeit, Lebensphase (Welpe,
+      <p>${GEGENUEBER ? "" : window.ROODLE_KONTO ? "Mit einem Konto läuft das Matching nach dieser Regel: " : "Matching kommt in einer späteren Version. Dein Profil ist dafür schon vorbereitet, und die Regel steht fest: "}Die Passung rechnet mit Größe, Energie, Spielweise, Verträglichkeit, Lebensphase (Welpe,
       erwachsen, Senior), Nähe und Gassi-Zeiten. „Braucht Zeit zum Warmwerden"
       zählt dabei für beide Seiten, auch wenn es der andere Hund angegeben hat.
       Geschlecht, Rasse und Aussehen fließen nie ein.</p></details>
@@ -5958,10 +5977,16 @@ function wechsle(tab, chatId) {
   // nur fuer den Screenreader da; sichtbar nennt die Tab-Leiste den Seitennamen.
   // (Zielnutzer-Fund 06.09.: 2353 Pixel ohne eine einzige Ueberschrift, elf davon
   // optisch als solche gesetzt.)
-  const titel = $("#seitentitel");
-  if (titel) titel.textContent = { entdecken: "Entdecken", matches: "Matches", chats: "Chats",
+  const tabName = { entdecken: "Entdecken", matches: "Matches", chats: "Chats",
     community: GEGENUEBER || REITER_LEER ? "Community" : "Runden", profil: "Profil" }[tab] || MARKE;
+  const titel = $("#seitentitel");
+  if (titel) titel.textContent = tabName;
+  // Reiterwechsel ansagen (Zugänglichkeit Nr. 23): Der Bildschirm zeigt den neuen Reiter, die Vorlesehilfe hörte nichts.
+  // Der erste Aufbau beim Start bleibt still, ebenso ein Neuzeichnen im selben Reiter.
+  if (angesagterTab !== null && angesagterTab !== tab) melde(`${tabName}, Reiter gewählt`);
+  angesagterTab = tab;
 }
+let angesagterTab = null;
 
 function starteApp() {
   // Onboarding vorbei - seine Entwurf-Sammler dürfen im App-Alltag nie mehr feuern.

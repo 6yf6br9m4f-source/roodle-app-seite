@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Roodle – Gassipartner finden &amp; Gassirunden planen</title>
-  <meta name="description" content="Neue Gassipartner, neue Hundemenschen und gemeinsame Spaziergänge: Mit Roodle Gassirunden planen und lokale Angebote für deinen Vierbeiner entdecken.">
+<title>roodle · Das Sozialleben deines Hundes. Und deins?</title>
+<meta name="description" content="Neue Gassirunden für deinen Hund. Matches, Chats und Hundetreffen starten, sobald genug Leute in deiner Stadt dabei sind.">
 <meta property="og:title" content="roodle · Das Sozialleben deines Hundes. Und deins?">
 <meta property="og:description" content="Neue Gassirunden für deinen Hund. Matches, Chats und Hundetreffen starten, sobald genug Leute in deiner Stadt dabei sind.">
 <meta property="og:url" content="https://roodle-app.de/">
@@ -13,7 +13,8 @@
 <link rel="icon" href="assets/logo.png" type="image/png">
 <style>
   @font-face{ font-family:"Nunito"; font-weight:800; font-display:swap; src:url("assets/nunito-800-latin.woff2") format("woff2"); }
-  :root{ --sun:#FFD56B; --sky:#B7D6F2; --meadow:#BFD6B5; --meadow-deep:#8FB380; --cream:#FFF6E1; --ink:#2F2F2F; --ink2:#6B675C; --edge:#EBE4D2; }
+  /* Markenfarben seit 24.10.2026: Grün #1B8D5E, Blau-Violett #231F77; Grün trägt Schrift als #167A51 (5,3:1 mit Weiß); Minze und Lavendel dezent. */
+  :root{ --sun:#1B8D5E; --sun-strong:#167A51; --sky:#231F77; --meadow:#8FD8B4; --meadow-deep:#2F9D69; --lavendel:#B7B3EE; --cream:#FFF6E1; --ink:#2F2F2F; --ink2:#4A463E; --edge:#EBE4D2; }
   *{ box-sizing:border-box; }
   body{ margin:0; background:var(--cream); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif; line-height:1.55; }
   .disp{ font-family:"Nunito",-apple-system,BlinkMacSystemFont,sans-serif; font-weight:800; letter-spacing:-0.01em; }
@@ -27,52 +28,52 @@
   .claim{ font-size:0.95rem; letter-spacing:0.14em; text-transform:uppercase; margin:6px 0 16px; }
   .claim .punkt{ color:var(--meadow-deep); }
   /* „Und deins?“ farblich abgesetzt (Felix, 18.10.2026). Ein dunkleres Wiesengrün, damit es auf Creme lesbar bleibt. */
-  .claim .und{ color:#4F7A43; display:block; margin-top:2px; white-space:nowrap; }
+  .claim .und{ color:var(--sun-strong); display:block; margin-top:2px; white-space:nowrap; }
   .claim .zus{ white-space:nowrap; }
   .hero p{ max-width:460px; margin:0 auto; font-size:1.06rem; }
   .knoepfe{ display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin:24px 0 10px; }
   .knopf{ display:inline-flex; align-items:center; justify-content:center; min-height:52px; padding:0 24px; border-radius:999px; font-weight:700; font-size:1.02rem; text-decoration:none; color:var(--ink); border:1px solid var(--edge); background:#fff; }
-  .knopf.sun{ background:var(--sun); border-color:var(--sun); }
-  .knopf.sky{ background:var(--sky); border-color:var(--sky); }
+  .knopf.sun{ background:var(--sun-strong); border-color:var(--sun-strong); color:#fff; }
+  .knopf.sky{ background:var(--sky); border-color:var(--sky); color:#fff; }
   .knopf.wiese{ background:var(--meadow); border-color:var(--meadow); }
-  .hero p.klein{ font-size:1rem; line-height:1.5; color:var(--ink2); margin-top:12px; }
+  .hero p.klein{ font-size:1rem; line-height:1.5; color:var(--ink); margin-top:12px; }
   /* Rangfolge (Tester, 22.10.2026): Im Browser öffnen ist der Hauptknopf (gelb, größer), Instagram zweitrangig (Rand, ohne Füllung).
      Ein Knopf ohne Ziel (App Store) ist gedämpft gefüllt, trägt das Etikett „Noch nicht verfügbar“ und reagiert auf nichts. */
-  .knopf.haupt{ background:var(--sun); border:2px solid var(--ink); min-height:60px; padding:0 34px; font-size:1.15rem; }
+  .knopf.haupt{ background:var(--sun-strong); color:#fff; border:2px solid var(--sun-strong); min-height:60px; padding:0 34px; font-size:1.15rem; }
   .knopf.haupt:hover, .knopf.haupt:focus-visible{ filter:brightness(0.96); }
   .knopf.haupt:focus-visible, .knopf.zweit:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
   .knopf.zweit{ background:transparent; border:2px solid var(--ink); }
-  .knopf.wartet{ color:var(--ink); background:var(--edge); border-color:var(--edge); border-style:solid; pointer-events:none; cursor:default; }
-  .knopf .etikett{ margin-left:10px; padding:2px 10px; border-radius:999px; background:#fff; font-size:0.8rem; font-weight:700; white-space:nowrap; }
+  .knopf.wartet{ color:var(--ink); background:#fff; border:2px solid var(--ink); pointer-events:none; cursor:default; }
+  .knopf .etikett{ margin-left:10px; padding:2px 10px; border-radius:999px; background:var(--ink); color:#fff; font-size:0.875rem; font-weight:700; white-space:nowrap; }
   @media (max-width:560px){ .hero .knoepfe{ flex-direction:column; align-items:stretch; } .hero .knopf{ width:100%; } }
   /* Die drei Mehrwerte als kleine Kästchen (Felix, 18.10.2026): kompakt, je eine Akzentfarbe der Marke oben. */
   .karten{ display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:24px 0; }
   .karte{ background:#fff; border:1px solid var(--edge); border-top:5px solid var(--sun); border-radius:16px; padding:14px 15px; }
   .karte.himmel{ border-top-color:var(--sky); } .karte.wiese{ border-top-color:var(--meadow-deep); }
   .karte h2{ font-size:1rem; line-height:1.3; margin:0 0 5px; }
-  .karte p{ margin:0; font-size:0.9rem; line-height:1.45; color:var(--ink2); }
-  .ehrlich{ background:var(--sky); border-radius:22px; padding:18px 20px; margin:10px 0 28px; }
+  .karte p{ margin:0; font-size:0.95rem; line-height:1.45; color:var(--ink2); }
+  .ehrlich{ background:var(--sky); color:#fff; border-radius:22px; padding:18px 20px; margin:10px 0 28px; }
   .ehrlich p{ margin:0; }
-  .ehrlich p.klein{ font-size:0.88rem; margin-top:12px; }
-  .ehrlich a{ color:var(--ink); }
+  .ehrlich p.klein{ font-size:0.95rem; margin-top:12px; }
+  .ehrlich a{ color:#fff; }
   .vormerk{ display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:14px; }
   .vormerk label{ font-weight:700; }
   .vormerk select{ min-height:52px; padding:0 14px; border-radius:999px; border:1px solid var(--edge); background:#fff; color:var(--ink); font:inherit; min-width:200px; }
   .vormerk .knopf{ cursor:pointer; }
   .vormerk .knopf.wartet{ cursor:default; }
-  /* Hauptknopf (Tester, 19.10.2026): Der Vormerken-Knopf ist die einzige Aktion im Block und bleibt auch ohne gewählte Stadt gelb gefüllt, ohne gestrichelten Rand. Gesperrt ist er weiter (kein href, aria-disabled). */
-  .vormerk .knopf.sun.wartet{ color:var(--ink); background:var(--sun); border-color:var(--sun); border-style:solid; }
+  /* Hauptknopf (Tester, 19.10.2026): Der Vormerken-Knopf ist die einzige Aktion im Block und bleibt auch ohne gewählte Stadt grün gefüllt, ohne gestrichelten Rand. Gesperrt ist er weiter (kein href, aria-disabled). */
+  .vormerk .knopf.sun.wartet{ color:#fff; background:var(--sun-strong); border-color:var(--sun-strong); border-style:solid; }
   .vormerk .knopf.sun:hover, .vormerk .knopf.sun:focus-visible{ filter:brightness(0.96); }
-  .vormerk .knopf.sun:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
-  footer{ border-top:1px solid var(--edge); padding:22px 20px 40px; max-width:720px; margin:0 auto; font-size:0.9rem; color:var(--ink2); }
-  footer h2{ font-size:0.8rem; letter-spacing:0.08em; text-transform:uppercase; margin:0 0 6px; color:var(--ink2); }
+  .vormerk .knopf.sun:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
+  footer{ border-top:1px solid var(--edge); padding:22px 20px 40px; max-width:720px; margin:0 auto; font-size:0.95rem; color:var(--ink2); }
+  footer h2{ font-size:0.875rem; letter-spacing:0.08em; text-transform:uppercase; margin:0 0 6px; color:var(--ink2); }
   footer address{ font-style:normal; margin:0 0 14px; color:var(--ink); }
   footer a{ color:var(--ink); }
   footer .zeile{ display:flex; flex-wrap:wrap; gap:16px; }
   /* Gassiweg (Felix, 21.10.2026): neues Layout in den bestehenden Markenfarben. Ein Weg führt vom Foto oben durch die Abschnitte bis zum Vormerken;
      beim Scrollen läuft ein Punkt mit. Keine Fremdquellen: Fotos liegen unter assets/fotos/ (Unsplash-Lizenz, siehe FOTOS-QUELLEN.md im Repo). */
   header, main, footer{ max-width:1080px; }
-  header .vor{ margin-left:auto; min-height:42px; padding:0 18px; border-radius:999px; background:var(--ink); color:#fff; font-weight:700; font-size:0.92rem; text-decoration:none; display:inline-flex; align-items:center; }
+  header .vor{ margin-left:auto; min-height:42px; padding:0 18px; border-radius:999px; background:var(--sky); color:#fff; font-weight:700; font-size:0.92rem; text-decoration:none; display:inline-flex; align-items:center; }
   .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .hero{ display:grid; grid-template-columns:1.05fr 0.95fr; gap:48px; align-items:center; text-align:left; padding:36px 0 30px; }
   .hero .claim{ font-size:clamp(2.4rem,5.6vw,4.6rem); line-height:1.0; letter-spacing:-0.035em; text-transform:none; margin:0 0 20px; }
@@ -87,7 +88,7 @@
   .hero .foto img, .station img{ width:100%; height:100%; object-fit:cover; display:block; margin:0; max-width:none; }
   .foto .plakette{ position:absolute; left:-22px; bottom:30px; width:118px; height:118px; border-radius:50%; background:#fff; display:grid; place-items:center; padding:20px; box-shadow:0 14px 30px -10px rgba(47,47,47,.35); transform:rotate(-8deg); }
   .hero .foto .plakette img{ width:100%; height:auto; }
-  .foto .sticker{ position:absolute; top:22px; right:-14px; background:var(--sun); color:var(--ink); padding:10px 18px; border-radius:999px; transform:rotate(7deg); box-shadow:0 10px 24px -8px rgba(47,47,47,.35); }
+  .foto .sticker{ position:absolute; top:22px; right:-14px; background:var(--sun-strong); color:#fff; padding:10px 18px; border-radius:999px; transform:rotate(7deg); box-shadow:0 10px 24px -8px rgba(47,47,47,.35); }
   .weg{ position:relative; padding:60px 0 20px; }
   .weg svg.linie{ position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
   .station{ position:relative; width:min(480px,46%); margin:0 0 80px; }
@@ -97,15 +98,15 @@
   .station .text{ padding:22px 26px 26px; }
   .station h2{ font-size:clamp(1.5rem,2.6vw,2rem); line-height:1.02; letter-spacing:-0.03em; margin:0 0 8px; }
   .station p{ margin:0; }
-  .halt{ position:absolute; top:30px; width:28px; height:28px; border-radius:50%; background:var(--sun); border:6px solid var(--cream); box-shadow:0 0 0 2px var(--meadow-deep); z-index:2; }
+  .halt{ position:absolute; top:30px; width:28px; height:28px; border-radius:50%; background:var(--meadow); border:6px solid var(--cream); box-shadow:0 0 0 2px var(--sun); z-index:2; }
   .station:nth-of-type(odd) .halt{ right:-48px; } .station:nth-of-type(even) .halt{ left:-48px; }
-  .station.ehrlich-st .kasten{ background:var(--sky); box-shadow:none; border:0; }
+  .station.ehrlich-st .kasten{ background:var(--sky); color:#fff; box-shadow:none; border:0; }
   .station.ehrlich-st strong{ font-family:"Nunito",-apple-system,sans-serif; font-weight:800; font-size:1.3rem; display:block; margin-bottom:4px; }
   .station.ziel{ width:min(780px,100%); margin:0 auto 40px; }
-  .station.ziel .halt{ left:50%; right:auto; top:-48px; transform:translateX(-50%); width:36px; height:36px; background:var(--ink); box-shadow:0 0 0 2px var(--ink); }
+  .station.ziel .halt{ left:50%; right:auto; top:-48px; transform:translateX(-50%); width:36px; height:36px; background:var(--sky); box-shadow:0 0 0 2px var(--sky); }
   .station.ziel .ehrlich{ margin:0; padding:30px 32px; border-radius:32px; }
   .station.ziel .ehrlich > p:first-child strong{ font-family:"Nunito",-apple-system,sans-serif; font-weight:800; font-size:1.9rem; line-height:1.05; letter-spacing:-0.03em; display:block; margin-bottom:8px; }
-  .laeufer{ position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; border-radius:50%; background:var(--ink); border:4px solid #fff; box-shadow:0 0 0 2px var(--ink); z-index:3; pointer-events:none; }
+  .laeufer{ position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; border-radius:50%; background:var(--sky); border:4px solid #fff; box-shadow:0 0 0 2px var(--sky); z-index:3; pointer-events:none; }
   footer .foto-hinweis{ color:var(--ink2); }
   @media (max-width:820px){
     .hero{ grid-template-columns:1fr; gap:34px; }
@@ -221,7 +222,7 @@
       punkte.unshift(innerWidth < 820 ? [punkte[0][0], 0] : [st.left + st.width / 2 - b.left, st.bottom - b.top - 20]);
       var d = "M" + punkte[0][0] + " " + punkte[0][1];
       for (var i = 1; i < punkte.length; i++) { var a = punkte[i - 1], c = punkte[i], m = (a[1] + c[1]) / 2; d += " C" + a[0] + " " + m + " " + c[0] + " " + m + " " + c[0] + " " + c[1]; }
-      linie.innerHTML = '<path d="' + d + '" fill="none" stroke="#EBE4D2" stroke-width="4" stroke-dasharray="2 12" stroke-linecap="round"/><path id="gelaufen" d="' + d + '" fill="none" stroke="#8FB380" stroke-width="5" stroke-linecap="round"/>';
+      linie.innerHTML = '<path d="' + d + '" fill="none" stroke="#EBE4D2" stroke-width="4" stroke-dasharray="2 12" stroke-linecap="round"/><path id="gelaufen" d="' + d + '" fill="none" stroke="#1B8D5E" stroke-width="5" stroke-linecap="round"/>';
       pfad = document.getElementById("gelaufen"); laenge = pfad.getTotalLength(); pfad.style.strokeDasharray = laenge; laufen();
     }
     function laufen() {

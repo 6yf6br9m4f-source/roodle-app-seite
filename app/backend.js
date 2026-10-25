@@ -42,6 +42,10 @@
     "hund_alter", "hund_groesse", "hund_energie", "hund_geschlecht", "hund_kastriert", "hund_spiel", "hund_vertraeglich",
     "hund_foto", "foto", "sichtbar", "erstellt", "geaendert", "hund_bio", "spiel_frei", "alter_sichtbar"];
 
+  // Die Spalten von weitere_hunde (schema-011), die die App liest.
+  const HUND_SPALTEN = ["id", "name", "rasse", "alter_jahre", "groesse", "energie", "geschlecht", "kastriert", "spiel", "vertraeglich",
+    "bio", "spiel_frei", "aktiv", "geaendert"];
+
   class BackendFehler extends Error {
     // art: offline, abgemeldet, abgelehnt, ungueltig, zu_oft, server, nicht_konfiguriert
     constructor(art, text, status) { super(text); this.name = "BackendFehler"; this.art = art; this.status = status || 0; }
@@ -69,6 +73,15 @@
 
   const text = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
   const liste = (v, erlaubt) => (Array.isArray(v) ? v : []).filter((x) => erlaubt.includes(x));
+  // Der Gruß beim Wuff (schema-010): freiwillig, höchstens 140 Zeichen, eine Zeile. Zeilenumbrüche und Steuerzeichen werden zu
+  // Leerzeichen, die Ränder fallen weg; leer heißt kein Gruß. Zu lang wird abgewiesen, nie still gekürzt.
+  const GRUSS_MAX = 140;
+  function grussBereinigt(g) {
+    const t = String(g == null ? "" : g).replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim();   // \s fängt auch U+2028 und U+2029
+    /*  Zeilentrenner, von \s oben abgedeckt:   */
+    if (t.length > GRUSS_MAX) throw new BackendFehler("ungueltig", `Der Gruß ist zu lang (höchstens ${GRUSS_MAX} Zeichen).`);
+    return t;
+  }
 
   // App-Profil (S.profil in app.js) zu einer Zeile der Tabelle profile.
   function profilZuZeile(p, stadt, id, stand) {
@@ -129,6 +142,84 @@
       foto: null, viertel: z.viertel, zeiten: z.zeiten || [],
       _fotoPfade: { hund: z.hund_foto || null, mensch: z.foto || null }, _stadt: z.stadt,
     };
+  }
+
+  // ---------- Weitere Hunde im Konto (schema-011, hinter HUNDE_IM_KONTO in app.js) ----------
+  // Ein Hund auf dem Gerät hat die Felder des Profils (hund, rasse, alter, groesse, energie, hundGeschlecht, kastriert, spiel,
+  // vertraeglich, hundBio, spielFrei) und eine Kennung id. Das Foto bleibt auf dem Gerät.
+  const HUNDE_MAX = 10;
+  function uuidNeu() {
+    if (wurzel.crypto && typeof wurzel.crypto.randomUUID === "function") return wurzel.crypto.randomUUID();
+    const h = () => Math.floor(Math.random() * 16).toString(16);
+    return "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, h);
+  }
+  function hundZuZeile(h, konto, aktiv, stand) {
+    const a = Number(h && h.alter);
+    return {
+      id: h.id, konto_id: konto, name: text(h.hund, 40), rasse: text(h.rasse, 60),
+      alter_jahre: Number.isFinite(a) ? Math.min(30, Math.max(0, Math.round(a))) : null,
+      groesse: h.groesse, energie: h.energie, geschlecht: h.hundGeschlecht, kastriert: h.kastriert,
+      spiel: liste(h.spiel, ERLAUBT.spiel), vertraeglich: liste(h.vertraeglich, ERLAUBT.vertraeglich),
+      bio: text(h.hundBio, 200), spiel_frei: text(h.spielFrei, 60), aktiv: aktiv === true, geaendert: stand,
+    };
+  }
+  function zeileZuHund(z) {
+    return { id: z.id, hund: z.name, rasse: z.rasse || "", alter: z.alter_jahre, groesse: z.groesse, energie: z.energie,
+      hundGeschlecht: z.geschlecht, kastriert: z.kastriert, spiel: z.spiel || [], vertraeglich: z.vertraeglich || [],
+      hundBio: z.bio || "", spielFrei: z.spiel_frei || "" };
+  }
+  // Was fehlt, damit der Hund die Regeln der Datenbank erfüllt. Leer heißt: kann hochgeladen werden.
+  function hundProbleme(z) {
+    const f = [];
+    if (!z.name) f.push("name");
+    if (!ERLAUBT.groesse.includes(z.groesse)) f.push("groesse");
+    if (!ERLAUBT.energie.includes(z.energie)) f.push("energie");
+    if (!ERLAUBT.geschlecht.includes(z.geschlecht)) f.push("geschlecht");
+    if (!ERLAUBT.kastriert.includes(z.kastriert)) f.push("kastriert");
+    return f;
+  }
+  const hundFinger = (h) => [text(h.hund != null ? h.hund : h.name, 40).toLowerCase(), text(h.rasse, 60).toLowerCase(), h.hundGeschlecht || h.geschlecht || ""].join("|");
+  // Der Abgleich beim Anmelden. geraet: Hunde auf dem Gerät, aktivGeraet: Kennung des aktiven Hundes oder null (der erste Hund),
+  // konto: Zeilen aus weitere_hunde. Bei Streit um denselben Hund gewinnt der Stand im Konto; nichts wird gelöscht; derselbe Hund
+  // (gleiche Kennung, sonst gleicher Name, gleiche Rasse und gleiches Geschlecht) entsteht nie zweimal.
+  // Antwort: liste (so liegt es danach auf dem Gerät), hochladen (nur auf dem Gerät, gültig, im Rahmen von HUNDE_MAX), aktiv
+  // (Kennung oder null), aktivSchreiben (der aktive Hund kommt vom Gerät und muss ins Konto).
+  function hundeAbgleich(geraet, aktivGeraet, konto) {
+    const g = (Array.isArray(geraet) ? geraet : []).filter((h) => h && typeof h === "object");
+    const k = (Array.isArray(konto) ? konto : []).filter((z) => z && UUID.test(String(z.id)));
+    const zuordnung = new Map();      // Kennung auf dem Gerät -> Zeile im Konto
+    const vergeben = new Set();
+    for (const h of g) { const z = k.find((x) => x.id === h.id && !vergeben.has(x.id)); if (z) { zuordnung.set(h, z); vergeben.add(z.id); } }
+    for (const h of g) {
+      if (zuordnung.has(h)) continue;
+      const z = k.find((x) => !vergeben.has(x.id) && hundFinger(x) === hundFinger(h));
+      if (z) { zuordnung.set(h, z); vergeben.add(z.id); }
+    }
+    const liste2 = [], hochladen = [];
+    const kennungen = new Set(k.map((z) => z.id));
+    const belegt = new Set(kennungen);
+    for (const h of g) {
+      const z = zuordnung.get(h);
+      if (z) { liste2.push({ ...h, ...zeileZuHund(z) }); continue; }
+      const id = UUID.test(String(h.id)) && !belegt.has(h.id) ? h.id : uuidNeu();
+      belegt.add(id);
+      const mit = { ...h, id };
+      liste2.push(mit);
+      if (!hundProbleme(hundZuZeile(mit, null, false, null)).length) hochladen.push(mit);
+    }
+    for (const z of k) if (!vergeben.has(z.id)) liste2.push(zeileZuHund(z));
+    // Mehr als HUNDE_MAX nimmt der Server nicht an: der Überschuss bleibt auf dem Gerät und wird nicht hochgeladen.
+    const platz = Math.max(0, HUNDE_MAX - k.length);
+    const hoch = hochladen.slice(0, platz);
+    const imKonto = k.find((z) => z.aktiv === true);
+    let aktiv = null, aktivSchreiben = false;
+    if (imKonto) aktiv = imKonto.id;
+    else if (aktivGeraet) {
+      const alt = g.find((h) => h.id === aktivGeraet);
+      const neu = alt ? liste2[g.indexOf(alt)] : null;
+      if (neu) { aktiv = neu.id; aktivSchreiben = hoch.includes(neu) || kennungen.has(neu.id); }
+    }
+    return { liste: liste2, hochladen: hoch, aktiv, aktivSchreiben };
   }
 
   function bytesAusDataUrl(d) {
@@ -390,6 +481,87 @@
         return Array.isArray(rows) && rows[0] ? rows[0] : null;
       });
     }
+    // Profil pausieren („Für andere unsichtbar“, schema-009). Die Spalte pausiert gibt es erst, wenn Felix die Datei eingespielt hat;
+    // bis dahin antwortet die Datenbank beim Lesen mit 400. Dann ist spalte false und die Oberfläche lässt den Schalter aus.
+    // Absichtlich nicht in PROFIL_SPALTEN: Entdecken, Matches und Chats lesen die Spalte nie, und ohne sie darf nichts brechen.
+    // Antwort: { spalte, profil, pausiert }; profil false heißt, im Konto liegt noch kein Profil.
+    async function pauseLesen() {
+      const id = ich();
+      try {
+        const rows = await rest("GET", "profile", { query: { id: "eq." + id, select: "pausiert" } });
+        const z = Array.isArray(rows) ? rows[0] : null;
+        return { spalte: true, profil: !!z, pausiert: !!z && z.pausiert === true };
+      } catch (e) {
+        if (e instanceof BackendFehler && e.art === "ungueltig" && e.status === 400) return { spalte: false, profil: false, pausiert: false };
+        throw e;
+      }
+    }
+    // Setzt die Pause am eigenen Profil und gibt zurück, was der Server bestätigt hat. Berührt Matches und Chats nicht.
+    async function pauseSetzen(an) {
+      const id = ich();
+      if (typeof an !== "boolean") throw new BackendFehler("ungueltig", "Die Pause ist an oder aus.");
+      const rows = await rest("PATCH", "profile", { query: { id: "eq." + id }, body: { pausiert: an }, kopf: { Prefer: "return=representation" } });
+      const z = Array.isArray(rows) ? rows[0] : null;
+      if (!z) throw new BackendFehler("ungueltig", "Dein Profil liegt noch nicht im Konto.");
+      return z.pausiert === true;
+    }
+    // Weitere Hunde (schema-011). Fehlt die Tabelle, antwortet die Datenbank beim Lesen mit 404 oder 400; dann ist tabelle false und
+    // die App arbeitet still mit den Hunden vom Gerät weiter. Alles andere (offline, abgemeldet, Serverfehler) wird geworfen.
+    async function hundeLesen() {
+      const id = ich();
+      try {
+        const rows = await rest("GET", "weitere_hunde", { query: { konto_id: "eq." + id, select: HUND_SPALTEN.join(",") } });
+        return { tabelle: true, zeilen: Array.isArray(rows) ? rows : [] };
+      } catch (e) {
+        if (e instanceof BackendFehler && e.art === "ungueltig" && (e.status === 400 || e.status === 404)) return { tabelle: false, zeilen: [] };
+        throw e;
+      }
+    }
+    async function hundSchreiben(h) {
+      const id = ich();
+      const z = hundZuZeile(h, id, false, new Date(jetzt()).toISOString());
+      if (!UUID.test(String(z.id)) || hundProbleme(z).length) throw new BackendFehler("ungueltig", "Dieser Hund ist unvollständig.");
+      delete z.aktiv;   // ein Upsert fasst den aktiven Hund nicht an; das tut nur hundAktivSetzen
+      await rest("POST", "weitere_hunde", { query: { on_conflict: "id" }, body: z, kopf: { Prefer: "resolution=merge-duplicates,return=minimal" } });
+    }
+    // Der aktive Hund: erst bei allen aus, dann bei dem einen an (null heißt: der erste Hund aus profile). Höchstens einer je Konto.
+    async function hundAktivSetzen(kennung) {
+      const id = ich();
+      await rest("PATCH", "weitere_hunde", { query: { konto_id: "eq." + id }, body: { aktiv: false }, kopf: { Prefer: "return=minimal" } });
+      if (kennung) {
+        if (!UUID.test(String(kennung))) throw new BackendFehler("ungueltig", "Das ist keine Hundekennung.");
+        await rest("PATCH", "weitere_hunde", { query: { id: "eq." + kennung, konto_id: "eq." + id }, body: { aktiv: true }, kopf: { Prefer: "return=minimal" } });
+      }
+    }
+    // Abgleich beim Anmelden: Konto lesen, mit dem Gerät abgleichen (Konto gewinnt, nichts wird gelöscht), Fehlendes hochladen.
+    // Antwort: { tabelle, liste, aktiv }; tabelle false heißt, es gab nichts zu tun und das Gerät bleibt, wie es ist.
+    async function hundeAbgleichen(geraet, aktivGeraet) {
+      const l = await hundeLesen();
+      if (!l.tabelle) return { tabelle: false, liste: null, aktiv: null };
+      const r = hundeAbgleich(geraet, aktivGeraet, l.zeilen);
+      for (const h of r.hochladen) await hundSchreiben(h);
+      if (r.aktivSchreiben) await hundAktivSetzen(r.aktiv);
+      return { tabelle: true, liste: r.liste, aktiv: r.aktiv };
+    }
+    // Eine Änderung auf dem Gerät nach dem Abgleich: Hier gilt das Gerät, weil der Mensch es gerade so gewollt hat. Gelöscht wird
+    // im Konto nichts. Ungültige Hunde und der Überschuss über HUNDE_MAX bleiben auf dem Gerät.
+    async function hundeHochschreiben(geraet, aktivGeraet) {
+      const l = await hundeLesen();
+      if (!l.tabelle) return { tabelle: false };
+      const imKonto = new Set(l.zeilen.map((z) => z.id));
+      let frei = Math.max(0, HUNDE_MAX - imKonto.size);
+      for (const h of Array.isArray(geraet) ? geraet : []) {
+        if (!h || !UUID.test(String(h.id))) continue;
+        if (!imKonto.has(h.id)) { if (!frei) continue; frei--; }
+        if (hundProbleme(hundZuZeile(h, null, false, null)).length) continue;
+        await hundSchreiben(h);
+        imKonto.add(h.id);
+      }
+      const ziel = aktivGeraet && imKonto.has(aktivGeraet) ? aktivGeraet : null;
+      const vorher = (l.zeilen.find((z) => z.aktiv === true) || {}).id || null;
+      if (ziel !== vorher) await hundAktivSetzen(ziel);
+      return { tabelle: true };
+    }
     async function stadtOffen(stadt) {
       ich();
       return (await rpc("stadt_offen", { s: String(stadt) })) === true;
@@ -412,15 +584,48 @@
       const profile = await rest("GET", "profile", { query });
       return { offen: true, profile: Array.isArray(profile) ? profile.slice(0, MAX_ENTDECKEN) : [] };
     }
-    // Ein Wuff trägt keine Nachricht. Ergebnis: ob daraus ein Match wurde. Ein zweiter Wuff an denselben Menschen ist harmlos.
-    async function wuffen(an) {
+    // Gibt es die Spalte gruss? Bis Felix schema-010 einspielt, antwortet die Datenbank beim Lesen mit 400; dann geht der Wuff ohne Gruß.
+    // Nur ein Ja wird gemerkt, ein Nein wird beim nächsten Wuff neu erfragt (die Datei kann zwischendurch eingespielt werden).
+    let grussDa = false;
+    async function grussMoeglich() {
+      const id = ich();
+      if (grussDa) return true;
+      try { await rest("GET", "wuff", { query: { von: "eq." + id, select: "gruss", limit: "1" } }); grussDa = true; return true; }
+      catch (e) { if (e instanceof BackendFehler && e.art === "ungueltig" && e.status === 400) return false; throw e; }
+    }
+    // Ein Wuff trägt keine Nachricht, höchstens einen kurzen Gruß, den das Gegenüber erst im Match sieht. Ergebnis: ob daraus ein
+    // Match wurde und ob der Gruß mitging. Ein zweiter Wuff an denselben Menschen ist harmlos (der erste Gruß bleibt).
+    async function wuffen(an, gruss) {
       const id = ich(); uuidOk(an);
+      const g = grussBereinigt(gruss);
+      const body = { von: id, an };
+      if (g && (await grussMoeglich())) body.gruss = g;
       let wiederholt = false;
-      try { await rest("POST", "wuff", { body: { von: id, an }, kopf: { Prefer: "return=minimal" } }); }
+      const senden1 = () => rest("POST", "wuff", { body, kopf: { Prefer: "return=minimal" } });
+      try {
+        try { await senden1(); }
+        catch (e) {
+          // Die Spalte war eben noch da und ist es nicht mehr: derselbe Wuff ohne Gruß.
+          if (body.gruss && e instanceof BackendFehler && e.art === "ungueltig" && e.status === 400) { delete body.gruss; grussDa = false; await senden1(); }
+          else throw e;
+        }
+      }
       catch (e) { if (e instanceof BackendFehler && e.status === 409) wiederholt = true; else throw e; }
       const [a, b] = [id, an].sort();
       const m = await rest("GET", "match", { query: { a: "eq." + a, b: "eq." + b, select: "id" } });
-      return { match: Array.isArray(m) && m[0] ? m[0].id : null, wiederholt };
+      return { match: Array.isArray(m) && m[0] ? m[0].id : null, wiederholt, gruss: !!body.gruss };
+    }
+    // Die Grüße eines Matches, beider Seiten, als Text. Ohne schema-010 oder ohne Gruß leer; der Server gibt sie nur an die zwei im Match.
+    async function matchGruesse(matchId) {
+      ich(); uuidOk(matchId);
+      try {
+        const rows = await rpc("match_gruesse", { m: matchId });
+        return (Array.isArray(rows) ? rows : []).filter((r) => UUID.test(String(r && r.von)))
+          .map((r) => ({ von: r.von, gruss: text(r.gruss, GRUSS_MAX) })).filter((r) => r.gruss);
+      } catch (e) {
+        if (e instanceof BackendFehler && e.art === "ungueltig") return [];
+        throw e;
+      }
     }
     // „Weiterschnüffeln“: nur dieses Gerät merkt es sich, damit das Profil beim nächsten Laden nicht gleich wiederkommt.
     function ueberspringen(an) {
@@ -654,8 +859,8 @@
       status: () => verbindung,
       beiStatus(f) { hoerer.add(f); return () => hoerer.delete(f); },
       linkAnfordern, codePruefen, istPruefAdresse, passwortAnmelden, sitzungAusAdresse, abmelden,
-      profilSpeichern, eigenesProfil, stadtOffen, fotoLaden,
-      entdecken, wuffen, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
+      profilSpeichern, eigenesProfil, pauseLesen, pauseSetzen, hundeLesen, hundeAbgleichen, hundeHochschreiben, stadtOffen, fotoLaden,
+      entdecken, wuffen, grussMoeglich, matchGruesse, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
       matches, nachrichten, senden, live, gelesenSetzen, gelesenBis,
       vormerkungen, vormerken, vormerkungZuruecknehmen,
       melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, hundeChat, kaufPruefen,
@@ -663,7 +868,8 @@
   }
 
   const api = { erzeuge, BackendFehler, profilZuZeile, profilAbweichung, profilProbleme, zeileZuProfil, schluesselErlaubt, urlErlaubt,
-    MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
+    hundeAbgleich, hundZuZeile, HUNDE_MAX, HUND_SPALTEN,
+    MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, GRUSS_MAX, grussBereinigt, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else wurzel.ROODLE_BACKEND = api;
 })(typeof window !== "undefined" ? window : globalThis);

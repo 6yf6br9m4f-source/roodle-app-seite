@@ -19,8 +19,7 @@
     "Willkommen": "Welcome", "Dein Hund": "Your dog", "Du": "You", "Fast fertig": "Almost done", "Profil anlegen": "Create profile",
     "Zwei Hunde formen ein Herz": "Two dogs forming a heart",
     // Willkommen
-    "Gassirunden für glückliche Hunde und ihre Menschen. Reale Runden in deiner Stadt; dein Rudel im Viertel findest du mit einem Konto.": "Dog walks for happy dogs and their people. Real walks in your city; you find your pack in your neighborhood with an account.",
-    "Gassirunden für glückliche Hunde und ihre Menschen. Reale Runden in deiner Stadt; dein Rudel im Viertel kommt in einer späteren Version.": "Dog walks for happy dogs and their people. Real walks in your city; your pack in your neighborhood comes in a later version.",
+    "Gassirunden für glückliche Hunde und ihre Menschen.": "Dog walks for happy dogs and their people.",
     "Das ist echt:": "This is real:",
     "Mit einem freiwilligen Konto laufen Entdecken, Matches und Chats, sobald genug Nachbarn aus deiner Stadt dabei sind; bis dahin zeigt roodle dir niemanden, den es nicht gibt.": "With a voluntary account, Discover, Matches and Chats work once enough neighbors from your city are on board; until then roodle shows you no one who does not exist.",
     "Ohne Konto läuft alles lokal, und alles bleibt auf deinem Gerät.": "Without an account, everything runs locally and stays on your device.",

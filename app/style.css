@@ -1,11 +1,11 @@
 /* roodle - Brand-System "R Pack Heart" (Investoren-Vorgabe 16.08.2026, verbindlich).
-   Palette EXAKT nach Brand-Sheet - keine Abweichung ohne Rücksprache:
-   yellow #FFD56B (Primäraktion, Hund 1) · blue #B7D6F2 (Sekundär, Hund 2) ·
-   green #BFD6B5 (Akzent/Erfolg/Herz - NICHT #BFD8B5!) · cream #FFF6E1 (Fläche) ·
-   ink #2F2F2F (Text, Wortmarke - NICHT #2A2B26!).
+   Palette seit 24.10.2026 (Felix und Laura, Redesign der Hauptfarben, Icon Nr. 6):
+   grün #1B8D5E (Primäraktion, Hund 1; Flächen mit Schrift #167A51) · blau-violett #231F77 (Sekundär, Hund 2) ·
+   minze #8FD8B4 und lavendel #B7B3EE (dezente Hervorhebung, Erfolg, Herz) · cream #FFF6E1 (Fläche) ·
+   ink #2F2F2F (Text, Wortmarke - NICHT #2A2B26!). Vorher (bis 23.10.2026): #FFD56B #B7D6F2 #BFD6B5.
    Typografie: Nunito Bold/ExtraBold (Variable Font, SIL OFL - App-Embedding erlaubt;
    damit ist die im Prompt angeforderte Lizenzprüfung bestätigt).
-   Kontrast-Regel aus dem Sheet: Textfarbe ist IMMER ink, nie die Pastelltöne. */
+   Kontrast-Regel: Text ist ink auf hellen Flächen und weiß auf Grün (#167A51) und Blau-Violett, immer mindestens 4,5:1. */
 @font-face {
   font-family: "Nunito";
   src: url("assets/fonts/nunito-700-latin.woff2") format("woff2");
@@ -13,9 +13,13 @@
   font-display: swap;
 }
 :root{
-  --sun:#FFD56B; --sun-deep:#F2C24F; --sun-tint:#FFF2D3;
-  --sky:#B7D6F2; --sky-deep:#9CC4EA; --sky-tint:#E6F0FA;
-  --meadow:#BFD6B5; --meadow-deep:#A9C99C; --meadow-tint:#EAF1E6;
+  /* Markenfarben seit 24.10.2026 (Felix: „roodle farben redesign … die main-farben ändern“, Icon Nr. 6, Farben vom Screenshot):
+     Grün #1B8D5E und Blau-Violett #231F77. Grün trägt Text nur als --sun-strong (#167A51, mit Weiß 5,3:1), weil #1B8D5E mit
+     Weiß 4,2:1 hat und damit AA für normale Schrift verfehlt. Dezente Hervorhebung: Minze (--meadow) und Lavendel. */
+  --sun:#1B8D5E; --sun-strong:#167A51; --sun-deep:#11603F; --sun-tint:#E2F2E9; --on-sun:#FFFFFF;
+  --sky:#231F77; --sky-deep:#18155A; --sky-tint:#E8E7F5; --on-sky:#FFFFFF;
+  --meadow:#8FD8B4; --meadow-deep:#2F9D69; --meadow-tint:#EAF7F0;
+  --lavendel:#B7B3EE; --lavendel-tint:#F0EFFB;
   --cream:#FFF6E1; --surface:#FFFFFF; --fog:#F2F2F2;
   --ink:#2F2F2F; --ink2:#6B675C; --edge:#EBE4D2; --alert:#8F3B32;
   --scrim:rgba(47,47,47,.5);
@@ -56,8 +60,8 @@ body{ background-image:
    font-size des h2 werden hier zurueckgesetzt. Grund: die Community-Seite hatte
    auf 2353 Pixeln keine einzige Ueberschrift, elf waren nur optisch als solche
    gesetzt; wer mit VoiceOver nach Ueberschriften springt, fand nichts. */
-.caps{ font-size:0.625rem; letter-spacing:.15em; text-transform:uppercase; color:var(--ink2); font-weight:600; }
-h2.caps, h3.caps{ margin:0; font-size:0.625rem; }
+.caps{ font-size:0.75rem; letter-spacing:.15em; text-transform:uppercase; color:var(--ink2); font-weight:600; }
+h2.caps, h3.caps{ margin:0; font-size:0.75rem; }
 .klein{ font-size:0.7812rem; color:var(--ink2); }
 .fehler{ color:var(--alert); font-size:0.7812rem; font-weight:600; }
 
@@ -72,7 +76,7 @@ header.kopf{ padding:calc(10px + env(safe-area-inset-top)) 16px 8px;
 .sprachwahl button:first-child{ border-radius:999px 0 0 999px; }
 .sprachwahl button:last-child{ border-radius:0 999px 999px 0; }
 .sprachwahl button::after{ content:""; position:absolute; left:0; right:0; top:-8px; bottom:-8px; }
-.sprachwahl button[aria-pressed="true"]{ background:var(--sun); }
+.sprachwahl button[aria-pressed="true"]{ background:var(--sun-strong); color:var(--on-sun); }
 .sprachwahl button:focus-visible{ outline:2px solid var(--ink); outline-offset:-3px; }
 .marke{ display:flex; align-items:center; gap:7px; }
 .marke b{ font-size:1.3125rem; }
@@ -100,13 +104,13 @@ main{ flex:1; padding:4px 16px calc(92px + env(safe-area-inset-bottom)); }
   .ovl .sheet{ animation:none; }
 }
 .btn:disabled{ opacity:.45; }
-.btn-sun{ background:var(--sun); color:var(--ink); }
+.btn-sun{ background:var(--sun-strong); color:var(--on-sun); }
 .btn-ghost{ background:transparent; color:var(--ink); border:1px solid var(--edge); }
 .btn-breit{ width:100%; }
 .chip{ display:inline-block; border:1px solid var(--edge); background:var(--surface);
   border-radius:999px; padding:11px 14px; font-size:0.8438rem; margin:0 6px 8px 0;
   font-family:inherit; cursor:pointer; color:var(--ink); min-height:44px; }
-.chip-on{ background:var(--sun); border-color:var(--sun-deep); font-weight:600; }
+.chip-on{ background:var(--sun-strong); border-color:var(--sun-deep); color:var(--on-sun); font-weight:600; }
 /* Fokusring für alles, was man mit Tastatur oder Schalter erreicht (Zugänglichkeit Nr. 3, 4: ink 2 px, Abstand 2 px,
    Verhältnis zu Creme und Weiß über 3:1). `:where` hat keine Gewichtung: die eigenen Regeln weiter unten (Innenring bei
    Zeilen und Menüs) gewinnen weiter. Kein Knopf und kein Feld nimmt den Ring weg; die Prüfung „Fokusring und Pflichtfelder“ wacht darüber. */
@@ -129,7 +133,7 @@ main{ flex:1; padding:4px 16px calc(92px + env(safe-area-inset-bottom)); }
 [data-bioanfang]{ background:transparent; border-style:dashed; font-style:italic; color:var(--ink2); }
 [data-bioanfang]::after{ content:" …"; font-style:normal; }
 .beispiel{ display:inline-block; background:var(--fog); border-radius:999px; padding:2px 8px;
-  font-size:0.5938rem; letter-spacing:.1em; text-transform:uppercase; color:var(--ink2); font-weight:700; }
+  font-size:0.75rem; letter-spacing:.1em; text-transform:uppercase; color:var(--ink2); font-weight:700; }
 
 /* Formulare (Onboarding + Profil) - Onboarding v2: warm statt Behördenformular. */
 .feld{ margin:0 0 16px; }
@@ -148,9 +152,9 @@ main{ flex:1; padding:4px 16px calc(92px + env(safe-area-inset-bottom)); }
 
 /* Beschrifteter Stepper: „Der Hund - Du" statt anonymer Punkte. */
 .stepper{ display:flex; align-items:center; justify-content:center; gap:10px; margin:8px 0 18px; }
-.stepper .stufe{ font-size:0.6875rem; letter-spacing:.12em; text-transform:uppercase; font-weight:700;
+.stepper .stufe{ font-size:0.75rem; letter-spacing:.12em; text-transform:uppercase; font-weight:700;
   color:var(--ink2); padding:5px 12px; border-radius:999px; border:1px solid var(--edge); background:var(--surface); }
-.stepper .stufe.an{ background:var(--sun); border-color:var(--sun-deep); color:var(--ink); }
+.stepper .stufe.an{ background:var(--sun-strong); border-color:var(--sun-deep); color:var(--on-sun); }
 .stepper .stufe.fertig{ background:var(--meadow-tint); border-color:var(--meadow-deep); color:var(--ink); }
 .stepper .steg{ width:22px; height:1.5px; background:var(--edge); }
 
@@ -216,13 +220,13 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
      Der volle Name steht in „Über X" und auf dem Match-Bildschirm. */
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .foto .unten p{ margin:2px 0 0; font-size:0.7812rem; opacity:.92; }
-.badge{ position:absolute; right:10px; top:10px; background:var(--sun); color:var(--ink);
+.badge{ position:absolute; right:10px; top:10px; background:var(--sun-strong); color:var(--on-sun);
   border-radius:999px; padding:5px 10px; font-size:0.75rem; font-weight:800; }
 .karteninhalt{ padding:12px 14px 14px; overflow-y:auto; flex:1; position:relative;
   -webkit-mask-image:linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
   mask-image:linear-gradient(to bottom, #000 calc(100% - 22px), transparent); }
 /* h3 statt h4: die Karte beginnt mit h2, h4 uebersprang eine Ebene. */
-.karteninhalt h3, .karteninhalt h4{ margin:0 0 4px; font-size:0.6875rem; letter-spacing:.13em; text-transform:uppercase; color:var(--ink2); }
+.karteninhalt h3, .karteninhalt h4{ margin:0 0 4px; font-size:0.75rem; letter-spacing:.13em; text-transform:uppercase; color:var(--ink2); }
 .karteninhalt p{ margin:0 0 10px; font-size:0.8438rem; }
 .stempel{ position:absolute; top:22px; left:18px; border:3px solid var(--sun-deep); color:var(--ink);
   background:rgba(255,255,255,.9); border-radius:16px; padding:5px 13px; font-size:1.3125rem; font-weight:800;
@@ -336,7 +340,7 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 
 /* Chat */
 .blase{ max-width:78%; padding:9px 13px; border-radius:18px; font-size:0.875rem; margin:6px 0; word-break:break-word; }
-.von-mir{ background:var(--sun); margin-left:auto; border-bottom-right-radius:5px; }
+.von-mir{ background:var(--sun-strong); color:var(--on-sun); margin-left:auto; border-bottom-right-radius:5px; }
 .von-ihm{ background:var(--sky-tint); border-bottom-left-radius:5px; }
 /* Der Verlauf bekommt einen eigenen Scroll-Bereich, das Eingabefeld klebt
    darunter: vorher wuchs die Chatkarte mit jeder Nachricht, das Feld wanderte
@@ -353,7 +357,7 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 .chatlauf{ max-height:clamp(160px, calc(100vh - 640px), 480px); overflow-y:auto; overscroll-behavior:contain; }
 
 /* Chat-Liste (wie bei Tinder): Foto, Name, eine Zeile Vorschau, rechts der Punkt für Ungelesenes.
-   Sonnengelb statt Rot, kein Pulsieren (AGENTS.md: keine Suchtmechanik). */
+   Grün statt Rot, kein Pulsieren (AGENTS.md: keine Suchtmechanik). */
 .chatliste{ list-style:none; margin:0; padding:0; }
 .chatliste li + li{ border-top:1px solid var(--edge); }
 .chatzeile{ display:flex; align-items:center; gap:12px; width:100%; min-height:72px; padding:9px 2px;
@@ -367,9 +371,9 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 .chatzeile .zvorschau{ font-size:0.875rem; color:var(--ink2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .chatzeile.neu .zvorschau{ color:var(--ink); font-weight:700; }
 .chatzeile .zrechts{ flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
-.chatzeile .zpunkt{ min-width:22px; height:22px; padding:0 6px; border-radius:999px; background:var(--sun);
+.chatzeile .zpunkt{ min-width:22px; height:22px; padding:0 6px; border-radius:999px; background:var(--sun-strong); color:var(--on-sun);
   border:1px solid rgba(47,47,47,.16); display:grid; place-items:center; font-size:0.75rem; font-weight:800;
-  color:var(--ink); line-height:1; }
+  line-height:1; }
 .chatleiste{ margin:0 0 6px -8px; }
 .chat-zurueck{ min-height:44px; padding:0 12px; border:0; border-radius:999px; background:transparent;
   font:inherit; font-weight:700; color:var(--ink); cursor:pointer; }
@@ -406,18 +410,18 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 .reiter button{ flex:1 1 auto; min-width:0; min-height:44px; border:1px solid var(--edge); background:var(--surface);
   border-radius:999px; font-family:inherit; font-size:0.75rem; font-weight:600; color:var(--ink);
   cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:0 10px; white-space:nowrap; }
-.reiter button[aria-selected="true"]{ background:var(--sun); border-color:var(--sun-deep); font-weight:800; }
+.reiter button[aria-selected="true"]{ background:var(--sun-strong); border-color:var(--sun-deep); color:var(--on-sun); font-weight:800; }
 .reiter button:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
 .reiterfeld[hidden]{ display:none; }
 /* Mit dem Dogwalker-Reiter sind es sechs: die Leiste scrollt seitlich, statt die Namen zu quetschen. */
 .reiter[data-viele]{ overflow-x:auto; }
 .reiter[data-viele] button{ flex:1 0 auto; padding:0 10px; }
-/* Die kleine Zahl am Chat-Reiter (Playmatches, Dogwalker): Chats mit Ungelesenem. Sonnengelb wie der Punkt
-   in der Chat-Liste, kein Rot, keine Bewegung. Auf dem gewählten (gelben) Reiter steht sie auf hellem Grund. */
-.reiter .rzahl{ min-width:20px; height:20px; padding:0 5px; border-radius:999px; background:var(--sun);
-  border:1px solid rgba(47,47,47,.16); display:inline-grid; place-items:center; font-size:0.6875rem;
-  font-weight:800; color:var(--ink); line-height:1; }
-.reiter button[aria-selected="true"] .rzahl{ background:var(--surface); }
+/* Die kleine Zahl am Chat-Reiter (Playmatches, Dogwalker): Chats mit Ungelesenem. Grün wie der Punkt
+   in der Chat-Liste, kein Rot, keine Bewegung. Auf dem gewählten (grünen) Reiter steht sie weiß mit grüner Schrift. */
+.reiter .rzahl{ min-width:20px; height:20px; padding:0 5px; border-radius:999px; background:var(--sun-strong); color:var(--on-sun);
+  border:1px solid rgba(47,47,47,.16); display:inline-grid; place-items:center; font-size:0.75rem;
+  font-weight:800; line-height:1; }
+.reiter button[aria-selected="true"] .rzahl{ background:var(--surface); color:var(--sun-deep); }
 
 /* Profil */
 /* Deck-Vorschau im Profil: dieselbe Foto-Karte wie im Deck, nur fest und nicht wischbar. */
@@ -474,7 +478,7 @@ nav.leiste{ position:fixed; left:0; right:0; bottom:0; background:var(--surface)
   border-top:1px solid var(--edge); display:flex; justify-content:center; gap:2px;
   padding:5px 6px calc(5px + var(--sicher-unten)); z-index:40; }
 nav.leiste .n{ flex:1 1 0; max-width:105px; min-width:0; border:0; background:transparent; font-family:inherit;
-  font-size:0.6875rem; color:var(--ink2); padding:3px 2px 4px; border-radius:14px; cursor:pointer; font-weight:600;
+  font-size:0.75rem; color:var(--ink2); padding:3px 2px 4px; border-radius:14px; cursor:pointer; font-weight:600;
   min-height:48px; display:flex; flex-direction:column; align-items:center; gap:2px; }
 /* Bei starkem Seitenzoom wurden „Entdecken" und „Profil" auf 10 bzw. 2 px
    zusammengequetscht, weil die längeren Labels den Platz nahmen. Ab hier bekommt
@@ -486,7 +490,7 @@ nav.leiste .n{ flex:1 1 0; max-width:105px; min-width:0; border:0; background:tr
      besser als keine. Bewusst feste 10 px statt rem: mit skalierender Schrift
      passte „Entdecken" nicht mehr in ein Fünftel von 320 px - wer größer liest,
      hat die Wörter in jeder anderen Ansicht; hier zählt, dass sie DA sind. */
-  nav.leiste .n{ font-size:10px; gap:0; letter-spacing:0; }
+  nav.leiste .n{ font-size:0.75rem; gap:0; letter-spacing:0; }
   nav.leiste .n .emblem{ width:100%; }
   /* Der Hundename im Foto-Kopf: bei großer Schrift wuchs er über Marke und
      Plakette. Feste Obergrenze auf dem schmalen Gerät - der volle Name steht
@@ -497,13 +501,13 @@ nav.leiste .n{ flex:1 1 0; max-width:105px; min-width:0; border:0; background:tr
 nav.leiste .n .emblem{ display:grid; place-items:center; height:29px; width:50px;
   border-radius:999px; color:var(--ink2); transition:background .2s; position:relative; }
 nav.leiste .n .mzahl{ position:absolute; top:-3px; right:2px; min-width:16px; height:16px;
-  display:grid; place-items:center; background:var(--sun); border:1px solid rgba(47,47,47,.16);
-  border-radius:999px; font-size:0.625rem; font-weight:800; color:var(--ink); padding:0 4px; line-height:1; }
+  display:grid; place-items:center; background:var(--sun-strong); border:1px solid rgba(47,47,47,.16);
+  border-radius:999px; font-size:0.75rem; font-weight:800; color:var(--on-sun); padding:0 4px; line-height:1; }
 nav.leiste .n svg{ display:block; }
 /* Der Profil-Reiter trägt den Hundenamen; die Kürzung auf Zeichen macht app.js, das hier fängt den Rest ab. */
 nav.leiste .n .nname{ display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 nav.leiste .n.an{ color:var(--ink); font-weight:800; }
-nav.leiste .n.an .emblem{ background:var(--sun); color:var(--ink); }
+nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
 
 /* Fehlende Chip-Auswahl SICHTBAR machen (Flotten-Fund: die Gruppe wurde nur
    angescrollt - ohne Rahmen, ohne Farbe; der Tap auf „Weiter" erzeugte einen
@@ -586,7 +590,7 @@ nav.leiste .n.an .emblem{ background:var(--sun); color:var(--ink); }
 .karte-knoepfe button > *, .karte-knoepfe button{ position:relative; }
 .karte-knoepfe button span{ position:relative; z-index:1; }
 /* „Stadt" braucht mehr Platz als ein Zeichen - der gemalte Knopf wächst mit. */
-.karte-knoepfe button[data-karte="ganz"]{ min-width:58px; font-size:0.6875rem; }
+.karte-knoepfe button[data-karte="ganz"]{ min-width:58px; font-size:0.75rem; }
 .karte-knoepfe button[data-karte="ganz"]::before{ width:52px; }
 .karte-knoepfe button[hidden]{ display:none; }
 .karte-knoepfe button:active{ transform:scale(.95); }
@@ -611,7 +615,7 @@ nav.leiste .n.an .emblem{ background:var(--sun); color:var(--ink); }
 .karte-fuss{ position:sticky; z-index:2; bottom:calc(var(--leiste-h) + var(--sicher-unten));
   display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap-reverse;
   gap:4px 8px; padding:0 8px; margin:0 0 6px; min-height:22px; pointer-events:none; }
-.karte-quelle{ margin:0; font-size:0.6875rem; color:var(--ink2);
+.karte-quelle{ margin:0; font-size:0.75rem; color:var(--ink2);
   background:rgba(255,246,225,.82); padding:2px 6px; border-radius:8px; }
 
 /* Maßstab: Eine Karte, die man zoomen kann, braucht einen Bezug. Die Zahl ist
@@ -619,7 +623,7 @@ nav.leiste .n.an .emblem{ background:var(--sun); color:var(--ink); }
 .karte-massstab{ box-sizing:content-box; flex:0 0 auto; height:16px;
   border-left:2px solid var(--ink2); border-right:2px solid var(--ink2);
   border-bottom:2px solid var(--ink2); border-radius:0 0 2px 2px;
-  font:600 0.625rem/1 -apple-system,system-ui,sans-serif; color:var(--ink2);
+  font:600 0.75rem/1 -apple-system,system-ui,sans-serif; color:var(--ink2);
   text-align:center; padding-top:2px; background:rgba(255,246,225,.72);
   pointer-events:none; }
 .karte-massstab[hidden]{ display:none; }
@@ -631,6 +635,6 @@ nav.leiste .n.an .emblem{ background:var(--sun); color:var(--ink); }
 
 /* Wuff-Zähler bei den Matches (16.10.2026): eine ruhige Kachel, Zahl links, kein Glanz, kein Antippen. */
 .wuff-kachel{ display:flex; align-items:center; gap:12px; background:var(--surface); border:1px solid var(--edge); border-radius:22px; padding:12px 14px; margin-bottom:14px; }
-.wuff-zahl{ flex:0 0 auto; min-width:46px; height:46px; border-radius:14px; background:var(--sun); color:var(--ink); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:1.25rem; }
+.wuff-zahl{ flex:0 0 auto; min-width:46px; height:46px; border-radius:14px; background:var(--sun-strong); color:var(--on-sun); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:1.25rem; }
 .wuff-text{ line-height:1.3; }
 .wuff-text .klein{ margin:0; }
