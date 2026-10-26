@@ -615,7 +615,8 @@
       if (nr !== z.zeichnung) return;
       m.innerHTML = z.matchesStand ? offlineZeile(z.matchesStand) : "";
       // Die Zahl zählt alle, die euch gewufft haben, die Matches mit. Wer es ist, zeigt sie nicht (Felix, 16.10.2026).
-      if (!z.matchesStand && z.wuffs > 0) m.insertAdjacentHTML("beforeend", `<div class="wuff-kachel" role="status"><span class="wuff-zahl">${z.wuffs}</span>
+      if (!z.matchesStand && window.WUFF_RUHIG) m.insertAdjacentHTML("beforeend", window.WUFF_RUHIG());
+      else if (!z.matchesStand && z.wuffs > 0) m.insertAdjacentHTML("beforeend", `<div class="wuff-kachel" role="status"><span class="wuff-zahl">${z.wuffs}</span>
         <span class="wuff-text"><b>${z.wuffs === 1 ? "Ein Mensch hat" : "Menschen haben"} euch gewufft</b><br><span class="klein">Die Matches mitgezählt. Wer noch offen ist, zeigt sich beim Wischen.</span></span></div>`);
       if (!z.matches.length) {
         const k = karteLeer("Noch kein Doppel-Wuff.", "Wisch unter Entdecken. Wenn beide wuffen, landet euer Match hier.", knopf("nb-entdecken", "Zum Entdecken"));

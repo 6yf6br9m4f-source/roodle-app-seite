@@ -84,6 +84,13 @@ const HUNDE_IM_KONTO = false;
 // Klar umrandete Felder und Dunkelmodus nach der Systemeinstellung (Roadmap roodle, Funde 6 und 26 der Zugänglichkeit; style.css, Block „Sicht neu“).
 // Aus, bis Felix und Laura ihn umlegen: Dann setzt init() die Klasse sicht-neu an <html>, und nur dann gilt eine Regel des Blocks. Ein Schalter für beides.
 const SICHT_NEU = false;
+// Ruhigere Wuff-Kachel bei den Matches (Roadmap roodle, Fund 2.1 und 2.2 der Humane-Technik-Prüfung): ohne Zahl, ohne „offen“, ohne Teaser,
+// nur der Hinweis, dass Wuffs im Entdecken-Reiter zu sehen sind. Aus, bis Felix und Laura entscheiden: Aus bleibt die Kachel wie bisher.
+const WUFF_KACHEL_RUHIG = false;
+const WUFF_RUHIG_TEXT = "Wuffs findest du im Entdecken-Reiter. Sende eins, wenn du magst.";
+const wuffKachelRuhig = () => `<div class="wuff-kachel wuff-ruhig" role="status"><span class="wuff-text">${WUFF_RUHIG_TEXT}</span></div>`;
+// Der Konto-Weg (www/konto.js) liest die ruhige Fassung hier; null heißt: bisherige Kachel.
+window.WUFF_RUHIG = WUFF_KACHEL_RUHIG ? wuffKachelRuhig : null;
 // Eigene Gassirunden speichern, dritter roodle-plus-Vorteil (Roadmap roodle; backend/schema-013-eigene-runden.sql, www/konto.js `runden`).
 // Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt und die Datenschutzseite um Name und Strecke gespeicherter Runden
 // ergänzt sein. Aus ist weder „Meine Runden“ im Profil noch „Runde speichern“ an der Karte zu sehen, und nichts wird geschrieben.
@@ -4722,6 +4729,7 @@ function gassiSektion() {
 // Wer es ist, zeigt sie bewusst nicht: das zeigt sich erst beim Wischen. In der Beispiel-Runde wuffen alle
 // Beispiele ab 55 % Passung zurück, also sind das genau die noch nicht gesehenen Karten ab 55 %.
 function wuffZaehlerKachel() {
+  if (WUFF_KACHEL_RUHIG) return wuffKachelRuhig();
   const n = offeneKarten().filter((k) => k.score >= 55).length;
   return `<div class="wuff-kachel" role="status"><span class="wuff-zahl">${n}</span>
     <span class="wuff-text"><b>${n === 1 ? "Ein Profil hat" : "Profile haben"} euch schon gewufft</b><br>
