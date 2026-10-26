@@ -100,8 +100,8 @@
   .station p{ margin:0; }
   .halt{ position:absolute; top:30px; width:28px; height:28px; border-radius:50%; background:var(--meadow); border:6px solid var(--cream); box-shadow:0 0 0 2px var(--sun); z-index:2; }
   .station:nth-of-type(odd) .halt{ right:-48px; } .station:nth-of-type(even) .halt{ left:-48px; }
-  .station.ehrlich-st .kasten{ background:var(--sky); color:#fff; box-shadow:none; border:0; }
-  .station.ehrlich-st strong{ font-family:"Nunito",-apple-system,sans-serif; font-weight:800; font-size:1.3rem; display:block; margin-bottom:4px; }
+  .hero p.hinweis{ background:var(--sky); color:#fff; border-radius:22px; padding:16px 20px; margin-top:16px; font-size:1rem; line-height:1.45; }
+  .hero p.hinweis strong{ font-family:"Nunito",-apple-system,sans-serif; font-weight:800; font-size:1.15rem; display:block; margin-bottom:2px; }
   .station.ziel{ width:min(780px,100%); margin:0 auto 40px; }
   .station.ziel .halt{ left:50%; right:auto; top:-48px; transform:translateX(-50%); width:36px; height:36px; background:var(--sky); box-shadow:0 0 0 2px var(--sky); }
   .station.ziel .ehrlich{ margin:0; padding:30px 32px; border-radius:32px; }
@@ -136,6 +136,7 @@
       <a class="knopf zweit" data-link="appstore" href="#">Im App Store laden</a>
     </div>
     <p class="klein">Im Browser läuft die ganze App, mit Anmeldung und allem, was dazugehört.</p>
+    <p class="hinweis"><strong>Ehrlich gesagt:</strong> Heute laufen Gassirunden in 84 Städten und dein Profil. Matches, Chats und Hundetreffen laufen noch nicht. Sie starten in deiner Stadt, sobald genug Hundemenschen dabei sind. Bis dahin zeigt dir roodle niemanden, den es nicht gibt.</p>
     </div>
     <div class="foto" id="start">
       <div class="bild"><img src="assets/fotos/ohren.jpg" alt="Ein Hund hält den Kopf aus dem Autofenster, die Ohren wehen im Fahrtwind" width="615" height="820"></div>
@@ -147,15 +148,14 @@
   <section class="weg" id="weg">
     <svg class="linie" id="linie" aria-hidden="true"></svg><span class="laeufer" id="laeufer" aria-hidden="true"></span>
     <div class="station"><span class="halt"></span><div class="kasten"><div class="foto2"><img src="assets/fotos/rudel.jpg" alt="Zwei Hunde rennen zusammen über eine Wiese" width="820" height="547" loading="lazy"></div>
-      <div class="text"><h2 class="disp">Rudel gesucht.</h2><p>Sobald genug Leute in deiner Stadt dabei sind, erscheinen hier Hundemenschen in deiner Nähe, die genauso gern um sieben im Park stehen wie du.</p></div></div></div>
+      <div class="text"><h2 class="disp">Rudel gesucht.</h2><p>Das kommt mit echten Nachbarn, heute noch nicht. Sobald genug Leute in deiner Stadt dabei sind, erscheinen hier Hundemenschen, die genauso gern um sieben im Park stehen wie du.</p></div></div></div>
     <div class="station"><span class="halt"></span><div class="kasten"><div class="foto2"><img src="assets/fotos/runde.jpg" alt="Ein Border Collie schnüffelt auf einem Waldweg voller Herbstlaub" width="820" height="512" loading="lazy"></div>
       <div class="text"><h2 class="disp">Nie wieder dieselbe Runde.</h2><p>Neue Gassirouten mit Karte, mehr Abwechslung für jeden Tag. Dein Hund merkt den Unterschied.</p></div></div></div>
     <div class="station"><span class="halt"></span><div class="kasten"><div class="foto2"><img src="assets/fotos/chef.jpg" alt="Ein schwarzer Hund mit blauem Jeanshalsband schaut in die Kamera" width="589" height="820" loading="lazy"></div>
       <div class="text"><h2 class="disp">Alles für den Chef.</h2><p>Ein Verzeichnis für Hundeschulen, Tierheime und Tierärzte in deiner Stadt. Es füllt sich Stück für Stück, jeder Eintrag ist geprüft.</p></div></div></div>
-    <div class="station ehrlich-st"><span class="halt"></span><div class="kasten"><div class="text"><p><strong>Ehrlich gesagt:</strong> Matches, Chats und Hundetreffen siehst du schon in der App. Sie starten in deiner Stadt, sobald genug Hundemenschen dabei sind. Bis dahin zeigt dir roodle niemanden, den es nicht gibt.</p></div></div></div>
     <div class="station ziel"><span class="halt"></span>
   <section class="ehrlich" id="vormerken">
-    <p><strong>Bell mal laut für deine Stadt:</strong> Stadt wählen, Mail absenden, fertig. Sind genug Leute aus deiner Stadt dabei, schreiben wir dir einmal. Wann das ist? Wissen wir selbst noch nicht.</p>
+    <p><strong>Deine Stadt vormerken:</strong> Stadt aus der Liste wählen, Mail absenden, fertig. Sind genug Leute aus deiner Stadt dabei, damit Matches und Chats starten, schreiben wir dir einmal. Wann das ist? Wissen wir selbst noch nicht.</p>
     <div class="vormerk">
       <label for="stadt">Deine Stadt</label>
       <select id="stadt"><option value="">Stadt wählen</option></select>
