@@ -990,7 +990,8 @@ function geburtAlterText(s, jetzt = new Date()) {
   const j = Math.floor(mon / 12);
   return j === 1 ? "1 Jahr" : `${j} Jahre`;
 }
-const HUND_FOTOS_MAX = 5; // Obergrenze der Hundefotos im Profil (19.10.2026)
+const HUND_FOTOS_MAX = 5; // Obergrenze der Hundefotos im Profil (19.10.2026), seit 23.10.2026 auch der Halterfotos
+const LIEBLING_MAX = 5;   // Obergrenze der Lieblingsrouten im Profil (23.10.2026)
 if (S.profil) {
   const p = S.profil;
   // Pflichtfelder müssen echte, nicht-leere STRINGS sein (Flotten-Fund: ein Objekt
@@ -1011,8 +1012,16 @@ if (S.profil) {
     if (typeof p.rasse !== "string") p.rasse = "";
     if (typeof p.name !== "string") p.name = "";
     p.alterSichtbar = true; // seit 16.10.2026 immer sichtbar, auch für Profile, die es früher verborgen hatten
-    if (typeof p.bio !== "string") p.bio = "";
+    // „Kurz gesagt: Wer seid ihr?" gibt es seit 23.10.2026 nicht mehr; ein früher eingegebener Text wird verworfen.
+    p.bio = "";
     if (typeof p.foto !== "string") p.foto = null;
+    // Wie bei den Hundefotos: bis zu 5 Halterfotos, `foto` bleibt das Titelfoto. Ein altes Einzelfoto wird zur Liste.
+    p.halterFotos = Array.isArray(p.halterFotos) ? p.halterFotos.filter((f) => typeof f === "string" && f).slice(0, HUND_FOTOS_MAX) : [];
+    if (!p.halterFotos.length && p.foto) p.halterFotos = [p.foto];
+    p.foto = p.halterFotos[0] || null;
+    // Lieblingsrouten: Schlüssel der Gassirunden, höchstens 5, ohne Doppelte.
+    p.lieblingsrouten = Array.isArray(p.lieblingsrouten)
+      ? [...new Set(p.lieblingsrouten.filter((k) => typeof k === "string" && k && k.length <= 80))].slice(0, LIEBLING_MAX) : [];
     if (typeof p.hundGeschlecht !== "string") p.hundGeschlecht = null;
     if (typeof p.kastriert !== "string") p.kastriert = null;
     if (typeof p.hundFoto !== "string") p.hundFoto = null;
@@ -1610,19 +1619,24 @@ const fotoLesen = (datei) => new Promise((ok) => {
   };
   leser.readAsDataURL(datei);
 });
-const hundFotosHtml = (liste) => liste.length
-  ? `<div style="display:flex;flex-wrap:wrap;gap:8px">${liste.map((f, i) => `<span style="position:relative;display:inline-block">
-      <img src="${esc(f)}" alt="Hundefoto ${i + 1}" style="width:56px;height:56px;border-radius:14px;object-fit:cover;display:block">
-      <button type="button" class="chip foto-weg" data-foto-weg="${i}" aria-label="Foto ${i + 1} entfernen" style="position:absolute;top:-8px;right:-8px;min-width:28px;min-height:28px;padding:0;line-height:1">×</button></span>`).join("")}</div>
-    <p class="klein" style="margin:6px 0 0">${liste.length} von ${HUND_FOTOS_MAX} Fotos${liste.length > 1 ? ", das erste ist das Titelfoto" : ""}</p>`
+// Dasselbe Raster für Hund und Halter (23.10.2026). `wer` benennt die Fotos in Beschriftungen; `pflicht` heißt:
+// das letzte Foto bleibt (Hund). Beim Halter ist das Foto freiwillig, dort lässt sich auch das letzte entfernen.
+// „Als Titelbild" schiebt ein Foto an die erste Stelle; kein Wischen, keine Bewertung.
+const hundFotosHtml = (liste, wer = "Hundefoto") => liste.length
+  ? `<div style="display:flex;flex-wrap:wrap;gap:10px">${liste.map((f, i) => `<span style="position:relative;display:inline-flex;flex-direction:column;align-items:center;gap:4px">
+      <img src="${esc(f)}" alt="${esc(wer)} ${i + 1}" style="width:72px;height:72px;border-radius:14px;object-fit:cover;display:block">
+      <button type="button" class="chip foto-weg" data-foto-weg="${i}" aria-label="${esc(wer)} ${i + 1} entfernen" style="position:absolute;top:-8px;right:-8px;min-width:28px;min-height:28px;padding:0;line-height:1">×</button>
+      ${i > 0 ? `<button type="button" class="chip" data-foto-titel="${i}" aria-label="${esc(wer)} ${i + 1} als Titelbild setzen" style="min-height:28px;padding:2px 8px;font-size:0.75rem">Titelbild</button>` : `<span class="klein">Titelbild</span>`}</span>`).join("")}</div>
+    <p class="klein" style="margin:6px 0 0">${liste.length} von ${HUND_FOTOS_MAX} Fotos${liste.length > 1 ? ", das erste ist das Titelbild" : ""}</p>`
   : "";
-function hundFotosFeld(wurzel, start, geaendert) {
-  const inp = $("#f-hundfoto"); if (!inp) return;
+function hundFotosFeld(wurzel, start, geaendert, opt = {}) {
+  const eingabe = opt.eingabe || "f-hundfoto", pflicht = opt.pflicht !== false, wer = opt.wer || "Hundefoto";
+  const inp = $("#" + eingabe); if (!inp) return;
   let liste = (start || []).slice(0, HUND_FOTOS_MAX);
-  const knopf = document.querySelector('label[for="f-hundfoto"].datei-knopf');
-  const kasten = $("#f-hundfoto-vorschau");
+  const knopf = document.querySelector('label[for="' + eingabe + '"].datei-knopf');
+  const kasten = $("#" + eingabe + "-vorschau");
   const zeichnen = () => {
-    kasten.innerHTML = hundFotosHtml(liste);
+    kasten.innerHTML = hundFotosHtml(liste, wer);
     if (knopf) {
       knopf.textContent = liste.length ? "Noch Fotos hinzufügen" : "Fotos auswählen";
       knopf.style.display = liste.length >= HUND_FOTOS_MAX ? "none" : "";
@@ -1643,8 +1657,14 @@ function hundFotosFeld(wurzel, start, geaendert) {
     else if (kaputt) statusBand("Dieses Bild konnten wir nicht öffnen. Probier ein anderes (JPG oder PNG).");
   });
   kasten.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-foto-titel]");
+    if (t) {
+      const i = Number(t.dataset.fotoTitel);
+      if (i > 0 && i < liste.length) { liste.unshift(liste.splice(i, 1)[0]); zeichnen(); geaendert(liste.slice()); }
+      return;
+    }
     const b = e.target.closest("[data-foto-weg]"); if (!b) return;
-    if (liste.length <= 1) { statusBand("Ein Foto von deinem Hund bleibt Pflicht. Wähle erst ein neues, dann kannst du dieses entfernen."); return; }
+    if (pflicht && liste.length <= 1) { statusBand("Ein Foto von deinem Hund bleibt Pflicht. Wähle erst ein neues, dann kannst du dieses entfernen."); return; }
     if (!confirm("Foto entfernen?")) return;
     liste.splice(Number(b.dataset.fotoWeg), 1);
     zeichnen(); geaendert(liste.slice());
@@ -1960,12 +1980,10 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     <div class="feld"><label for="f-halter-geburt">Dein Geburtsdatum ${PFLICHT}</label>
       <input type="date" id="f-halter-geburt" aria-required="true" min="${geburtVor(HALTER_ALTER_MAX + 1)}" max="${geburtVor(HALTER_ALTER_MIN)}" value="${halterGeburtGilt(entwurf.halterGeburt) ? esc(entwurf.halterGeburt) : ""}">
       <p class="klein" style="margin:5px 0 0">${MARKE} ist ab 18. Auf eurer Karte steht dein Alter, damit sich Gleichaltrige leichter finden, das Datum bleibt auf diesem Gerät.</p></div>
-    <div class="feld"><label for="f-bio">Kurz gesagt: Wer seid ihr? ${PFLICHT}</label>
-      <input id="f-bio" aria-required="true" maxlength="120" value="${esc(entwurf.bio || "")}" placeholder="Neu in ${esc(entwurf.viertel || VIERTEL_VON(stadtWahl)[0])}, ${hn} liebt lange Runden und ich guten Kaffee."></div>
-    <div class="feld"><label for="f-foto">Ein Foto von dir <span class="optional">(kannst du später nachreichen)</span></label>
-      <input type="file" id="f-foto" accept="image/*" class="datei-echt">
-      <label for="f-foto" class="datei-knopf">${entwurf.foto ? "Anderes Foto wählen" : "Foto auswählen"}</label>
-      <div id="f-foto-vorschau" style="margin-top:6px">${entwurf.foto ? '<img src="' + esc(entwurf.foto) + '" alt="Dein Foto" style="width:56px;height:56px;border-radius:50%;object-fit:cover">' : ""}</div></div>
+    <div class="feld"><label for="f-foto">Fotos von dir <span class="optional">(bis zu ${HUND_FOTOS_MAX}, kannst du später nachreichen)</span></label>
+      <input type="file" id="f-foto" accept="image/*" multiple class="datei-echt">
+      <label for="f-foto" class="datei-knopf">Fotos auswählen</label>
+      <div id="f-foto-vorschau" style="margin-top:6px"></div></div>
     ${stadtKeys().length > 1 ? `<div class="feld"><label>Eure Stadt ${PFLICHT}</label>
       ${stadtKeys().length > 8 ? `<input id="f-stadtsuche" placeholder="Stadt suchen oder unten tippen" autocomplete="off" autocapitalize="words"
         aria-label="Stadt suchen" style="margin-bottom:7px">` : ""}
@@ -2053,26 +2071,21 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     // sieht man die leere Liste, ohne Augen passierte es lautlos, und das Feld ist
     // Pflicht (Zielnutzer-Fund 06.09.).
     melde(`${(STAEDTE[gewaehlt] || {}).name || gewaehlt} gewählt. Die Viertel sind neu. Bitte eures noch einmal auswählen.`);
-    // Der Bio-Platzhalter nennt ein Viertel als Beispiel - er wurde beim Wechsel
-    // nicht mitgezogen und bot einer Rostockerin weiter „Neu in Glockenbach" an
-    // (Zielnutzer-Fund, 30.08.). Er ist nur ein Vorschlag, aber ein Vorschlag aus
-    // einer Stadt, in der die Person nicht wohnt, ist keiner.
-    const bioFeld = $("#f-bio");
-    if (bioFeld) bioFeld.placeholder = `Neu in ${VIERTEL_VON(gewaehlt)[0]}, ${entwurf.hund || "dein Hund"} liebt lange Runden und ich guten Kaffee.`;
     entwurfSichern(sammel2());
     }, 0);
   });
-  let fotoEntwurf = entwurf.foto || null;
+  let fotoEntwurf = Array.isArray(entwurf.halterFotos) && entwurf.halterFotos.length
+    ? entwurf.halterFotos.slice(0, HUND_FOTOS_MAX) : (entwurf.foto ? [entwurf.foto] : []);
   const sammel2 = () => ({ ...entwurf, schritt: 2,
     name: $("#f-name").value.trim(),
     halterGeburt: $("#f-halter-geburt").value || null,
     halterAlter: halterAlterAus($("#f-halter-geburt").value),
     alterSichtbar: true,
-    bio: $("#f-bio").value.trim(), foto: fotoEntwurf,
+    halterFotos: fotoEntwurf, foto: fotoEntwurf[0] || null,
     stadt: stadtWahl,
     viertel: chipsLesen(m, "viertel")[0] || entwurf.viertel,
     zeiten: chipsLesen(m, "zeiten") });
-  fotoFeld("#f-foto", "#f-foto-vorschau", (d) => { fotoEntwurf = d; entwurfSichern(sammel2()); }, "50%");
+  hundFotosFeld(m, fotoEntwurf, (liste) => { fotoEntwurf = liste; entwurfSichern(sammel2()); }, { eingabe: "f-foto", pflicht: false, wer: "Foto von dir" });
   m.addEventListener("input", (e) => { fehlerRaeumen(e.target); entwurfSichern(sammel2()); }, { signal: obSignal });
   m.addEventListener("click", (e) => { if (e.target.closest(".chip")) entwurfSichern(sammel2()); }, { signal: obSignal });
   // Schritt sofort im Entwurf stempeln (Flotten-Fund: Reload direkt nach "Weiter"
@@ -2089,15 +2102,13 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     halterGeburt: $("#f-halter-geburt").value || entwurf.halterGeburt || null,
     halterAlter: halterAlterAus($("#f-halter-geburt").value) ?? entwurf.halterAlter ?? null,
     alterSichtbar: true,
-    bio: $("#f-bio").value.trim() || entwurf.bio,
-    foto: fotoEntwurf,
+    halterFotos: fotoEntwurf, foto: fotoEntwurf[0] || null,
     viertel: chipsLesen(m, "viertel")[0] || entwurf.viertel,
     zeiten: chipsLesen(m, "zeiten").length ? chipsLesen(m, "zeiten") : entwurf.zeiten });
   $("#fertig").onclick = () => {
     const name = $("#f-name").value.trim();
     const halterGeburt = $("#f-halter-geburt").value;
     const halterAlter = halterAlterAus(halterGeburt);
-    const bio = $("#f-bio").value.trim();
     // Aus dem FELD lesen, nicht aus dem eingefrorenen Entwurf: der Entwurf kennt
     // nur den Stand von Schritt 1, die Stadt wird aber hier gewählt. Genau so ist
     // sie beim ersten Versuch still auf München zurückgefallen (eigene Prüfung
@@ -2112,7 +2123,6 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     // Meldung passt für beide Richtungen (Flotten-Fund: 100 bekam "ab 18" erklärt).
     const gebProblem = halterGeburtProblem(halterGeburt);
     if (gebProblem) probleme.push(["#f-halter-geburt", ...gebProblem]);
-    if (!bio) probleme.push(["#f-bio", "ein Satz über euch"]);
     if (!viertel) probleme.push(['[data-chips="viertel"]', "euer Viertel"]);
     if (probleme.length) { fehlerZeigen(m, probleme); return; }
     // VOR dem Setzen merken: danach gibt es immer ein Profil, und jeder Erstnutzer
@@ -2125,7 +2135,9 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
       hundFotos: Array.isArray(entwurf.hundFotos) ? entwurf.hundFotos.filter((f) => typeof f === "string" && f).slice(0, HUND_FOTOS_MAX) : (entwurf.hundFoto ? [entwurf.hundFoto] : []),
       hundFoto: entwurf.hundFoto || null, hundBio: String(entwurf.hundBio || "").trim().slice(0, 200), spielFrei: String(entwurf.spielFrei || "").trim().slice(0, 60), name,
       halterAlter, halterGeburt, alterSichtbar: true,
-      bio, foto: fotoEntwurf, viertel, zeiten };
+      bio: "", halterFotos: fotoEntwurf.slice(0, HUND_FOTOS_MAX), foto: fotoEntwurf[0] || null, viertel, zeiten,
+      // Lieblingsrouten pflegt man im Profil, nicht im Formular; beim Bearbeiten bleiben sie stehen.
+      lieblingsrouten: Array.isArray(entwurf.lieblingsrouten) ? entwurf.lieblingsrouten.slice(0, LIEBLING_MAX) : [] };
     // Ein Stadtwechsel legt Matches, Chats, Wischer, Zusagen und die Rückschau der
     // alten Stadt beiseite und holt die der neuen hervor. Gelöscht wird nichts.
     const zielStadt = STAEDTE[stadtWahl] ? stadtWahl : STADT_STANDARD;
@@ -5940,9 +5952,14 @@ function zeigeProfil() {
     <div class="vorschau-fuss">
       <p class="klein" id="profil-energie">Energie: ${esc(p.energie === "hoch" ? "Hoch" : L(ENERGIEN, p.energie))}${p.hundGeschlecht ? " · " + esc(L(HUND_GESCHLECHT, p.hundGeschlecht)) + (p.kastriert === "nein" ? " (unkastriert)" : "") : ""}</p>
       ${(p.hundFotos || []).length > 1 ? `<div id="profil-weitere-fotos" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">${p.hundFotos.slice(1).map((f, i) => `<img src="${esc(f)}" alt="Weiteres Foto von ${esc(p.hund)} (${i + 2})" style="width:64px;height:64px;border-radius:14px;object-fit:cover">`).join("")}</div>` : ""}
-      ${p.hundBio ? `<p><b>Über ${esc(p.hund)}:</b> ${esc(p.hundBio)}</p>` : ""}
+      ${p.hundBio && p.hundBio.trim() ? `<div id="profil-ueber"><h3 class="disp" style="font-size:1.0625rem;margin:10px 0 2px">Über ${esc(p.hund || "euren Hund")}</h3><p style="margin:0">${esc(p.hundBio)}</p></div>` : ""}
+      ${(p.halterFotos || []).length ? `<div id="profil-halter-fotos"><p class="klein" style="margin:10px 0 4px">Fotos von ${esc(p.name)}</p><div style="display:flex;flex-wrap:wrap;gap:8px">${p.halterFotos.map((f, i) => `<img src="${esc(f)}" alt="Foto von ${esc(p.name)} (${i + 1})" style="width:64px;height:64px;border-radius:14px;object-fit:cover">`).join("")}</div></div>` : ""}
+      ${(() => {
+        const namen = (p.lieblingsrouten || []).map((k) => gassiRoute(k)).filter(Boolean);
+        return namen.length ? `<div id="profil-lieblingsrouten"><h3 class="disp" style="font-size:1.0625rem;margin:12px 0 4px">Unsere Lieblingsrouten</h3><ul style="margin:0;padding-left:18px">${namen.map((r) => `<li>${esc(r.name)}</li>`).join("")}</ul></div>` : "";
+      })()}
       ${(p.spiel && p.spiel.length) || p.spielFrei ? `<p><b>Spielt gern:</b> ${esc((p.spiel || []).map((x) => L(SPIEL, x)).join(", "))}${(p.spiel || []).length && p.spielFrei ? ", " : ""}${p.spielFrei ? `<span translate="no">${esc(p.spielFrei)}</span>` : ""}</p>` : ""}
-      ${p.bio ? `<p>${esc(p.bio)}</p>` : ""}${(() => {
+      ${gassiRouten().length ? `<p style="margin:6px 0 0"><button type="button" class="chip" id="lieblingsrouten-waehlen">${(p.lieblingsrouten || []).length ? "Lieblingsrouten ändern" : "Lieblingsrouten wählen"}</button></p>` : ""}${(() => {
       // Ehrlich statt anspornend: EINE Zeile, die benennt was fehlt - kein
       // Prozentbalken, kein „Profil zu 60 % vollständig", keine Belohnung wenn
       // es voll ist (dann steht hier nichts). Wer nichts ergänzen will, wird
@@ -5954,7 +5971,6 @@ function zeigeProfil() {
         // daran erinnert. Ein Fehltipper genügte (Zielnutzer-Fund Anja, 25.08.).
         (!p.hundBio || /[:,…]\s*$/.test(p.hundBio)) && `ein Satz über ${p.hund}`,
         !p.foto && "ein Foto von dir",
-        !p.bio && "eine Zeile über dich",
       ].filter(Boolean);
       if (!fehlt.length) return "";
       return `<p class="klein" id="profil-luecken" style="margin:11px 0 0;border-top:1px solid var(--edge);padding-top:9px">
@@ -5969,6 +5985,40 @@ function zeigeProfil() {
   // weiterklicken (Zielnutzer-Fund Anja, 25.08.).
   if (fuellen) fuellen.onclick = () => zeigeOnboarding(
     (!p.hundFoto || !p.hundBio || /[:,…]\s*$/.test(p.hundBio)) ? 1 : 2, { ...p, stadt: S.stadt, _bearbeiten: true });
+  const lieblingKnopf = $("#lieblingsrouten-waehlen");
+  if (lieblingKnopf) lieblingKnopf.onclick = () => {
+    const routen = gassiRouten();
+    const gewaehlt = new Set((p.lieblingsrouten || []).filter((k) => routen.some((r) => r.key === k)));
+    const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="Lieblingsrouten">
+      <p class="disp" style="font-size:1.1875rem;margin:0 0 6px">Unsere Lieblingsrouten</p>
+      <p class="klein" id="lr-zahl" style="margin:0 0 10px"></p>
+      <div style="max-height:46vh;overflow:auto">${routen.map((r) => `<label style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--edge)">
+        <input type="checkbox" data-lr="${esc(r.key)}" ${gewaehlt.has(r.key) ? "checked" : ""}><span>${esc(r.name)}</span></label>`).join("")}</div>
+      <div class="aktionen">
+        <button class="btn btn-sun" id="lr-ok">Fertig</button>
+        <button class="btn btn-ghost" id="lr-zu">Abbrechen</button>
+      </div></div></div>`);
+    document.body.appendChild(o); dialogFokus(o);
+    const zahl = () => { o.querySelector("#lr-zahl").textContent = `${gewaehlt.size} von ${LIEBLING_MAX} gewählt`; };
+    zahl();
+    o.addEventListener("change", (e) => {
+      const c = e.target.closest("[data-lr]"); if (!c) return;
+      if (c.checked) {
+        if (gewaehlt.size >= LIEBLING_MAX) { c.checked = false; statusBand(`Mehr als ${LIEBLING_MAX} Lieblingsrouten gehen nicht. Nimm erst eine ab.`); return; }
+        gewaehlt.add(c.dataset.lr);
+      } else gewaehlt.delete(c.dataset.lr);
+      zahl();
+    });
+    o.querySelector("#lr-zu").onclick = () => o.remove();
+    o.addEventListener("click", (e) => { if (e.target === o) o.remove(); });
+    escFalle(o, () => o.remove());
+    o.querySelector("#lr-ok").onclick = () => {
+      // Routen anderer Städte (nach einem Umzug) bleiben unberührt stehen.
+      const fremde = (p.lieblingsrouten || []).filter((k) => !routen.some((r) => r.key === k));
+      p.lieblingsrouten = [...routen.filter((r) => gewaehlt.has(r.key)).map((r) => r.key), ...fremde].slice(0, LIEBLING_MAX);
+      sichern(); o.remove(); zeigeProfil();
+    };
+  };
   const liste = el(`<section class="card" style="padding:4px 16px"></section>`);
   m.appendChild(liste);
   const zeilen = [
