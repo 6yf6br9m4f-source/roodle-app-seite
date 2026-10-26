@@ -85,6 +85,11 @@ const HUNDE_IM_KONTO = false;
 // Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt und die Datenschutzseite um Name und Strecke gespeicherter Runden
 // ergänzt sein. Aus ist weder „Meine Runden“ im Profil noch „Runde speichern“ an der Karte zu sehen, und nichts wird geschrieben.
 const EIGENE_RUNDEN_SICHTBAR = false;
+// Gassirunden aufzeichnen, freigeben und bewerten, dazu Einkehrorte (Felix und Laura, Vorgang vom 22.10.2026; backend/schema-014-geteilte-runden.sql,
+// www/konto.js `aufzeichnen`). Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt, der Erlaubnistext für den Standort in der
+// Info.plist stehen und die Datenschutzseite um Standort, Strecken, Bewertungen und Einkehrorte ergänzt sein. Aus fragt die App nie nach dem
+// Standort, zeigt weder Aufzeichnen noch geteilte Runden noch Bewertungen und schreibt nichts, auch nichts auf dem Gerät.
+const AUFZEICHNEN_SICHTBAR = false;
 const VORMERK_URL = `https://${MARKE}-app.de/#vormerken`; // die Landingpage in site/, Abschnitt „vormerken“
 const TABS = GEGENUEBER ? ["entdecken", "matches", "chats", "community", "profil"]
   : REITER_LEER ? ["community", "entdecken", "matches", "chats", "profil"] : ["community", "profil"];
@@ -849,6 +854,14 @@ if ("weitereHunde" in S) {
 }
 if ("aktiverHund" in S && !(typeof S.aktiverHund === "string" && (S.weitereHunde || []).some((h) => h.id === S.aktiverHund))) delete S.aktiverHund;
 if ("weitereHunde" in S && !S.weitereHunde.length) delete S.weitereHunde;
+// Aufgezeichnete Runden auf dem Gerät (S.aufnahmen, nur mit AUFZEICHNEN_SICHTBAR in konto.js angelegt): { id, name, am (ISO), minuten, punkte [[Breite, Länge]],
+// geteilt (Kennung auf dem Server oder fehlt) }. Es entsteht nie ein Schlüssel, der nicht schon da ist; Kaputtes fliegt raus, höchstens 30.
+if ("aufnahmen" in S) {
+  S.aufnahmen = Array.isArray(S.aufnahmen)
+    ? S.aufnahmen.filter((r) => r && typeof r === "object" && typeof r.id === "string" && typeof r.name === "string" && Array.isArray(r.punkte) && r.punkte.length >= 2
+      && r.punkte.every((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))).slice(0, 30) : [];
+  if (!S.aufnahmen.length) delete S.aufnahmen;
+}
 // Vorgemerkte Runde („abends für morgen früh planen"). Sie wählt beim nächsten
 // Öffnen die Runde vor - mehr nicht: kein Wecker, keine Erinnerung (HUMANE-TECH).
 // Auch hier NICHT nach der Route filtern: Der Merker läuft beim START, und da sind
@@ -4962,6 +4975,7 @@ function zeigeCommunity() {
       karteLaden().then(() => { if (S.tab === "community") zeigeCommunity(); });
     m.appendChild(gassiSektion());
     const parks10 = parksSektion(); if (parks10) m.appendChild(parks10);
+    { const au = aufzAusKonto(); if (au) m.appendChild(au.sektion(S.stadt, stadtName())); }
     if (REITER_LEER) reiterLeerUmhuellen(m);
     karteMessen();
     if (gemeinschaftTicker) { clearInterval(gemeinschaftTicker); gemeinschaftTicker = null; }
@@ -5075,6 +5089,7 @@ function zeigeCommunity() {
     karteLaden().then(() => { if (S.tab === "community") zeigeCommunity(); });
   felder.runden.appendChild(gassiSektion());
   const parksMit = parksSektion(); if (parksMit) felder.runden.appendChild(parksMit);
+  { const au = aufzAusKonto(); if (au) felder.runden.appendChild(au.sektion(S.stadt, stadtName())); }
   if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());
   felder.schulen.appendChild(schulenSektion());
   felder.schulen.appendChild(tierheimeSektion());
@@ -5778,6 +5793,9 @@ function rundenSlotsEinsetzen(wurzel) {
     if (r) o.knopf(s, { name: r.name, punkte: r.punkte });
   });
 }
+// Aufzeichnen, geteilte Runden, Bewertungen und Einkehrorte (nur mit AUFZEICHNEN_SICHTBAR und Konto): die Oberfläche kommt aus konto.js.
+// Aus oder ohne Konto liefert das null, und app.js zeigt, liest und schreibt nichts davon.
+const aufzAusKonto = () => (AUFZEICHNEN_SICHTBAR && window.ROODLE_KONTO && window.ROODLE_KONTO.aufzeichnen && window.ROODLE_KONTO.aufzeichnen.aktiv() ? window.ROODLE_KONTO.aufzeichnen : null);
 function parksSektion() {
   const liste = parksListe();
   if (!liste.length) return null;
@@ -6031,6 +6049,7 @@ function zeigeProfil() {
   if (PREMIUM_SICHTBAR && window.ROODLE_PREMIUM) { const plus = window.ROODLE_PREMIUM.karte(); if (plus) m.appendChild(plus); }
   if (window.ROODLE_KONTO) m.appendChild(window.ROODLE_KONTO.karte());
   { const ru = rundenAusKonto(); if (ru) m.appendChild(ru.karte()); }
+  { const au = aufzAusKonto(); if (au) m.appendChild(au.karte()); }
   // Zurücksetzen steht ganz unten und für sich: es zerstört, also teilt es sich keine Liste mit
   // Bearbeiten und Export. Der Weg über die Bestätigung bleibt derselbe.
   const ende = el(`<section class="card" style="padding:4px 16px;margin-top:26px"><button type="button" class="zeile" style="width:100%;background:none;border:0;font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>Alles zurücksetzen</b><span>${GEGENUEBER ? "Wischer, Chats und Profil" : "Profil und Rückschau"} löschen · nur auf diesem Gerät</span></div><span aria-hidden="true">›</span></button></section>`);

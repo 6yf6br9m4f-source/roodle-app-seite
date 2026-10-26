@@ -45,6 +45,87 @@
     if (l.length > RUNDE_PUNKTE_MAX) l = Array.from({ length: RUNDE_PUNKTE_MAX }, (_, i) => punkte[Math.round(i * (punkte.length - 1) / (RUNDE_PUNKTE_MAX - 1))]);
     return l.map((p) => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]);
   }
+
+  // ---------- Gassirunden aufzeichnen, freigeben, bewerten; Einkehrorte (schema-014, hinter AUFZEICHNEN_SICHTBAR in app.js) ----------
+  // Grenzen wie in backend/schema-014-geteilte-runden.sql; eine Prüfung vergleicht sie.
+  const BEWERTUNG_MIN = 3, SATZ_MAX = 280, GETEILTE_MAX = 20, EINKEHR_NAME_MAX = 60, EINKEHR_HINWEIS_MAX = 140, EINKEHR_MAX = 5;
+  const EINKEHR_ARTEN = ["biergarten", "cafe", "hundewasser", "kiosk", "restaurant", "sonstiges"];
+  // Beim Freigeben fallen Anfang und Ende der Strecke weg: Alles, was weniger als 200 Meter (Luftlinie) vom echten Start oder vom echten Ende
+  // liegt. Der Puffer von 10 Metern deckt das Runden auf fünf Nachkommastellen ab. Bleibt weniger als 300 Meter übrig, wird nicht geteilt.
+  const KUERZEN_M = 200, KUERZEN_PUFFER_M = 10, TEILEN_MIN_M = 300;
+  // Aufnahme: Messpunkte mit Genauigkeit über 40 Meter und Sprünge über 12 Meter pro Sekunde (schneller läuft kein Hund mit) zählen nicht.
+  const AUFNAHME_GENAU_M = 40, AUFNAHME_TEMPO_MS = 12, AUFNAHME_SCHRITT_M = 5, AUFNAHME_ROH_MAX = 6000;
+  const abstandM = (p, q) => {
+    const rad = Math.PI / 180, dLa = (q[0] - p[0]) * rad, dLo = (q[1] - p[1]) * rad;
+    const x = Math.sin(dLa / 2) ** 2 + Math.cos(p[0] * rad) * Math.cos(q[0] * rad) * Math.sin(dLo / 2) ** 2;
+    return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(x)));
+  };
+  const laengeM = (p) => { let s = 0; for (let i = 1; i < p.length; i++) s += abstandM(p[i - 1], p[i]); return s; };
+  // Rohe Messpunkte { lat, lon, genau, t } zu einer Strecke [[Breite, Länge], …]. Unbrauchbares fällt weg, Anfang und Ende bleiben.
+  function aufnahmeBereinigen(roh) {
+    const aus = []; let letzteZeit = null;
+    for (const m of (Array.isArray(roh) ? roh : []).slice(-AUFNAHME_ROH_MAX)) {
+      if (!m || !Number.isFinite(m.lat) || !Number.isFinite(m.lon) || Math.abs(m.lat) > 90 || Math.abs(m.lon) > 180) continue;
+      if (Number.isFinite(m.genau) && m.genau > AUFNAHME_GENAU_M) continue;
+      const p = [m.lat, m.lon];
+      if (aus.length) {
+        const d = abstandM(aus[aus.length - 1], p), dt = Number.isFinite(m.t) && letzteZeit !== null ? (m.t - letzteZeit) / 1000 : null;
+        if (d < AUFNAHME_SCHRITT_M) continue;
+        if (dt !== null && (dt <= 0 || d / dt > AUFNAHME_TEMPO_MS)) continue;
+      }
+      aus.push(p); letzteZeit = Number.isFinite(m.t) ? m.t : null;
+    }
+    return aus;
+  }
+  // Douglas-Peucker ohne Rekursion: Punkte, die weniger als toleranzM von der Verbindung ihrer Nachbarn abweichen, fallen weg.
+  function vereinfachen(p, toleranzM = 4) {
+    if (!Array.isArray(p) || p.length < 3) return Array.isArray(p) ? p.slice() : [];
+    const f = Math.cos(p[0][0] * Math.PI / 180), m = 111320;
+    const xy = p.map((q) => [q[1] * f * m, q[0] * m]);
+    const behalten = new Uint8Array(p.length); behalten[0] = behalten[p.length - 1] = 1;
+    const stapel = [[0, p.length - 1]];
+    while (stapel.length) {
+      const [a, b] = stapel.pop();
+      let maxD = -1, maxI = -1;
+      const [ax, ay] = xy[a], [bx, by] = xy[b], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      for (let i = a + 1; i < b; i++) {
+        const t = l2 ? Math.max(0, Math.min(1, ((xy[i][0] - ax) * dx + (xy[i][1] - ay) * dy) / l2)) : 0;
+        const d = Math.hypot(xy[i][0] - (ax + t * dx), xy[i][1] - (ay + t * dy));
+        if (d > maxD) { maxD = d; maxI = i; }
+      }
+      if (maxI >= 0 && maxD > toleranzM) { behalten[maxI] = 1; stapel.push([a, maxI], [maxI, b]); }
+    }
+    return p.filter((_, i) => behalten[i]);
+  }
+  // Das Kürzen vor dem Freigeben. Gibt { punkte } oder { grund } zurück ("zu_kurz"), nie eine Strecke mit echtem Start oder Ende.
+  // Geschnitten wird genau auf der Strecke, bei KUERZEN_M plus Puffer Luftlinie vom echten Start und vom echten Ende, auch wenn dort kein
+  // Wegpunkt liegt (eine vereinfachte Gerade hat nur zwei Punkte).
+  function freigabeKuerzen(p) {
+    if (!Array.isArray(p) || p.length < 2) return { grund: "zu_kurz" };
+    const start = p[0], ende = p[p.length - 1], grenze = KUERZEN_M + KUERZEN_PUFFER_M;
+    let a = 0, b = p.length - 1;
+    while (a < p.length && abstandM(p[a], start) < grenze) a++;
+    while (b >= 0 && abstandM(p[b], ende) < grenze) b--;
+    if (a >= p.length || b < 0 || a > b + 1) return { grund: "zu_kurz" };
+    const punktAn = (von, nach, t) => [von[0] + (nach[0] - von[0]) * t, von[1] + (nach[1] - von[1]) * t];
+    // Der Bruchteil t auf von→nach, an dem der Abstand zu "mitte" die Grenze kreuzt (von und nach liegen auf verschiedenen Seiten).
+    const kreuz = (von, nach, mitte) => {
+      const innen = abstandM(von, mitte) < grenze;
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if ((abstandM(punktAn(von, nach, m), mitte) < grenze) === innen) lo = m; else hi = m; }
+      return (lo + hi) / 2;
+    };
+    let rest;
+    if (a <= b) rest = [punktAn(p[a - 1], p[a], kreuz(p[a - 1], p[a], start)), ...p.slice(a, b + 1), punktAn(p[b], p[b + 1], kreuz(p[b], p[b + 1], ende))];
+    else {
+      // Beide Schnitte liegen auf demselben Stück zwischen p[b] und p[b + 1].
+      const ts = kreuz(p[b], p[b + 1], start), te = kreuz(p[b], p[b + 1], ende);
+      if (!(ts < te)) return { grund: "zu_kurz" };
+      rest = [punktAn(p[b], p[b + 1], ts), punktAn(p[b], p[b + 1], te)];
+    }
+    if (rest.length < 2 || laengeM(rest) < TEILEN_MIN_M) return { grund: "zu_kurz" };
+    return { punkte: rest };
+  }
   const FOTO_PFAD =/^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
   // Dieselben Listen wie in app.js und im Schema (check-Bedingungen in backend/schema.sql).
   const ERLAUBT = {
@@ -894,6 +975,98 @@
       return true;
     }
 
+    // ---------- Geteilte Runden, Bewertungen, Einkehrorte (schema-014) ----------
+    // Alles läuft über Funktionen des Servers; keine liefert die Kennung eines Kontos. Fehlt die Datei auf dem Server (Antwort 404),
+    // ist funktion false und die App zeigt nichts davon. Eine unfreigegebene Aufnahme erreicht diese Datei nie: nur rundeTeilen sendet
+    // eine Strecke, und sie kürzt Anfang und Ende selbst, bevor etwas hinausgeht.
+    const nichtDa = (e) => e instanceof BackendFehler && e.status === 404;
+    const sternOk = (n) => Number.isInteger(n) && n >= 1 && n <= 5;
+    const nameBereinigt = (n, max, leer) => {
+      const t = text(String(n == null ? "" : n).replace(/\s+/g, " "), 1000);
+      if (!t) throw new BackendFehler("ungueltig", leer);
+      if (t.length > max) throw new BackendFehler("ungueltig", `Höchstens ${max} Zeichen.`);
+      return t;
+    };
+    async function geteilteRunden(stadt) {
+      ich(); stadtOk(stadt);
+      let r;
+      try { r = await rpc("runden_lesen", { p_stadt: stadt }); }
+      catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
+      const liste = (Array.isArray(r) ? r : []).filter((z) => z && UUID.test(String(z.id))).map((z) => {
+        const anzahl = Number.isInteger(z.anzahl) && z.anzahl >= 0 ? z.anzahl : 0, schnitt = Number(z.durchschnitt);
+        return { id: z.id, name: text(z.name, RUNDE_NAME_MAX), punkte: runde5(z.punkte), angelegt: z.angelegt, meine: z.meine === true, anzahl,
+          // Der Durchschnitt zählt erst ab BEWERTUNG_MIN Bewertungen, auch wenn der Server früher einen schickt.
+          durchschnitt: anzahl >= BEWERTUNG_MIN && Number.isFinite(schnitt) && schnitt >= 1 && schnitt <= 5 ? schnitt : null,
+          meineSterne: sternOk(z.meine_sterne) ? z.meine_sterne : null };
+      }).filter((z) => z.name && z.punkte);
+      return { funktion: true, liste };
+    }
+    // rohePunkte ist die Aufnahme mit echtem Start und Ende. Hinaus geht nur die gekürzte, gerundete Strecke.
+    async function rundeTeilen(stadt, name, rohePunkte) {
+      ich(); stadtOk(stadt);
+      const n = nameBereinigt(name, RUNDE_NAME_MAX, "Bitte gib der Runde einen Namen.");
+      const k = freigabeKuerzen(rohePunkte);
+      if (!k.punkte) throw new BackendFehler("ungueltig", `Diese Runde ist zu kurz zum Teilen: Nach dem Kürzen von je ${KUERZEN_M} Metern an Anfang und Ende bleibt zu wenig Strecke.`);
+      const p = runde5(k.punkte);
+      if (!p) throw new BackendFehler("ungueltig", "Diese Runde hat keine gültige Strecke.");
+      const id = await rpc("runde_teilen", { p_stadt: stadt, p_name: n, p_punkte: p });
+      if (!UUID.test(String(id))) throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
+      return id;
+    }
+    async function rundeZurueckziehen(rid) { ich(); uuidOk(rid); await rpc("runde_zurueckziehen", { p_id: rid }); return true; }
+    async function bewerten(rid, sterne, satz) {
+      ich(); uuidOk(rid);
+      if (!sternOk(sterne)) throw new BackendFehler("ungueltig", "Bitte wähl 1 bis 5 Sterne.");
+      const s = text(String(satz == null ? "" : satz).replace(/\s+/g, " "), 1000);
+      if (s.length > SATZ_MAX) throw new BackendFehler("ungueltig", `Der Satz darf höchstens ${SATZ_MAX} Zeichen haben.`);
+      await rpc("runde_bewerten", { p_runde: rid, p_sterne: sterne, p_satz: s });
+      return true;
+    }
+    async function bewertungZurueckziehen(rid) { ich(); uuidOk(rid); await rpc("bewertung_zurueckziehen", { p_runde: rid }); return true; }
+    async function bewertungen(rid) {
+      ich(); uuidOk(rid);
+      const r = await rpc("bewertungen_lesen", { p_runde: rid });
+      return (Array.isArray(r) ? r : []).filter((z) => z && UUID.test(String(z.id)) && sternOk(z.sterne))
+        .map((z) => ({ id: z.id, sterne: z.sterne, satz: text(z.satz, SATZ_MAX), geaendert: z.geaendert, meine: z.meine === true })).filter((z) => z.satz);
+    }
+    async function einkehrEintragen(rid, name, art, hinweis, lat, lon) {
+      ich(); uuidOk(rid);
+      const n = nameBereinigt(name, EINKEHR_NAME_MAX, "Bitte gib dem Ort einen Namen.");
+      if (!EINKEHR_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Bitte wähl eine Art.");
+      const h = text(String(hinweis == null ? "" : hinweis).replace(/\s+/g, " "), 1000);
+      if (h.length > EINKEHR_HINWEIS_MAX) throw new BackendFehler("ungueltig", `Der Hinweis darf höchstens ${EINKEHR_HINWEIS_MAX} Zeichen haben.`);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new BackendFehler("ungueltig", "Bitte wähl den Ort auf der Strecke.");
+      const id = await rpc("einkehr_eintragen", { p_runde: rid, p_name: n, p_art: art, p_hinweis: h, p_lat: Math.round(lat * 1e5) / 1e5, p_lon: Math.round(lon * 1e5) / 1e5 });
+      if (!UUID.test(String(id))) throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
+      return id;
+    }
+    async function einkehrZurueckziehen(eid) { ich(); uuidOk(eid); await rpc("einkehr_zurueckziehen", { p_id: eid }); return true; }
+    async function einkehrLesen(rid) {
+      ich(); uuidOk(rid);
+      const r = await rpc("einkehr_lesen", { p_runde: rid });
+      return (Array.isArray(r) ? r : []).filter((z) => z && UUID.test(String(z.id)) && EINKEHR_ARTEN.includes(z.art) && Number.isFinite(Number(z.lat)) && Number.isFinite(Number(z.lon))
+        && Math.abs(Number(z.lat)) <= 90 && Math.abs(Number(z.lon)) <= 180)
+        .map((z) => ({ id: z.id, name: text(z.name, EINKEHR_NAME_MAX), art: z.art, hinweis: text(z.hinweis, EINKEHR_HINWEIS_MAX), lat: Number(z.lat), lon: Number(z.lon), meine: z.meine === true }))
+        .filter((z) => z.name);
+    }
+    // Fremde Beiträge melden und ihren Urheber sperren (Apple 1.2). Der Beitrag verschwindet für den Melder sofort; die Kennung des
+    // Urhebers kennt die App nie, der Server legt die Blockade selbst an.
+    const INHALT_ARTEN = ["runde", "bewertung", "einkehr"];
+    async function inhaltMelden(art, iid, grund, freitext) {
+      ich(); uuidOk(iid);
+      if (!INHALT_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Das lässt sich nicht melden.");
+      if (!MELDEGRUENDE.includes(grund)) throw new BackendFehler("ungueltig", "Bitte wähl einen Grund.");
+      await rpc("inhalt_melden", { p_art: art, p_id: iid, p_grund: grund, p_text: text(freitext, 1000) });
+      return true;
+    }
+    async function autorSperren(art, iid) {
+      ich(); uuidOk(iid);
+      if (!INHALT_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Das lässt sich nicht sperren.");
+      const ok = await rpc("inhalt_autor_sperren", { p_art: art, p_id: iid });
+      zwischenLeeren("matches");
+      return ok === true;
+    }
+
     // ---------- Melden, Blockieren, Konto löschen (Apple 1.2 und 5.1.1) ----------
     async function melden(ueber, grund, freitext) {
       const id = ich(); uuidOk(ueber);
@@ -985,6 +1158,8 @@
       matches, nachrichten, senden, live, gelesenSetzen, gelesenBis,
       vormerkungen, vormerken, vormerkungZuruecknehmen,
       runden, rundeSpeichern, rundeLoeschen,
+      geteilteRunden, rundeTeilen, rundeZurueckziehen, bewerten, bewertungZurueckziehen, bewertungen,
+      einkehrEintragen, einkehrZurueckziehen, einkehrLesen, inhaltMelden, autorSperren,
       ortZahl, einchecken, auschecken, meinCheckin, gefahren, gefahrMelden, gefahrHinweis, gefahrZurueckziehen,
       melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, hundeChat, kaufPruefen,
     };
@@ -996,6 +1171,8 @@
 
   const api = { erzeuge, BackendFehler, ANMELDE_GUELTIG, profilZuZeile, profilAbweichung, profilProbleme, zeileZuProfil, schluesselErlaubt, urlErlaubt,
     hundeAbgleich, hundZuZeile, HUNDE_MAX, HUND_SPALTEN, RUNDE_NAME_MAX, RUNDE_PUNKTE_MAX, RUNDEN_MAX, runde5,
+    BEWERTUNG_MIN, SATZ_MAX, GETEILTE_MAX, EINKEHR_NAME_MAX, EINKEHR_HINWEIS_MAX, EINKEHR_MAX, EINKEHR_ARTEN, KUERZEN_M, TEILEN_MIN_M,
+    abstandM, laengeM, aufnahmeBereinigen, vereinfachen, freigabeKuerzen,
     ORT_SCHLUESSEL, CHECKIN_ARTEN, CHECKIN_HUNDE_MAX, GEFAHR_ARTEN, GEFAHR_TAGE, GEFAHR_STELLE_MAX, GEFAHR_TEXT_MAX, gefahrGueltig,
     MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, GRUSS_MAX, grussBereinigt, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

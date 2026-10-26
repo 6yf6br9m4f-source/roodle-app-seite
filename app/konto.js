@@ -1296,7 +1296,405 @@
     return { aktiv, karte, knopf };
   })();
 
-  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE, runden: RUNDEN };
+  // ---------- Runden aufzeichnen, freigeben, bewerten; Einkehrorte (schema-014, Felix und Laura, Vorgang vom 22.10.2026) ----------
+  // Nur mit AUFZEICHNEN_SICHTBAR in app.js (heute aus) und einer Anmeldung. Aufzeichnen heißt: Start, Pause, Beenden bei geöffneter App.
+  // Der Standort wird an genau einer Stelle gelesen (STANDORT), nur während die Aufzeichnung läuft, nie im Hintergrund; verlässt die App den
+  // Vordergrund, pausiert sie. Die Aufnahme liegt in S.aufnahmen auf dem Gerät. Zum Server geht sie nur über "Freigeben" (api.rundeTeilen,
+  // genau ein Aufruf in dieser Datei), und dort fallen die ersten und letzten 200 Meter weg. Bewerten: Sterne und ein Satz, ein Durchschnitt
+  // erst ab drei Bewertungen. Einkehrorte: Name, Art, Hinweis und ein Punkt der Strecke. Alles Fremde lässt sich melden, der Urheber sperren.
+  // Kein Zähler, keine Serie, keine Rangliste, keine Erinnerung. Fehlt schema-014 auf dem Server, verschwindet der Abschnitt.
+  const AUFZ = (() => {
+    const aktiv = () => typeof AUFZEICHNEN_SICHTBAR !== "undefined" && AUFZEICHNEN_SICHTBAR === true && api.angemeldet();
+    const marke = typeof MARKE !== "undefined" ? MARKE : "roodle";
+    const ARTEN = { biergarten: "Biergarten", cafe: "Café", hundewasser: "Hundewasser", kiosk: "Kiosk", restaurant: "Restaurant", sonstiges: "Sonstiges" };
+    const p2 = (n) => String(n).padStart(2, "0");
+    const kmText = (m) => `${(Math.round(m / 100) / 10).toLocaleString("de-DE")} km`;
+    const tagKurz = (iso) => { const d = new Date(iso); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.`; };
+    const stadtAnzeige = (k) => (typeof STAEDTE !== "undefined" && STAEDTE[k] && STAEDTE[k].name) || "deiner Stadt";
+    const neueKennung = () => "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+    // Der einzige Ort in der App, an dem der Standort gelesen wird. An ist er nur zwischen an() und aus().
+    const STANDORT = (() => {
+      let wid = null, an = false;
+      return {
+        an(bei, fehl) {
+          if (an) return true;
+          const g = typeof navigator !== "undefined" && navigator.geolocation;
+          if (!g) return false;
+          wid = g.watchPosition(bei, fehl, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+          an = true; return true;
+        },
+        aus() { if (!an) return; try { navigator.geolocation.clearWatch(wid); } catch (e) { /* schon weg */ } wid = null; an = false; },
+        laeuft: () => an,
+      };
+    })();
+
+    // ----- Die laufende Aufnahme (nur im Arbeitsspeicher, bis sie gespeichert wird) -----
+    let lauf = null, uhr = null;
+    const sekunden = () => (lauf ? Math.floor((lauf.ms + (lauf.seit ? Date.now() - lauf.seit : 0)) / 1000) : 0);
+    const lageText = () => `${Math.floor(sekunden() / 60)}:${p2(sekunden() % 60)} Min · ${kmText(lauf ? B.laengeM(B.aufnahmeBereinigen(lauf.roh)) : 0)}${lauf && lauf.seit && lauf.fehlt ? " · noch kein Standort" : ""}`;
+    function uhrStellen() {
+      const soll = !!lauf && !!lauf.seit;
+      if (soll && !uhr) uhr = setInterval(() => { const z = document.querySelector("[data-aufz-zeit]"); if (z) z.textContent = lageText(); }, 1000);
+      if (!soll && uhr) { clearInterval(uhr); uhr = null; }
+    }
+    function kartenNeu() { const k = document.getElementById("aufz-karte"); if (k) zeichneKarte(k); }
+    function position(pos) {
+      if (!lauf || !lauf.seit || !pos || !pos.coords) return;
+      lauf.roh.push({ lat: pos.coords.latitude, lon: pos.coords.longitude, genau: pos.coords.accuracy, t: pos.timestamp });
+      lauf.fehlt = false;
+      if (lauf.roh.length >= 4000) lauf.roh = B.aufnahmeBereinigen(lauf.roh).map(([lat, lon]) => ({ lat, lon }));
+    }
+    function anhalten() {
+      STANDORT.aus();
+      if (lauf && lauf.seit) { lauf.ms += Date.now() - lauf.seit; lauf.seit = null; }
+    }
+    function standortFehler(e) {
+      if (!lauf) return;
+      if (e && e.code === 1) {
+        anhalten(); uhrStellen();
+        lauf.hinweis = "Der Standort ist für die App nicht erlaubt. Das änderst du in den iPhone-Einstellungen unter Datenschutz, Ortungsdienste.";
+        kartenNeu();
+      } else lauf.fehlt = true;
+    }
+    function los() {
+      if (lauf && lauf.fertig) return;
+      const neu = !lauf;
+      if (neu) lauf = { roh: [], ms: 0, seit: null, hinweis: "", fehlt: false, fertig: null, start: new Date().toISOString() };
+      if (!STANDORT.an(position, standortFehler)) {
+        if (neu) lauf = null;
+        hinweis("Dieses Gerät kann den Standort nicht lesen."); kartenNeu(); return;
+      }
+      lauf.seit = Date.now(); lauf.hinweis = ""; uhrStellen(); kartenNeu();
+    }
+    function pausieren(grund) {
+      if (!lauf || !lauf.seit) return;
+      anhalten(); lauf.hinweis = grund || ""; uhrStellen(); kartenNeu();
+    }
+    // Läuft die App nicht mehr im Vordergrund, endet das Lesen des Standorts sofort.
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") pausieren("Pausiert, weil die App im Hintergrund war. Tippe auf Weiter, wenn es weitergeht."); });
+    function beenden() {
+      if (!lauf) return;
+      anhalten(); uhrStellen();
+      const punkte = B.vereinfachen(B.aufnahmeBereinigen(lauf.roh), 4);
+      if (punkte.length < 2 || B.laengeM(punkte) < 100) { lauf = null; hinweis("Zu wenig Strecke aufgezeichnet. Nichts wurde gespeichert."); kartenNeu(); return; }
+      lauf.fertig = { punkte, minuten: Math.max(1, Math.round(lauf.ms / 60000)) };
+      lauf.roh = [];
+      kartenNeu(); speichernBlatt();
+    }
+    function speichernBlatt() {
+      if (!lauf || !lauf.fertig) return;
+      const d = new Date(lauf.start);
+      const o = blatt("Runde speichern", `<div class="feld" style="margin-bottom:0"><label for="au-name">Name der Runde</label>
+        <input id="au-name" type="text" maxlength="${B.RUNDE_NAME_MAX}" value="Runde vom ${p2(d.getDate())}.${p2(d.getMonth() + 1)}."></div>
+        <p class="klein" style="margin:8px 0 0">${esc(kmText(B.laengeM(lauf.fertig.punkte)))} in ${lauf.fertig.minuten} Min. Die Runde bleibt auf diesem Gerät, bis du sie freigibst.</p>
+        ${FEHLERZEILE}
+        <div class="aktionen"><button type="button" class="btn btn-ghost" data-au-weg>Verwerfen</button><button type="button" class="btn btn-sun" data-au-ok>Speichern</button></div>`);
+      o.querySelector("[data-au-weg]").onclick = () => { lauf = null; o.remove(); kartenNeu(); };
+      o.querySelector("[data-au-ok]").onclick = () => {
+        const name = o.querySelector("#au-name").value.replace(/\s+/g, " ").trim().slice(0, B.RUNDE_NAME_MAX);
+        if (!name) { meldung(o, "Bitte gib der Runde einen Namen."); return; }
+        const liste = Array.isArray(S.aufnahmen) ? S.aufnahmen : [];
+        if (liste.length >= 30) { meldung(o, "Auf diesem Gerät liegen schon 30 Aufnahmen. Lösche erst eine."); return; }
+        S.aufnahmen = [{ id: neueKennung(), name, am: lauf.start, minuten: lauf.fertig.minuten, punkte: lauf.fertig.punkte, stadt: S.stadt }, ...liste];
+        sichern(); lauf = null; o.remove(); hinweis("Runde gespeichert. Sie liegt nur auf diesem Gerät."); kartenNeu();
+      };
+    }
+
+    // ----- Die Karte als einfache Zeichnung der Strecke, mit Einkehrorten -----
+    function abbilder(punkte, extra) {
+      const W = 300, H = 220, rand = 16, alle = punkte.concat(extra);
+      const la = alle.map((p) => p[0]), lo = alle.map((p) => p[1]);
+      const minLa = Math.min(...la), maxLa = Math.max(...la), minLo = Math.min(...lo), maxLo = Math.max(...lo);
+      const f = Math.cos(((minLa + maxLa) / 2) * Math.PI / 180);
+      const bx = Math.max((maxLo - minLo) * f, 1e-9), by = Math.max(maxLa - minLa, 1e-9);
+      const s = Math.min((W - 2 * rand) / bx, (H - 2 * rand) / by);
+      const ox = (W - bx * s) / 2, oy = (H - by * s) / 2;
+      return { W, H, xy: (p) => [Math.round((ox + (p[1] - minLo) * f * s) * 10) / 10, Math.round((oy + (maxLa - p[0]) * s) * 10) / 10] };
+    }
+    // marken: [{ id, name, lat, lon }], wahl: [Breite, Länge] oder null (die gewählte Stelle für einen neuen Einkehrort)
+    function kartenSvg(punkte, marken, wahl) {
+      const abb = abbilder(punkte, marken.map((m) => [m.lat, m.lon]));
+      const xy = punkte.map(abb.xy);
+      const m = marken.map((k) => { const q = abb.xy([k.lat, k.lon]); return `<rect data-einkehr-marke="${esc(k.id)}" x="${q[0] - 5}" y="${q[1] - 5}" width="10" height="10" rx="2" fill="#231F77"><title>${esc(k.name)}</title></rect>`; }).join("");
+      const w = wahl ? (() => { const q = abb.xy(wahl); return `<circle data-einkehr-wahl cx="${q[0]}" cy="${q[1]}" r="9" fill="none" stroke="#231F77" stroke-width="3"/>`; })() : "";
+      const html = `<svg data-aufz-svg viewBox="0 0 ${abb.W} ${abb.H}" role="img" aria-label="Strecke der Runde" style="width:100%;height:auto;background:var(--cream,#FFF6E1);border-radius:12px;touch-action:manipulation">
+        <polyline points="${xy.map((q) => q.join(",")).join(" ")}" fill="none" stroke="#1B8D5E" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="${xy[0][0]}" cy="${xy[0][1]}" r="5" fill="#1B8D5E"/>${m}${w}</svg>`;
+      return { html, abb };
+    }
+    function naechsterPunkt(abb, punkte, svgEl, cx, cy) {
+      const rc = svgEl.getBoundingClientRect(), x = (cx - rc.left) / (rc.width || 1) * abb.W, y = (cy - rc.top) / (rc.height || 1) * abb.H;
+      let best = 0, bd = Infinity;
+      punkte.forEach((p, i) => { const q = abb.xy(p), d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < bd) { bd = d; best = i; } });
+      return best;
+    }
+
+    // ----- Die Karte im Profil: aufzeichnen und die eigenen Aufnahmen -----
+    function zeichneKarte(k) {
+      const liste = typeof S !== "undefined" && Array.isArray(S.aufnahmen) ? S.aufnahmen : [];
+      let h = `<p class="caps" style="margin-bottom:2px">Runden aufzeichnen</p>`;
+      if (!lauf) {
+        h += `<p class="klein" style="margin:0 0 8px">Zeichne eine Gassirunde auf, während du sie gehst. ${esc(marke)} liest den Standort nur, solange die Aufzeichnung läuft und die App offen ist, nie im Hintergrund. Die Aufnahme bleibt auf diesem Gerät, bis du sie freigibst. Beim Freigeben fehlen die ersten und letzten ${B.KUERZEN_M} Meter.</p>
+          <button type="button" class="btn btn-sun" data-aufz-start style="width:100%;min-height:44px">Aufzeichnung starten</button>`;
+      } else if (lauf.fertig) {
+        h += `<p class="klein" style="margin:0 0 8px">Die Aufnahme ist beendet (${esc(kmText(B.laengeM(lauf.fertig.punkte)))}). Speichere sie oder verwirf sie.</p>
+          <div class="aktionen"><button type="button" class="btn btn-ghost" data-aufz-verwerfen>Verwerfen</button><button type="button" class="btn btn-sun" data-aufz-speichern>Speichern</button></div>`;
+      } else {
+        h += `<p style="margin:0;font-size:0.9375rem"><b>${lauf.seit ? "Aufzeichnung läuft" : "Pausiert"}</b></p>
+          <p class="klein" data-aufz-zeit style="margin:2px 0 8px">${esc(lageText())}</p>
+          ${lauf.hinweis ? `<p class="klein" role="status" data-aufz-hinweis style="margin:0 0 8px">${esc(lauf.hinweis)}</p>` : ""}
+          <div class="aktionen">${lauf.seit
+            ? `<button type="button" class="btn btn-ghost" data-aufz-pause>Pause</button>`
+            : `<button type="button" class="btn btn-ghost" data-aufz-weiter>Weiter</button>`}
+            <button type="button" class="btn btn-sun" data-aufz-ende>Beenden</button></div>`;
+      }
+      if (liste.length) {
+        h += `<div data-aufz-liste style="margin-top:12px"><p class="caps" style="margin-bottom:2px">Meine Aufnahmen</p>`;
+        for (const r of liste) {
+          h += `<div data-aufnahme="${esc(r.id)}" style="padding:8px 0;border-top:1px solid var(--edge)">
+            <b style="overflow-wrap:anywhere">${esc(r.name)}</b>
+            <p class="klein" style="margin:2px 0 6px">${esc(kmText(B.laengeM(r.punkte)))} · ${Number(r.minuten) || 1} Min · ${esc(tagKurz(r.am))} · ${r.geteilt ? "freigegeben" : "nur auf diesem Gerät"}</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="chip" data-aufnahme-ansehen="${esc(r.id)}" style="min-height:44px;margin:0">Ansehen</button>
+              ${r.geteilt
+                ? `<button type="button" class="chip" data-aufnahme-zurueck="${esc(r.id)}" style="min-height:44px;margin:0">Freigabe zurückziehen</button>`
+                : `<button type="button" class="chip" data-aufnahme-freigeben="${esc(r.id)}" style="min-height:44px;margin:0">Freigeben</button>`}
+              <button type="button" class="chip" data-aufnahme-loeschen="${esc(r.id)}" style="min-height:44px;margin:0">Löschen</button></div></div>`;
+        }
+        h += `</div>`;
+      }
+      k.innerHTML = h;
+    }
+    function ansehenBlatt(r) {
+      const o = blatt(r.name, `<div data-aufnahme-blatt>${kartenSvg(r.punkte, [], null).html}
+        <p class="klein" style="margin:8px 0 0">${esc(kmText(B.laengeM(r.punkte)))}. Der Punkt ist der Start. Das ist deine Aufnahme mit echtem Start und Ende, sie liegt nur auf diesem Gerät.</p>
+        <div class="aktionen"><button type="button" class="btn btn-ghost" data-au-zu>Schließen</button></div></div>`);
+      o.querySelector("[data-au-zu]").onclick = () => o.remove();
+    }
+    function freigebenBlatt(r) {
+      const kurz = B.freigabeKuerzen(r.punkte);
+      const stadt = r.stadt || S.stadt;
+      const innen = kurz.punkte
+        ? `<div class="feld" style="margin-bottom:0"><label for="au-fname">Name der Runde</label>
+            <input id="au-fname" type="text" maxlength="${B.RUNDE_NAME_MAX}" value="${esc(String(r.name).slice(0, B.RUNDE_NAME_MAX))}"></div>
+          <div style="margin-top:8px">${kartenSvg(kurz.punkte, [], null).html}</div>
+          <p class="klein" style="margin:8px 0 0">So sehen andere in ${esc(stadtAnzeige(stadt))} die Strecke. Die ersten und letzten ${B.KUERZEN_M} Meter fehlen: Dein echter Start und dein echtes Ende verlassen dein iPhone nicht. Dazu gehören nur der Name und diese Strecke, ohne dich, ohne Hund, ohne Uhrzeit. Andere können die Runde bewerten und Einkehrorte eintragen. Du kannst die Freigabe jederzeit zurückziehen.</p>
+          ${FEHLERZEILE}
+          <div class="aktionen"><button type="button" class="btn btn-ghost" data-au-zu>Abbrechen</button><button type="button" class="btn btn-sun" data-au-ok>Freigeben</button></div>`
+        : `<p class="klein" style="margin:0 0 8px">Diese Runde ist zu kurz zum Teilen: Nach dem Kürzen von je ${B.KUERZEN_M} Metern an Anfang und Ende bleiben weniger als ${B.TEILEN_MIN_M} Meter übrig.</p>
+          <div class="aktionen"><button type="button" class="btn btn-sun" data-au-zu>Schließen</button></div>`;
+      const o = blatt("Runde freigeben", innen);
+      o.querySelector("[data-au-zu]").onclick = () => o.remove();
+      const ok = o.querySelector("[data-au-ok]");
+      if (!ok) return;
+      ok.onclick = async () => {
+        ok.disabled = true; meldung(o, "");
+        try {
+          const kennung = await api.rundeTeilen(stadt, o.querySelector("#au-fname").value, r.punkte);
+          r.geteilt = kennung; sichern();
+          o.remove(); hinweis("Runde freigegeben."); kartenNeu();
+        } catch (e) { meldung(o, "Nicht freigegeben. " + fehlerText(e)); ok.disabled = false; }
+      };
+    }
+    async function zurueckziehen(r) {
+      try { await api.rundeZurueckziehen(r.geteilt); delete r.geteilt; sichern(); hinweis("Freigabe zurückgezogen. Die Runde liegt nur noch auf diesem Gerät."); }
+      catch (e) { hinweis("Nicht zurückgezogen. " + fehlerText(e)); return false; }
+      kartenNeu(); return true;
+    }
+    function karte() {
+      const k = el(`<section class="card" id="aufz-karte" data-aufz-karte style="padding:12px 16px;margin-top:13px" aria-label="Runden aufzeichnen"></section>`);
+      zeichneKarte(k); uhrStellen();
+      k.addEventListener("click", async (ev) => {
+        const t = ev.target.closest("button"); if (!t || t.disabled) return;
+        if (t.hasAttribute("data-aufz-start") || t.hasAttribute("data-aufz-weiter")) return los();
+        if (t.hasAttribute("data-aufz-pause")) return pausieren("");
+        if (t.hasAttribute("data-aufz-ende")) return beenden();
+        if (t.hasAttribute("data-aufz-speichern")) return speichernBlatt();
+        if (t.hasAttribute("data-aufz-verwerfen")) { lauf = null; return kartenNeu(); }
+        const id = t.getAttribute("data-aufnahme-ansehen") || t.getAttribute("data-aufnahme-freigeben") || t.getAttribute("data-aufnahme-zurueck") || t.getAttribute("data-aufnahme-loeschen");
+        const r = id && Array.isArray(S.aufnahmen) && S.aufnahmen.find((x) => x.id === id);
+        if (!r) return;
+        if (t.hasAttribute("data-aufnahme-ansehen")) return ansehenBlatt(r);
+        if (t.hasAttribute("data-aufnahme-freigeben")) return freigebenBlatt(r);
+        if (t.hasAttribute("data-aufnahme-zurueck")) { t.disabled = true; await zurueckziehen(r); return; }
+        if (typeof confirm === "function" && !confirm(`Die Aufnahme „${r.name}“ von diesem Gerät löschen?${r.geteilt ? " Die Freigabe wird dabei zurückgezogen." : ""}`)) return;
+        t.disabled = true;
+        if (r.geteilt && !(await zurueckziehen(r))) return;
+        S.aufnahmen = S.aufnahmen.filter((x) => x.id !== r.id);
+        if (!S.aufnahmen.length) delete S.aufnahmen;
+        sichern(); hinweis("Aufnahme gelöscht."); kartenNeu();
+      });
+      return k;
+    }
+
+    // ----- Melden und Sperren fremder Beiträge -----
+    function meldenBlatt(art, iid, wasIstDas, danach) {
+      const o = blatt("Melden", `
+        <p class="klein" style="margin:0 0 8px">Was ist mit ${esc(wasIstDas)}? Die Meldung sieht nur das ${esc(marke)}-Team, die Person erfährt nichts davon. Der Beitrag ist für dich sofort weg.</p>
+        <div role="radiogroup" aria-label="Grund der Meldung">${GRUENDE.map(([w, t], i) =>
+          `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="au-grund" value="${w}"${i === 0 ? " checked" : ""}><span>${esc(t)}</span></label>`).join("")}</div>
+        <textarea id="au-mtext" maxlength="1000" placeholder="Was ist passiert? (freiwillig)" aria-label="Was ist passiert, freiwillig" style="width:100%;height:80px;margin-top:6px;font-size:1rem"></textarea>
+        <label class="klein" style="display:flex;gap:9px;align-items:flex-start;margin:10px 0 0;cursor:pointer"><input type="checkbox" id="au-sperren" style="margin-top:3px;flex:none"><span>Auch die Person sperren, die das eingetragen hat. Ihr seht dann nichts mehr voneinander: keine Runden, Bewertungen, Einkehrorte und keine Chats.</span></label>
+        ${FEHLERZEILE}
+        <div class="aktionen"><button type="button" class="btn btn-ghost" data-au-zu>Abbrechen</button><button type="button" class="btn btn-sun" data-au-ok>Melden</button></div>`);
+      o.querySelector("[data-au-zu]").onclick = () => o.remove();
+      const ok = o.querySelector("[data-au-ok]");
+      ok.onclick = async () => {
+        ok.disabled = true; meldung(o, "");
+        try {
+          await api.inhaltMelden(art, iid, o.querySelector('input[name="au-grund"]:checked').value, o.querySelector("#au-mtext").value);
+        } catch (e) { meldung(o, "Nicht gemeldet. " + fehlerText(e)); ok.disabled = false; return; }
+        let satz = "Gemeldet. Der Beitrag ist für dich weg.";
+        if (o.querySelector("#au-sperren").checked) {
+          try { satz = (await api.autorSperren(art, iid)) ? "Gemeldet und gesperrt. Aufheben kannst du das im Profil unter Konto, Blockierte." : "Gemeldet. Die Person ließ sich nicht sperren."; }
+          catch (e) { satz = "Gemeldet, aber nicht gesperrt. " + fehlerText(e); }
+        }
+        o.remove(); hinweis(satz); if (danach) danach();
+      };
+    }
+
+    // ----- Der Abschnitt in der Community, unter Runden -----
+    const bewertungsText = (r) => (r.durchschnitt !== null
+      ? `${r.durchschnitt.toFixed(1).replace(".", ",")} von 5 Sternen · ${r.anzahl} Bewertungen`
+      : r.anzahl ? "Noch wenig bewertet" : "Noch nicht bewertet");
+    function sektion(stadt, anzeige) {
+      const sek = el(`<section data-geteilte style="margin-bottom:13px" hidden><h2 class="caps">Runden von Nachbarn in ${esc(anzeige)}</h2>
+        <p class="klein" style="margin:3px 0 0">Von Nutzern aufgezeichnet und freigegeben, von ${esc(marke)} nicht geprüft. Schilder vor Ort gelten. Ein Durchschnitt der Sterne erscheint erst ab ${B.BEWERTUNG_MIN} Bewertungen.</p>
+        <div data-geteilte-liste style="margin-top:9px"><p class="klein">Wird geladen …</p></div></section>`);
+      const box = sek.querySelector("[data-geteilte-liste]");
+      const offen = new Set();
+      async function laden() {
+        let r;
+        try { r = await api.geteilteRunden(stadt); }
+        catch (e) { sek.hidden = false; box.innerHTML = `<p class="klein" data-geteilte-fehler>Die Runden von Nachbarn sind gerade nicht erreichbar.</p>`; return; }
+        if (!r.funktion) { sek.hidden = true; box.innerHTML = ""; return; }
+        sek.hidden = false;
+        box.innerHTML = "";
+        if (!r.liste.length) { box.appendChild(el(`<div class="card" data-geteilte-leer style="padding:14px"><p class="disp" style="margin:0;font-size:1rem">Noch keine Runden von Nachbarn.</p>
+          <p class="klein" style="margin:5px 0 0">Wer eine Runde aufzeichnet und freigibt, erscheint hier. ${esc(marke)} erfindet keine.</p></div>`)); return; }
+        for (const x of r.liste) box.appendChild(rundenKarte(x, offen, laden));
+      }
+      laden();
+      return sek;
+    }
+    function rundenKarte(r, offen, neuLaden) {
+      const c = el(`<article class="card" data-geteilte-runde="${esc(r.id)}" style="padding:14px;margin-bottom:9px">
+        <p class="disp" style="margin:0;font-size:1rem">${esc(r.name)}</p>
+        <p class="klein" style="margin:2px 0 0;font-size:0.75rem">${esc(kmText(B.laengeM(r.punkte)))} · freigegeben am ${esc(tagKurz(r.angelegt))}${r.meine ? " · deine Runde" : ""}</p>
+        <p class="klein" data-bewertung style="margin:4px 0 0">${esc(bewertungsText(r))}</p>
+        <details class="auf" data-geteilte-mehr ${offen.has(r.id) ? "open" : ""} style="margin-top:8px"><summary>Strecke, Bewertungen und Einkehr</summary><div data-geteilte-inhalt style="padding:6px 0 4px"></div></details>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">${r.meine
+          ? `<button type="button" class="chip" data-geteilte-zurueck style="min-height:44px;margin:0">Freigabe zurückziehen</button>`
+          : `<button type="button" class="chip" data-geteilte-melden style="min-height:44px;margin:0">Runde melden</button>`}</div>
+      </article>`);
+      const mehr = c.querySelector("[data-geteilte-mehr]"), inh = c.querySelector("[data-geteilte-inhalt]");
+      let eink = null, bew = null, fehler = "", formular = false, wahl = null, sterne = r.meineSterne || 0, laeuft = false, abb = null;
+      const entwurf = { name: "", art: "biergarten", hinweis: "", satz: "" };
+      const zeichnen = () => {
+        const marken = (eink || []).map((k) => ({ id: k.id, name: k.name, lat: k.lat, lon: k.lon }));
+        const kt = kartenSvg(r.punkte, marken, formular && wahl !== null ? r.punkte[wahl] : null);
+        abb = kt.abb;
+        let h = kt.html + `<p class="caps" style="margin:12px 0 3px">Einkehr an der Strecke</p>
+          <p class="klein" style="margin:0 0 6px">Von Nutzern eingetragen, nicht geprüft. Ob Hunde willkommen sind, steht im Hinweis des Nutzers.</p>`;
+        if (!eink) h += `<p class="klein">Wird geladen …</p>`;
+        else if (!eink.length) h += `<p class="klein" data-einkehr-leer>Noch kein Einkehrort eingetragen.</p>`;
+        else for (const k of eink) {
+          h += `<div data-einkehr="${esc(k.id)}" style="padding:6px 0;border-top:1px solid var(--edge)">
+            <b>${esc(k.name)}</b> · ${esc(ARTEN[k.art] || "Sonstiges")}${k.hinweis ? `<br><span class="klein">${esc(k.hinweis)}</span>` : ""}
+            <div style="margin-top:4px">${k.meine
+              ? `<button type="button" class="chip" data-einkehr-weg="${esc(k.id)}" style="min-height:44px;margin:0">Entfernen</button>`
+              : `<button type="button" class="chip" data-einkehr-melden="${esc(k.id)}" style="min-height:44px;margin:0">Melden</button>`}</div></div>`;
+        }
+        if (formular) {
+          h += `<form data-einkehr-form style="margin-top:8px">
+            <input data-einkehr-name type="text" maxlength="${B.EINKEHR_NAME_MAX}" placeholder="Name des Ortes" aria-label="Name des Ortes" value="${esc(entwurf.name)}"
+              style="width:100%;box-sizing:border-box;min-height:44px;font:inherit;border-radius:12px;border:1px solid var(--edge);padding:0 10px">
+            <select data-einkehr-art aria-label="Art des Ortes" style="width:100%;box-sizing:border-box;min-height:44px;font:inherit;border-radius:12px;border:1px solid var(--edge);padding:0 8px;margin-top:6px">
+              ${B.EINKEHR_ARTEN.map((a) => `<option value="${a}"${entwurf.art === a ? " selected" : ""}>${esc(ARTEN[a])}</option>`).join("")}</select>
+            <input data-einkehr-hinweis type="text" maxlength="${B.EINKEHR_HINWEIS_MAX}" placeholder="Hinweis, zum Beispiel: Hunde willkommen im Garten" aria-label="Hinweis" value="${esc(entwurf.hinweis)}"
+              style="width:100%;box-sizing:border-box;min-height:44px;font:inherit;border-radius:12px;border:1px solid var(--edge);padding:0 10px;margin-top:6px">
+            <p class="klein" data-einkehr-stelle style="margin:6px 0 0">${wahl === null ? "Tippe oben auf der Karte auf die Stelle der Strecke, an der der Ort liegt." : "Stelle gewählt. Tippe woanders hin, um sie zu ändern."}</p>
+            <div style="display:flex;gap:8px;margin-top:8px"><button type="submit" class="btn btn-sun" data-einkehr-senden style="min-height:44px" ${laeuft ? "disabled" : ""}>Eintragen</button>
+              <button type="button" class="btn btn-ghost" data-einkehr-abbrechen style="min-height:44px">Abbrechen</button></div></form>`;
+        } else if (eink && eink.filter((k) => k.meine).length < B.EINKEHR_MAX) h += `<button type="button" class="btn btn-ghost" data-einkehr-neu style="width:100%;margin-top:8px;min-height:44px">Einkehrort eintragen</button>`;
+        h += `<p class="caps" style="margin:14px 0 3px">Bewertungen</p>`;
+        if (r.meine) h += `<p class="klein" data-bewertung-eigene>Das ist deine Runde. Bewerten können sie nur andere.</p>`;
+        else {
+          h += `<div data-bewerten><div role="group" aria-label="Sterne" style="display:flex;gap:6px;flex-wrap:wrap">${[1, 2, 3, 4, 5].map((n) =>
+            `<button type="button" class="chip ${sterne === n ? "chip-on" : ""}" data-sterne="${n}" aria-pressed="${sterne === n}" aria-label="${n} ${n === 1 ? "Stern" : "Sterne"}" style="min-height:44px;margin:0">${n} ${n === 1 ? "Stern" : "Sterne"}</button>`).join("")}</div>
+            <textarea data-bewertung-satz maxlength="${B.SATZ_MAX}" rows="2" placeholder="Ein Satz dazu (freiwillig)" aria-label="Ein Satz zur Runde, freiwillig"
+              style="width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge);margin-top:6px">${esc(entwurf.satz)}</textarea>
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn btn-sun" data-bewertung-senden style="min-height:44px" ${laeuft ? "disabled" : ""}>${r.meineSterne ? "Bewertung ändern" : "Bewerten"}</button>
+              ${r.meineSterne ? `<button type="button" class="btn btn-ghost" data-bewertung-weg style="min-height:44px">Meine Bewertung zurückziehen</button>` : ""}</div></div>`;
+        }
+        if (bew && bew.length) {
+          for (const b of bew) h += `<div data-bew="${esc(b.id)}" style="padding:6px 0;border-top:1px solid var(--edge)"><b>${b.sterne} von 5 Sternen</b>${b.meine ? " · deine Bewertung" : ""}<br>${esc(b.satz)}
+            ${b.meine ? "" : `<div style="margin-top:4px"><button type="button" class="chip" data-bew-melden="${esc(b.id)}" style="min-height:44px;margin:0">Melden</button></div>`}</div>`;
+        }
+        if (fehler) h += `<p class="fehler" role="alert" data-geteilte-fehler style="margin:8px 0 0">${esc(fehler)}</p>`;
+        inh.innerHTML = h;
+      };
+      async function laden() {
+        try { [eink, bew] = await Promise.all([api.einkehrLesen(r.id), api.bewertungen(r.id)]); fehler = ""; }
+        catch (e) { eink = eink || []; bew = bew || []; fehler = fehlerText(e); }
+        zeichnen();
+      }
+      mehr.addEventListener("toggle", () => {
+        if (mehr.open) { offen.add(r.id); if (!eink) { zeichnen(); laden(); } } else offen.delete(r.id);
+      });
+      if (mehr.open) { zeichnen(); laden(); }
+      const tun = async (f, ok) => {
+        if (laeuft) return false;
+        laeuft = true; fehler = ""; zeichnen();
+        try { await f(); laeuft = false; if (ok) hinweis(ok); return true; }
+        catch (e) { laeuft = false; fehler = fehlerText(e); zeichnen(); return false; }
+      };
+      inh.addEventListener("input", (ev) => {
+        if (ev.target.closest("[data-einkehr-name]")) entwurf.name = ev.target.value;
+        else if (ev.target.closest("[data-einkehr-hinweis]")) entwurf.hinweis = ev.target.value;
+        else if (ev.target.closest("[data-bewertung-satz]")) entwurf.satz = ev.target.value;
+      });
+      inh.addEventListener("change", (ev) => { if (ev.target.closest("[data-einkehr-art]")) entwurf.art = ev.target.value; });
+      inh.addEventListener("click", async (ev) => {
+        const svgEl = ev.target.closest("[data-aufz-svg]");
+        if (svgEl) { if (formular && abb) { wahl = naechsterPunkt(abb, r.punkte, svgEl, ev.clientX, ev.clientY); zeichnen(); } return; }
+        const t = ev.target.closest("button"); if (!t || t.disabled) return;
+        if (t.hasAttribute("data-sterne")) { sterne = Number(t.getAttribute("data-sterne")); zeichnen(); }
+        else if (t.hasAttribute("data-bewertung-senden")) {
+          if (!sterne) { fehler = "Bitte wähl 1 bis 5 Sterne."; zeichnen(); return; }
+          if (await tun(() => api.bewerten(r.id, sterne, entwurf.satz), "Bewertung gespeichert.")) neuLaden();
+        } else if (t.hasAttribute("data-bewertung-weg")) {
+          if (await tun(() => api.bewertungZurueckziehen(r.id), "Bewertung zurückgezogen.")) neuLaden();
+        } else if (t.hasAttribute("data-einkehr-neu")) { formular = true; wahl = null; fehler = ""; zeichnen(); }
+        else if (t.hasAttribute("data-einkehr-abbrechen")) { formular = false; fehler = ""; zeichnen(); }
+        else if (t.hasAttribute("data-einkehr-weg")) { if (await tun(() => api.einkehrZurueckziehen(t.getAttribute("data-einkehr-weg")), "Einkehrort entfernt.")) laden(); }
+        else if (t.hasAttribute("data-einkehr-melden")) meldenBlatt("einkehr", t.getAttribute("data-einkehr-melden"), "diesem Einkehrort", laden);
+        else if (t.hasAttribute("data-bew-melden")) meldenBlatt("bewertung", t.getAttribute("data-bew-melden"), "dieser Bewertung", neuLaden);
+      });
+      inh.addEventListener("submit", async (ev) => {
+        const f = ev.target.closest("[data-einkehr-form]"); if (!f) return;
+        ev.preventDefault();
+        if (wahl === null) { fehler = "Bitte tippe auf der Karte auf die Stelle der Strecke."; zeichnen(); return; }
+        const p = r.punkte[wahl];
+        if (await tun(() => api.einkehrEintragen(r.id, entwurf.name, entwurf.art, entwurf.hinweis, p[0], p[1]), "Einkehrort eingetragen.")) {
+          formular = false; wahl = null; entwurf.name = ""; entwurf.hinweis = ""; laden();
+        }
+      });
+      c.querySelector("[data-geteilte-melden]")?.addEventListener("click", () => meldenBlatt("runde", r.id, "dieser Runde", neuLaden));
+      const zu = c.querySelector("[data-geteilte-zurueck]");
+      if (zu) zu.addEventListener("click", async () => {
+        if (typeof confirm === "function" && !confirm(`Die Freigabe von „${r.name}“ zurückziehen? Bewertungen und Einkehrorte dazu verschwinden.`)) return;
+        zu.disabled = true;
+        try { await api.rundeZurueckziehen(r.id); if (Array.isArray(S.aufnahmen)) { const a = S.aufnahmen.find((x) => x.geteilt === r.id); if (a) { delete a.geteilt; sichern(); } } hinweis("Freigabe zurückgezogen."); neuLaden(); }
+        catch (e) { zu.disabled = false; hinweis("Nicht zurückgezogen. " + fehlerText(e)); }
+      });
+      return c;
+    }
+    return { aktiv, karte, sektion };
+  })();
+
+  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE, runden: RUNDEN, aufzeichnen: AUFZ };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.
