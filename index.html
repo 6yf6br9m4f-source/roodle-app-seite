@@ -39,13 +39,14 @@
   .hero p.klein{ font-size:1rem; line-height:1.5; color:var(--ink); margin-top:12px; }
   /* Rangfolge (Tester, 22.10.2026): Im Browser öffnen ist der Hauptknopf (gelb, größer), Instagram zweitrangig (Rand, ohne Füllung).
      Ein Knopf ohne Ziel (App Store) ist gedämpft gefüllt, trägt das Etikett „Noch nicht verfügbar“ und reagiert auf nichts. */
-  .knopf.haupt{ background:var(--sun-strong); color:#fff; border:2px solid var(--sun-strong); min-height:60px; padding:0 34px; font-size:1.15rem; }
+  .knopf.haupt{ background:var(--sun-strong); color:#fff; border:2px solid var(--sun-strong); min-height:68px; padding:0 44px; font-size:1.3rem; }
+  .knopf.zweit, .knopf.wartet{ min-height:56px; font-size:1.05rem; }
   .knopf.haupt:hover, .knopf.haupt:focus-visible{ filter:brightness(0.96); }
   .knopf.haupt:focus-visible, .knopf.zweit:focus-visible{ outline:2px solid var(--ink); outline-offset:2px; }
   .knopf.zweit{ background:transparent; border:2px solid var(--ink); }
   .knopf.wartet{ color:var(--ink); background:#fff; border:2px solid var(--ink); pointer-events:none; cursor:default; }
   .knopf .etikett{ margin-left:10px; padding:2px 10px; border-radius:999px; background:var(--ink); color:#fff; font-size:0.875rem; font-weight:700; white-space:nowrap; }
-  @media (max-width:560px){ .hero .knoepfe{ flex-direction:column; align-items:stretch; } .hero .knopf{ width:100%; } }
+  @media (max-width:560px){ .hero .knoepfe{ flex-direction:column; align-items:stretch; } .hero .knopf{ width:100%; } .knopf.wartet{ flex-wrap:wrap; padding:6px 16px; text-align:center; } .knopf .etikett{ margin-left:8px; } }
   /* Die drei Mehrwerte als kleine Kästchen (Felix, 18.10.2026): kompakt, je eine Akzentfarbe der Marke oben. */
   .karten{ display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:24px 0; }
   .karte{ background:#fff; border:1px solid var(--edge); border-top:5px solid var(--sun); border-radius:16px; padding:14px 15px; }
@@ -65,7 +66,7 @@
   .vormerk .knopf.sun.wartet{ color:#fff; background:var(--sun-strong); border-color:var(--sun-strong); border-style:solid; }
   .vormerk .knopf.sun:hover, .vormerk .knopf.sun:focus-visible{ filter:brightness(0.96); }
   .vormerk .knopf.sun:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
-  footer{ border-top:1px solid var(--edge); padding:22px 20px 40px; max-width:720px; margin:0 auto; font-size:0.95rem; color:var(--ink2); }
+  footer{ border-top:1px solid var(--edge); padding:22px 20px 40px; max-width:720px; margin:0 auto; font-size:1rem; color:var(--ink); }
   footer h2{ font-size:0.875rem; letter-spacing:0.08em; text-transform:uppercase; margin:0 0 6px; color:var(--ink2); }
   footer address{ font-style:normal; margin:0 0 14px; color:var(--ink); }
   footer a{ color:var(--ink); }
