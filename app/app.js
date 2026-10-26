@@ -5229,22 +5229,29 @@ function leererReiter(art) {
   // Wer angemeldet ist (nur mit den Konto-Dateien, nie in 1.0), merkt die Stadt im Konto vor und bleibt in der App
   // (www/konto.js, vormerkung). Alle anderen gehen weiter den Weg über die Seite.
   const imKonto = !!(window.ROODLE_KONTO && window.ROODLE_KONTO.vormerkung && window.ROODLE_KONTO.vormerkung.aktiv() && S && S.stadt);
-  const k = el(`<div class="card deck-leer" data-leer="${art}">
+  // Matches mit Konto-Dateien (Browser und App): kurzer, linksbündiger Text und ein Knopf, der mit einem Tipp im Profil
+  // landet, wo die Anmeldung liegt. Fehlt der Profil-Reiter in der Leiste, entfällt der Knopf und der Text verweist nicht darauf.
+  const kontoMatches = art === "matches" && !!window.ROODLE_KONTO;
+  const zumProfil = kontoMatches && !!document.querySelector('nav.leiste .n[data-tab="profil"]');
+  const k = el(`<div class="card deck-leer" data-leer="${art}"${kontoMatches ? ` style="text-align:left"` : ""}>
     <p class="gross">${kopf}</p>
     <p>${was}</p>
     <p>${window.ROODLE_KONTO && ["entdecken", "matches", "chats"].includes(art)
       // Mit Konto: der Weg zu echten Nachbarn steht schon offen, nur ohne Anmeldung bleibt es leer.
       // Im Browser sagt der Leerzustand wie Startseite und Profil: mit Konto geht es, sobald genug Nachbarn dabei sind.
-      ? (browserKonto
+      ? (kontoMatches
+        ? (zumProfil ? `Dafür brauchst du ein Konto. Die Anmeldung liegt im Profil.` : `Dafür brauchst du ein Konto, sobald genug Nachbarn aus deiner Stadt dabei sind.`)
+        : browserKonto
         ? `Melde dich unter Profil an, dann geht das mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind.`
-        : art === "matches"
-        ? `Matches gibt es hier noch nicht. Nachbarn aus deiner Stadt kommen in einer späteren Version, und ${MARKE} erfindet keine.`
         : `Das geht mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind: unter Profil, Konto, Anmelden und dein Profil übernehmen. Ohne Anmeldung bleibt es hier leer, und ${MARKE} erfindet keine Nachbarn.`)
       : `Das kommt in einer späteren Version, mit echten Menschen. Heute gibt es in der App noch keine Nachbarn, und ${MARKE} erfindet keine.`}</p>
-    ${imKonto ? `<div data-vormerk-konto></div>` : `<a class="btn btn-sun" href="${esc(VORMERK_URL)}" target="_blank" rel="noopener" data-vormerken
+    ${zumProfil ? `<button type="button" class="btn btn-sun" data-zum-profil style="display:block;width:100%;margin-top:12px;box-sizing:border-box">Zum Profil</button>` : ""}
+    ${imKonto ? `<div data-vormerk-konto></div>` : `<a class="btn ${zumProfil ? "btn-ghost" : "btn-sun"}" href="${esc(VORMERK_URL)}" target="_blank" rel="noopener" data-vormerken
       style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;margin-top:12px;text-decoration:none;box-sizing:border-box">Für meine Stadt vormerken${browserKonto && ["entdecken", "matches", "chats"].includes(art) ? "" : `<small style="font-weight:400;font-size:.75rem;margin-top:2px">Öffnet ${MARKE}-app.de im Browser</small>`}</a>
     ${browserKonto && ["entdecken", "matches", "chats"].includes(art) ? "" : `<p class="klein" style="margin-top:8px">Die App selbst sendet nichts.</p>`}`}</div>`);
   if (imKonto) window.ROODLE_KONTO.vormerkung.einsetzen(k.querySelector("[data-vormerk-konto]"), S.stadt);
+  const pk = k.querySelector("[data-zum-profil]");
+  if (pk) pk.onclick = () => wechsle("profil");
   return k;
 }
 function zeigeLeer(art) {
