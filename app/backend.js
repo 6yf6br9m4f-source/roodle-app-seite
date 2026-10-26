@@ -32,6 +32,15 @@
   const CHECKIN_HUNDE_MAX = 5;
   const GEFAHR_ARTEN = ["giftkoeder", "scherben", "weidetiere_wild", "blaualgen", "sonstiges"];
   const GEFAHR_TAGE = 14, GEFAHR_STELLE_MAX = 60, GEFAHR_TEXT_MAX = 140;
+  // Spontan und Treffs (schema-015, hinter SPONTAN_KONTO_SICHTBAR in app.js): nur eine Gassirunde der eigenen Stadt und ein Zeitfenster heute.
+  const SPONTAN_ARTEN = ["spontan", "treff"];
+  const SPONTAN_ORT = /^runde:[a-z0-9-]{2,60}$/;
+  // Heutiger Tag (JJJJ-MM-TT) und Minute seit Mitternacht in Deutschland, wie der Server sie rechnet.
+  function berlinJetzt(ms) {
+    const t = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+    return { tag: `${t.year}-${t.month}-${t.day}`, minute: Number(t.hour) * 60 + Number(t.minute) };
+  }
   // Eigene Gassirunden (schema-013, hinter EIGENE_RUNDEN_SICHTBAR in app.js): nur Name und Strecke, Grenzen wie in der Tabelle.
   const RUNDE_NAME_MAX = 60, RUNDE_PUNKTE_MAX = 400, RUNDEN_MAX = 30;
   // Die Strecke als Liste von [Breite, Länge]: nur endliche Zahlen im Erdbereich, auf fünf Nachkommastellen gerundet (etwa ein
@@ -1067,6 +1076,48 @@
       return ok === true;
     }
 
+    // ---------- Spontan und Treffs (schema-015, hinter SPONTAN_KONTO_SICHTBAR in app.js) ----------
+    // Ein Eintrag ist eine Gassirunde der eigenen Stadt, eine Art und ein Zeitfenster am heutigen Tag (Minuten seit Mitternacht, Zeit
+    // Deutschland). Gelesen wird über Funktionen des Servers; was er liefert, prüft die App trotzdem: nur heutiger Tag, nur nicht abgelaufen.
+    // Fehlt die Datei auf dem Server (Antwort 404), ist funktion false, und die App sagt ehrlich, dass es noch nicht geht.
+    const spontanArtOk = (art) => { if (!SPONTAN_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Bitte wähl Spontan oder Treff."); return art; };
+    const spontanZeit = () => berlinJetzt(jetzt());
+    const spontanZeile = (z, jetztB) => !!z && SPONTAN_ARTEN.includes(z.art) && SPONTAN_ORT.test(String(z.ort)) && z.tag === jetztB.tag
+      && Number.isInteger(z.beginn) && Number.isInteger(z.ende) && z.beginn >= 0 && z.ende <= 1439 && z.beginn < z.ende && z.ende > jetztB.minute;
+    async function spontanMeine() {
+      ich();
+      try {
+        const r = await rpc("spontan_meine");
+        const jb = spontanZeit();
+        return { funktion: true, liste: (Array.isArray(r) ? r : []).filter((z) => spontanZeile(z, jb)).map((z) => ({ art: z.art, ort: z.ort, beginn: z.beginn, ende: z.ende })) };
+      } catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
+    }
+    async function spontanLesen() {
+      ich();
+      try {
+        const r = await rpc("spontan_lesen");
+        const jb = spontanZeit();
+        return { funktion: true, liste: (Array.isArray(r) ? r : []).filter((z) => spontanZeile(z, jb) && UUID.test(String(z && z.von)))
+          .map((z) => ({ von: z.von, art: z.art, ort: z.ort, beginn: z.beginn, ende: z.ende })) };
+      } catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
+    }
+    // Beginn und Ende als Minuten seit Mitternacht; das Ende liegt nach dem Beginn und noch heute, und noch nicht hinter uns.
+    async function spontanSetzen(art, ort, beginn, ende) {
+      ich(); spontanArtOk(art);
+      if (!SPONTAN_ORT.test(String(ort))) throw new BackendFehler("ungueltig", "Bitte wähl eine Gassirunde aus deiner Stadt.");
+      if (!Number.isInteger(beginn) || !Number.isInteger(ende) || beginn < 0 || ende > 1439 || beginn >= ende) throw new BackendFehler("ungueltig", "Das Zeitfenster passt nicht: Es muss heute enden, nach dem Beginn.");
+      if (ende <= spontanZeit().minute) throw new BackendFehler("ungueltig", "Das Zeitfenster ist schon vorbei.");
+      try { await rpc("spontan_setzen", { p_art: art, p_ort: ort, p_beginn: beginn, p_ende: ende }); }
+      catch (e) { if (nichtDa(e)) throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); throw e; }
+      return true;
+    }
+    async function spontanZurueck(art) {
+      ich(); spontanArtOk(art);
+      try { await rpc("spontan_zurueck", { p_art: art }); }
+      catch (e) { if (nichtDa(e)) throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); throw e; }
+      return true;
+    }
+
     // ---------- Melden, Blockieren, Konto löschen (Apple 1.2 und 5.1.1) ----------
     async function melden(ueber, grund, freitext) {
       const id = ich(); uuidOk(ueber);
@@ -1160,6 +1211,7 @@
       runden, rundeSpeichern, rundeLoeschen,
       geteilteRunden, rundeTeilen, rundeZurueckziehen, bewerten, bewertungZurueckziehen, bewertungen,
       einkehrEintragen, einkehrZurueckziehen, einkehrLesen, inhaltMelden, autorSperren,
+      spontanMeine, spontanLesen, spontanSetzen, spontanZurueck,
       ortZahl, einchecken, auschecken, meinCheckin, gefahren, gefahrMelden, gefahrHinweis, gefahrZurueckziehen,
       melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, hundeChat, kaufPruefen,
     };
@@ -1173,6 +1225,7 @@
     hundeAbgleich, hundZuZeile, HUNDE_MAX, HUND_SPALTEN, RUNDE_NAME_MAX, RUNDE_PUNKTE_MAX, RUNDEN_MAX, runde5,
     BEWERTUNG_MIN, SATZ_MAX, GETEILTE_MAX, EINKEHR_NAME_MAX, EINKEHR_HINWEIS_MAX, EINKEHR_MAX, EINKEHR_ARTEN, KUERZEN_M, TEILEN_MIN_M,
     abstandM, laengeM, aufnahmeBereinigen, vereinfachen, freigabeKuerzen,
+    SPONTAN_ARTEN, SPONTAN_ORT, berlinJetzt,
     ORT_SCHLUESSEL, CHECKIN_ARTEN, CHECKIN_HUNDE_MAX, GEFAHR_ARTEN, GEFAHR_TAGE, GEFAHR_STELLE_MAX, GEFAHR_TEXT_MAX, gefahrGueltig,
     MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, GRUSS_MAX, grussBereinigt, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

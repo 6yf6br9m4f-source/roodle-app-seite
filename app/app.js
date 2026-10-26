@@ -110,6 +110,11 @@ const EIGENE_RUNDEN_SICHTBAR = false;
 // Info.plist stehen und die Datenschutzseite um Standort, Strecken, Bewertungen und Einkehrorte ergänzt sein. Aus fragt die App nie nach dem
 // Standort, zeigt weder Aufzeichnen noch geteilte Runden noch Bewertungen und schreibt nichts, auch nichts auf dem Gerät.
 const AUFZEICHNEN_SICHTBAR = false;
+// Spontan und Treffs über das Konto (Roadmap roodle, Entscheidung Felix und Laura; backend/schema-015-spontan-treffs.sql, www/konto.js `spontan`).
+// Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt sein. Ein Eintrag nennt eine Gassirunde der eigenen Stadt und ein Zeitfenster
+// heute, ist nur für Matches sichtbar, gilt höchstens bis Mitternacht und lässt sich zurücknehmen. Kein Standort, keine Live-Anwesenheit, keine Zähler.
+// Aus ist nichts davon zu sehen, und nichts wird gelesen oder geschrieben; der Weg ohne Konto (eigene Einträge auf dem Gerät) bleibt unverändert.
+const SPONTAN_KONTO_SICHTBAR = false;
 const VORMERK_URL = `https://${MARKE}-app.de/#vormerken`; // die Landingpage in site/, Abschnitt „vormerken“
 const TABS = GEGENUEBER ? ["entdecken", "matches", "chats", "community", "profil"]
   : REITER_LEER ? ["community", "entdecken", "matches", "chats", "profil"] : ["community", "profil"];
@@ -5397,6 +5402,18 @@ function eigenBlatt(art) {
     fokusNach(`[data-eintragen="${art}"]`, "Eingetragen. Der Eintrag liegt nur auf diesem Gerät.");
   };
 }
+// Spontan und Treffs über das Konto (nur mit SPONTAN_KONTO_SICHTBAR und Anmeldung): über dem Gerät-Eintrag steht eine Fläche aus konto.js.
+// Aus oder ohne Konto entsteht hier nichts, nicht einmal ein leeres Element.
+const spontanAusKonto = () => (SPONTAN_KONTO_SICHTBAR && window.ROODLE_KONTO && window.ROODLE_KONTO.spontan && window.ROODLE_KONTO.spontan.aktiv() ? window.ROODLE_KONTO.spontan : null);
+function spontanKontoSektion(art) {
+  const sp = spontanAusKonto();
+  const sek = document.createDocumentFragment();
+  if (!sp) return sek;
+  const k = el(`<section data-spontan-platz="${art}" style="margin-bottom:13px"></section>`);
+  sp.einsetzen(k, art);
+  sek.appendChild(k);
+  return sek;
+}
 // Packt die fertige Rundenseite in das Feld „Runden“ und stellt Spontan und Treffs daneben.
 function reiterLeerUmhuellen(m) {
   const NAMEN = { runden: "Runden", spontan: "Spontan", treffs: "Treffs", dogwalker: "Dogwalker", schulen: "Anlaufstellen", ratgeber: "Ratgeber" };
@@ -5409,8 +5426,10 @@ function reiterLeerUmhuellen(m) {
     treffs: el(`<div class="reiterfeld" role="tabpanel" id="feld-treffs" aria-labelledby="reiter-treffs"></div>`),
   };
   while (m.firstChild) felder.runden.appendChild(m.firstChild);
+  felder.spontan.appendChild(spontanKontoSektion("spontan"));
   felder.spontan.appendChild(eigeneSektion("spontan"));
   felder.spontan.appendChild(leererReiter("spontan"));
+  felder.treffs.appendChild(spontanKontoSektion("treff"));
   felder.treffs.appendChild(eigeneSektion("treffs"));
   felder.treffs.appendChild(leererReiter("treffs"));
   if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());

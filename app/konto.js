@@ -1183,6 +1183,124 @@
     return { aktiv, einsetzen };
   })();
 
+  // ---------- Spontan und Treffs über das Konto (schema-015) ----------
+  // Nur mit SPONTAN_KONTO_SICHTBAR in app.js (heute aus) und einer Anmeldung. Ein Eintrag ist eine Gassirunde der eigenen Stadt und ein Zeitfenster
+  // heute: kein Standort, kein Freitext, keine Live-Anwesenheit. Sichtbar nur für Matches, gültig höchstens bis Mitternacht, jederzeit zurückzunehmen.
+  // Kein Zähler, keine Hinweise an andere, kein Aufruf zum Mitmachen. Fehlt die Datei auf dem Server (404), sagt die Fläche ruhig, dass es noch nicht geht.
+  const SPONTAN = (() => {
+    const aktiv = () => typeof SPONTAN_KONTO_SICHTBAR !== "undefined" && SPONTAN_KONTO_SICHTBAR === true && api.angemeldet();
+    const zwei = (n) => String(n).padStart(2, "0");
+    const uhr = (min) => `${zwei(Math.floor(min / 60))}:${zwei(min % 60)}`;
+    // Die Gassirunden der eigenen Stadt mit dem Schlüssel, den der Server kennt (wie ortSchluessel in app.js).
+    function runden() {
+      const liste = typeof gassiRouten === "function" ? gassiRouten() : [];
+      const aus = [];
+      for (const r of liste) {
+        const k = typeof ortSchluessel === "function" ? ortSchluessel("runde", r.key) : null;
+        if (k && !aus.some((x) => x.schluessel === k)) aus.push({ schluessel: k, name: String((typeof ortsName === "function" ? ortsName(r) : r.name) || "").trim() || r.name });
+      }
+      return aus.sort((x, y) => x.name.localeCompare(y.name, "de"));
+    }
+    function einsetzen(slot, art) {
+      if (art !== "spontan" && art !== "treff") return;
+      const spontan = art === "spontan";
+      const lauf = { mein: null, andere: [], namen: new Map(), funktion: null, fehler: "", status: "", laeuft: false };
+      const orte = runden();
+      const nameZu = (schluessel) => (orte.find((o) => o.schluessel === schluessel) || {}).name || "";
+      slot.setAttribute("data-spontan-konto", art);
+      const zeichnen = () => {
+        let h = `<h2 class="caps" style="margin:0 0 4px">${spontan ? "Spontan, mit Konto" : "Treffs, mit Konto"}</h2>`;
+        if (lauf.funktion === false) {
+          h += `<p class="klein" data-spontan-nicht style="margin:0">Das geht noch nicht. Es schaltet sich frei, sobald die Datenbank dafür vorbereitet ist.</p>`;
+        } else {
+          h += `<p class="klein" style="margin:0 0 8px">${spontan ? "Sag deinen Matches, wo ihr euch gleich treffen könnt." : "Sag deinen Matches, wo ihr euch heute treffen könnt."} Nur deine Matches sehen den Eintrag. Er nennt eine Gassirunde und ein Zeitfenster, keinen Standort, und gilt höchstens bis Mitternacht. Du kannst ihn jederzeit zurücknehmen.</p>`;
+          if (lauf.funktion === null) h += `<p class="klein" style="margin:0">Wird geladen …</p>`;
+          else {
+            if (lauf.mein) {
+              h += `<div class="card" data-spontan-mein style="padding:12px;margin:0 0 8px"><p style="margin:0;font-size:0.9375rem"><b>${esc(nameZu(lauf.mein.ort) || "Eine Runde in deiner Stadt")}</b></p>
+                <p class="klein" style="margin:3px 0 0">Von ${uhr(lauf.mein.beginn)} bis ${uhr(lauf.mein.ende)} Uhr. Nur deine Matches sehen das.</p>
+                <button type="button" class="btn btn-ghost" data-spontan-zurueck style="width:100%;margin-top:8px;min-height:44px" ${lauf.laeuft ? "disabled" : ""}>Zurücknehmen</button></div>`;
+            } else if (!orte.length) {
+              h += `<p class="klein" data-spontan-keine-runde style="margin:0 0 8px">Für deine Stadt gibt es noch keine Gassirunden, die du eintragen kannst.</p>`;
+            } else {
+              h += `<form data-spontan-form style="margin:0 0 8px">
+                <label class="klein" for="sp-ort-${art}" style="display:block;margin:0 0 3px">Gassirunde</label>
+                <select id="sp-ort-${art}" data-spontan-ort style="width:100%;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge);box-sizing:border-box">${orte.map((o) => `<option value="${esc(o.schluessel)}">${esc(o.name)}</option>`).join("")}</select>
+                <label class="klein" for="sp-von-${art}" style="display:block;margin:8px 0 3px">Von</label>
+                <select id="sp-von-${art}" data-spontan-von style="width:100%;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge);box-sizing:border-box"></select>
+                <label class="klein" for="sp-bis-${art}" style="display:block;margin:8px 0 3px">Bis</label>
+                <select id="sp-bis-${art}" data-spontan-bis style="width:100%;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge);box-sizing:border-box"></select>
+                <button type="submit" class="btn btn-sun" data-spontan-senden style="width:100%;margin-top:10px;min-height:44px" ${lauf.laeuft ? "disabled" : ""}>Eintragen</button></form>`;
+            }
+            h += `<p class="caps" style="margin:10px 0 3px">Von deinen Matches</p>`;
+            const sicht = lauf.andere.filter((e) => e.art === art && nameZu(e.ort));
+            if (!sicht.length) h += `<p class="klein" data-spontan-leer style="margin:0">Heute hat niemand aus deinen Matches etwas eingetragen.</p>`;
+            for (const e of sicht) {
+              h += `<div class="card" data-spontan-eintrag style="padding:12px;margin:0 0 8px"><p style="margin:0;font-size:0.9375rem"><b>${esc(lauf.namen.get(e.von) || "Ein Match")}</b>: ${esc(nameZu(e.ort))}</p>
+                <p class="klein" style="margin:3px 0 0">Von ${uhr(e.beginn)} bis ${uhr(e.ende)} Uhr. Zusagen oder absagen musst du nicht. Magst du hin, schlag im Chat einen Treff vor.</p></div>`;
+            }
+          }
+        }
+        if (lauf.fehler) h += `<p class="fehler" role="alert" data-spontan-fehler style="margin:8px 0 0">${esc(lauf.fehler)}</p>`;
+        if (lauf.status) h += `<p class="klein" role="status" data-spontan-status style="margin:8px 0 0">${esc(lauf.status)}</p>`;
+        slot.innerHTML = h;
+        zeitenFuellen();
+      };
+      // Beginn: jetzt und die folgenden Viertelstunden; Ende: nach dem Beginn, bis 23:59 Uhr.
+      function zeitenFuellen() {
+        const von = slot.querySelector("[data-spontan-von]"), bis = slot.querySelector("[data-spontan-bis]");
+        if (!von || !bis) return;
+        const jetzt = B.berlinJetzt(Date.now()).minute;
+        const viertel = [];
+        for (let m = Math.ceil((jetzt + 1) / 15) * 15; m <= 23 * 60 + 30; m += 15) viertel.push(m);
+        const beginne = [jetzt, ...viertel.filter((m) => m > jetzt)];
+        von.innerHTML = beginne.map((m, i) => `<option value="${m}">${i === 0 ? `Jetzt (${uhr(m)})` : uhr(m)}</option>`).join("");
+        if (!spontan && beginne.length > 1) von.value = String(beginne[1]);
+        const endenFuellen = () => {
+          const b = Number(von.value);
+          const enden = [];
+          for (let m = Math.floor(b / 15) * 15 + 15; m <= 23 * 60 + 45; m += 15) if (m > b) enden.push(m);
+          enden.push(1439);
+          const unter = enden.find((m) => m >= b + 60) || enden[enden.length - 1];
+          bis.innerHTML = enden.map((m) => `<option value="${m}">${m === 1439 ? "23:59" : uhr(m)}</option>`).join("");
+          bis.value = String(unter);
+        };
+        von.onchange = endenFuellen; endenFuellen();
+      }
+      async function laden() {
+        try {
+          const [m, a, ms] = await Promise.all([api.spontanMeine(), api.spontanLesen(), api.matches().catch(() => ({ daten: [] }))]);
+          if (!m.funktion || !a.funktion) { lauf.funktion = false; lauf.mein = null; lauf.andere = []; }
+          else {
+            lauf.funktion = true; lauf.mein = m.liste.find((e) => e.art === art) || null; lauf.andere = a.liste;
+            lauf.namen = new Map(((ms && ms.daten) || []).filter((x) => x.partner).map((x) => [x.partner.id, [x.partner.name, x.partner.hund].filter(Boolean).join(" & ")]));
+          }
+        } catch (e) { lauf.fehler = fehlerText(e); if (lauf.funktion === null) lauf.funktion = true; }
+        zeichnen();
+      }
+      const ausfuehren = async (f, text) => {
+        if (lauf.laeuft) return;
+        lauf.laeuft = true; lauf.fehler = ""; lauf.status = ""; zeichnen();
+        try { await f(); lauf.status = text; } catch (e) { lauf.fehler = fehlerText(e); }
+        lauf.laeuft = false;
+        await laden();
+        if (lauf.status && !lauf.fehler) hinweis(lauf.status);
+      };
+      slot.addEventListener("submit", (ev) => {
+        const f = ev.target.closest("[data-spontan-form]"); if (!f) return;
+        ev.preventDefault();
+        const ort = f.querySelector("[data-spontan-ort]").value, von = Number(f.querySelector("[data-spontan-von]").value), bis = Number(f.querySelector("[data-spontan-bis]").value);
+        ausfuehren(() => api.spontanSetzen(art, ort, von, bis), "Eingetragen. Nur deine Matches sehen das.");
+      });
+      slot.addEventListener("click", (ev) => {
+        const t = ev.target.closest("[data-spontan-zurueck]"); if (!t || t.disabled) return;
+        ausfuehren(() => api.spontanZurueck(art), "Zurückgenommen.");
+      });
+      zeichnen(); laden();
+    }
+    return { aktiv, einsetzen };
+  })();
+
   // ---------- Eigene Gassirunden (schema-013, dritter roodle-plus-Vorteil) ----------
   // Nur mit EIGENE_RUNDEN_SICHTBAR in app.js (heute aus) und einer Anmeldung. Gespeichert werden Name und Strecke einer Runde, die die Karte
   // schon kennt: kein Standort, kein Verlauf, kein Zähler, keine Erinnerung, kein Teilen. Speichern darf nur, wer roodle plus hat (der Server
@@ -1695,7 +1813,7 @@
     return { aktiv, karte, sektion };
   })();
 
-  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE, runden: RUNDEN, aufzeichnen: AUFZ };
+  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE, spontan: SPONTAN, runden: RUNDEN, aufzeichnen: AUFZ };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.
