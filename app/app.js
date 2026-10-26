@@ -91,6 +91,16 @@ const WUFF_RUHIG_TEXT = "Wuffs findest du im Entdecken-Reiter. Sende eins, wenn 
 const wuffKachelRuhig = () => `<div class="wuff-kachel wuff-ruhig" role="status"><span class="wuff-text">${WUFF_RUHIG_TEXT}</span></div>`;
 // Der Konto-Weg (www/konto.js) liest die ruhige Fassung hier; null heißt: bisherige Kachel.
 window.WUFF_RUHIG = WUFF_KACHEL_RUHIG ? wuffKachelRuhig : null;
+// Mitteilungen aufs Handy, nur zum Einschalten (Roadmap roodle, Entscheidung Felix und Laura). Aus, bis beide ihn umlegen. Vorbereitet sind
+// nur der Schalter, die Zustimmung (S.mitteilungen, nie vorbelegt) und der Text; versendet wird nichts, es gibt weder Schlüssel noch Apple-Anbindung.
+// Erlaubt sind genau zwei Anlässe: eine Antwort in einem eigenen Chat und eine Antwort auf einen eigenen Treff. Der Text sagt nur, dass etwas
+// Neues da ist: kein Name, kein Nachrichteninhalt, keine Zahl am App-Symbol, keine Erinnerung, kein Lockruf.
+const MITTEILUNGEN_ERLAUBT = false;
+const MITTEILUNG_TEXTE = { "chat-antwort": "Neue Antwort in einem deiner Chats.", "treff-antwort": "Neue Antwort auf deinen Treff." };
+/** Text der Mitteilung zu einem Anlass; für jeden anderen Anlass null. */
+function mitteilungsText(anlass) { return typeof anlass === "string" && Object.hasOwn(MITTEILUNG_TEXTE, anlass) ? MITTEILUNG_TEXTE[anlass] : null; }
+/** Die eine Entscheidungsstelle vor jedem späteren Versand: Text nur mit Schalter UND ausdrücklicher Zustimmung, sonst null (nichts senden). */
+function mitteilungFuer(anlass) { return MITTEILUNGEN_ERLAUBT && S.mitteilungen === true ? mitteilungsText(anlass) : null; }
 // Eigene Gassirunden speichern, dritter roodle-plus-Vorteil (Roadmap roodle; backend/schema-013-eigene-runden.sql, www/konto.js `runden`).
 // Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt und die Datenschutzseite um Name und Strecke gespeicherter Runden
 // ergänzt sein. Aus ist weder „Meine Runden“ im Profil noch „Runde speichern“ an der Karte zu sehen, und nichts wird geschrieben.
@@ -866,6 +876,8 @@ if ("aktiverHund" in S && !(typeof S.aktiverHund === "string" && (S.weitereHunde
 if ("weitereHunde" in S && !S.weitereHunde.length) delete S.weitereHunde;
 // Aufgezeichnete Runden auf dem Gerät (S.aufnahmen, nur mit AUFZEICHNEN_SICHTBAR in konto.js angelegt): { id, name, am (ISO), minuten, punkte [[Breite, Länge]],
 // geteilt (Kennung auf dem Server oder fehlt) }. Es entsteht nie ein Schlüssel, der nicht schon da ist; Kaputtes fliegt raus, höchstens 30.
+// Zustimmung zu Mitteilungen: gilt nur als ausdrückliches true, alles andere (auch ein fremder Wert) heißt keine Zustimmung und den Schlüssel gibt es dann nicht.
+if ("mitteilungen" in S && S.mitteilungen !== true) delete S.mitteilungen;
 if ("aufnahmen" in S) {
   S.aufnahmen = Array.isArray(S.aufnahmen)
     ? S.aufnahmen.filter((r) => r && typeof r === "object" && typeof r.id === "string" && typeof r.name === "string" && Array.isArray(r.punkte) && r.punkte.length >= 2
@@ -6077,6 +6089,21 @@ function zeigeProfil() {
     const z = el(`<button type="button" class="zeile" style="width:100%;background:none;border:0;border-bottom:1px solid var(--edge);font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>${esc(t)}</b><span>${esc(s)}</span></div><span aria-hidden="true">›</span></button>`);
     z.onclick = fn; liste.appendChild(z);
   });
+  // Mitteilungen: eigener Punkt, nur wo es Chats und Treffs gibt. Ohne Schalter steht er da, ist aber nicht bedienbar und verspricht nichts.
+  if (GEGENUEBER) {
+    const mAn = MITTEILUNGEN_ERLAUBT && S.mitteilungen === true;
+    const mk = el(`<section class="card" id="mitteilungen" style="padding:12px 16px;margin-top:13px">
+      <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="mitt-schalter" ${MITTEILUNGEN_ERLAUBT ? "" : "disabled"} ${mAn ? "checked" : ""}><b>Mitteilungen</b></label>
+      <p class="klein" id="mitt-text" style="margin:6px 0 0">${MITTEILUNGEN_ERLAUBT
+        ? "Aus, bis du sie einschaltest. Es meldet sich nur eine Antwort in deinen Chats oder auf deinen Treff, ohne Namen, ohne Nachrichteninhalt, ohne Zahl am App-Symbol."
+        : "Noch nicht verfügbar. Später gibt es hier einen Schalter, der aus bleibt, bis du ihn einschaltest. Heute sendet ${MARKE} nichts."}</p></section>`);
+    m.appendChild(mk);
+    mk.querySelector("#mitt-schalter").onchange = (e) => {
+      if (!MITTEILUNGEN_ERLAUBT) { e.target.checked = false; return; }
+      if (e.target.checked) S.mitteilungen = e.target.checked === true; else delete S.mitteilungen;
+      sichern();
+    };
+  }
   // „Über roodle" in vier Aufklappern (16.10.2026, UX-Durchsicht: rund 150 Wörter am Stück).
   // Zu sind sie eine Zeile hoch, offen steht derselbe Text wie vorher. Die Aussagen sind unverändert.
   m.appendChild(el(`<section class="card" style="padding:12px 16px;margin-top:13px">
