@@ -1182,7 +1182,121 @@
     return { aktiv, einsetzen };
   })();
 
-  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE };
+  // ---------- Eigene Gassirunden (schema-013, dritter roodle-plus-Vorteil) ----------
+  // Nur mit EIGENE_RUNDEN_SICHTBAR in app.js (heute aus) und einer Anmeldung. Gespeichert werden Name und Strecke einer Runde, die die Karte
+  // schon kennt: kein Standort, kein Verlauf, kein Zähler, keine Erinnerung, kein Teilen. Speichern darf nur, wer roodle plus hat (der Server
+  // prüft es mit hat_plus()); Ansehen und Löschen bleiben immer möglich. Fehlt die Tabelle, verschwindet beides still.
+  const RUNDEN = (() => {
+    const aktiv = () => typeof EIGENE_RUNDEN_SICHTBAR !== "undefined" && EIGENE_RUNDEN_SICHTBAR === true && api.angemeldet();
+    const marke = typeof MARKE !== "undefined" ? MARKE : "roodle";
+    const plusAktiv = async () => {
+      const P = window.ROODLE_PREMIUM;
+      if (!P || typeof P.status !== "function") return false;
+      try { if (typeof P.aktualisieren === "function") await P.aktualisieren(); } catch (e) { /* bleibt beim letzten Stand */ }
+      return !!P.status().aktiv;
+    };
+    const EINLADUNG = `Eigene Runden zu speichern gehört zu ${marke} plus. Mehr dazu findest du im Profil.`;
+    // Länge nach Haversine, nur zur Anzeige im Blatt.
+    const km = (p) => {
+      let s = 0; const R = 6371, rad = Math.PI / 180;
+      for (let i = 1; i < p.length; i++) {
+        const dLa = (p[i][0] - p[i - 1][0]) * rad, dLo = (p[i][1] - p[i - 1][1]) * rad;
+        const x = Math.sin(dLa / 2) ** 2 + Math.cos(p[i - 1][0] * rad) * Math.cos(p[i][0] * rad) * Math.sin(dLo / 2) ** 2;
+        s += 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
+      }
+      return s;
+    };
+    function svg(punkte) {
+      const W = 300, H = 220, rand = 14;
+      const la = punkte.map((p) => p[0]), lo = punkte.map((p) => p[1]);
+      const minLa = Math.min(...la), maxLa = Math.max(...la), minLo = Math.min(...lo), maxLo = Math.max(...lo);
+      const f = Math.cos(((minLa + maxLa) / 2) * Math.PI / 180);
+      const bx = Math.max((maxLo - minLo) * f, 1e-9), by = Math.max(maxLa - minLa, 1e-9);
+      const s = Math.min((W - 2 * rand) / bx, (H - 2 * rand) / by);
+      const ox = (W - bx * s) / 2, oy = (H - by * s) / 2;
+      const xy = punkte.map((p) => [ox + (p[1] - minLo) * f * s, oy + (maxLa - p[0]) * s].map((n) => Math.round(n * 10) / 10));
+      return `<svg data-runde-svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Strecke der Runde" style="width:100%;height:auto;background:var(--cream,#FFF6E1);border-radius:12px">
+        <polyline points="${xy.map((q) => q.join(",")).join(" ")}" fill="none" stroke="#1B8D5E" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="${xy[0][0]}" cy="${xy[0][1]}" r="5" fill="#231F77"/></svg>`;
+    }
+    function ansehen(r) {
+      const o = blatt(r.name, `<div data-runde-blatt>${svg(r.punkte)}
+        <p class="klein" style="margin:8px 0 0">Etwa ${(Math.round(km(r.punkte) * 10) / 10).toLocaleString("de-DE")} km. Der Punkt ist der Start. Das ist nur die gespeicherte Strecke, kein Standort.</p>
+        <div class="aktionen"><button type="button" class="btn btn-ghost" data-runde-zu>Schließen</button></div></div>`);
+      o.querySelector("[data-runde-zu]").onclick = () => o.remove();
+    }
+    // Die Karte „Meine Runden“ im Profil.
+    function karte() {
+      const k = el(`<section class="card" id="runden-karte" data-runden style="padding:12px 16px;margin-top:13px" aria-label="Meine Runden"></section>`);
+      let stand = null, plus = false, fehler = "";
+      const zeichnen = () => {
+        let h = `<p class="caps" style="margin-bottom:2px">Meine Runden</p>`;
+        if (!stand) h += `<p class="klein" style="margin:0">Wird geladen …</p>`;
+        else {
+          h += `<p class="klein" style="margin:0 0 6px">Runden, die du selbst gespeichert hast: nur Name und Strecke, nur für dich sichtbar. ${esc(marke)} speichert keinen Standort und keinen Verlauf.</p>`;
+          if (!stand.liste.length) h += `<p class="klein" data-runden-leer style="margin:0">${plus ? "Noch keine Runde gespeichert. In der Community findest du an jeder Gassirunde den Knopf „Runde speichern“." : esc(EINLADUNG)}</p>`;
+          for (const r of stand.liste) {
+            h += `<div data-runde="${esc(r.id)}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--edge)">
+              <b style="flex:1 1 140px;min-width:0;overflow-wrap:anywhere">${esc(r.name)}</b>
+              <button type="button" class="chip" data-runde-ansehen="${esc(r.id)}" style="min-height:44px;margin:0">Ansehen</button>
+              <button type="button" class="chip" data-runde-loeschen="${esc(r.id)}" style="min-height:44px;margin:0">Löschen</button></div>`;
+          }
+        }
+        if (fehler) h += `<p class="fehler" role="alert" data-runden-fehler style="margin:8px 0 0">${esc(fehler)}</p>`;
+        k.innerHTML = h;
+      };
+      async function laden() {
+        try {
+          const [r, p] = await Promise.all([api.runden(), plusAktiv()]);
+          if (!r.tabelle) { k.hidden = true; k.innerHTML = ""; return; }
+          stand = r; plus = p; fehler = "";
+        } catch (e) { stand = stand || { tabelle: true, liste: [] }; fehler = fehlerText(e); }
+        zeichnen();
+      }
+      zeichnen(); laden();
+      k.addEventListener("click", async (ev) => {
+        const t = ev.target.closest("button"); if (!t || t.disabled) return;
+        const a = t.getAttribute("data-runde-ansehen"), l = t.getAttribute("data-runde-loeschen");
+        const r = stand && stand.liste.find((x) => x.id === (a || l));
+        if (!r) return;
+        if (a) return ansehen(r);
+        if (typeof confirm === "function" && !confirm(`Die Runde „${r.name}“ aus deinem Konto löschen?`)) return;
+        t.disabled = true;
+        try { await api.rundeLoeschen(r.id); hinweis("Runde gelöscht."); } catch (e) { fehler = fehlerText(e); zeichnen(); return; }
+        laden();
+      });
+      return k;
+    }
+    // Der Knopf „Runde speichern“ an einer Gassirunde (app.js setzt den Platz und gibt Name und Strecke mit).
+    function knopf(slot, runde) {
+      slot.innerHTML = `<div style="margin-top:9px"><button type="button" class="btn btn-ghost" data-runde-speichern style="width:100%;min-height:44px">Runde speichern</button>
+        <p class="klein" role="status" data-runde-status style="margin:6px 0 0" hidden></p></div>`;
+      const status = slot.querySelector("[data-runde-status]");
+      const sagen = (t) => { status.textContent = t; status.hidden = !t; };
+      slot.querySelector("[data-runde-speichern]").onclick = async (ev) => {
+        const b = ev.currentTarget; b.disabled = true; sagen("");
+        const hat = await plusAktiv();
+        b.disabled = false;
+        if (!hat) { sagen(EINLADUNG); return; }
+        const o = blatt("Runde speichern", `<div class="feld" style="margin-bottom:0"><label for="ru-name">Name der Runde</label>
+          <input id="ru-name" type="text" maxlength="${B.RUNDE_NAME_MAX}" value="${esc(String(runde.name || "").slice(0, B.RUNDE_NAME_MAX))}"></div>
+          <p class="klein" style="margin:8px 0 0">Gespeichert werden nur der Name und die Strecke dieser Runde, nur für dich sichtbar.</p>
+          <p class="fehler" id="ru-fehler" role="alert" style="display:none"></p>
+          <div class="aktionen"><button type="button" class="btn btn-ghost" data-ru-zu>Abbrechen</button><button type="button" class="btn btn-sun" data-ru-ok>Speichern</button></div>`);
+        const fehl = (t) => { const f = o.querySelector("#ru-fehler"); f.textContent = t; f.style.display = t ? "" : "none"; };
+        o.querySelector("[data-ru-zu]").onclick = () => o.remove();
+        const ok = o.querySelector("[data-ru-ok]");
+        ok.onclick = async () => {
+          ok.disabled = true; fehl("");
+          try { await api.rundeSpeichern(o.querySelector("#ru-name").value, runde.punkte); o.remove(); sagen("Gespeichert. Du findest die Runde im Profil unter „Meine Runden“."); hinweis("Runde gespeichert."); }
+          catch (e) { fehl(fehlerText(e)); ok.disabled = false; }
+        };
+      };
+    }
+    return { aktiv, karte, knopf };
+  })();
+
+  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE, runden: RUNDEN };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.

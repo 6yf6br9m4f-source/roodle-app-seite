@@ -32,7 +32,20 @@
   const CHECKIN_HUNDE_MAX = 5;
   const GEFAHR_ARTEN = ["giftkoeder", "scherben", "weidetiere_wild", "blaualgen", "sonstiges"];
   const GEFAHR_TAGE = 14, GEFAHR_STELLE_MAX = 60, GEFAHR_TEXT_MAX = 140;
-  const FOTO_PFAD = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
+  // Eigene Gassirunden (schema-013, hinter EIGENE_RUNDEN_SICHTBAR in app.js): nur Name und Strecke, Grenzen wie in der Tabelle.
+  const RUNDE_NAME_MAX = 60, RUNDE_PUNKTE_MAX = 400, RUNDEN_MAX = 30;
+  // Die Strecke als Liste von [Breite, Länge]: nur endliche Zahlen im Erdbereich, auf fünf Nachkommastellen gerundet (etwa ein
+  // Meter), bei mehr als RUNDE_PUNKTE_MAX gleichmäßig ausgedünnt (Anfang und Ende bleiben). Weniger als zwei Punkte sind keine Strecke.
+  // Gibt null zurück, wenn etwas nicht passt, nie eine halbe Strecke.
+  function runde5(punkte) {
+    if (!Array.isArray(punkte) || punkte.length < 2) return null;
+    const ok = punkte.every((p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
+    if (!ok) return null;
+    let l = punkte;
+    if (l.length > RUNDE_PUNKTE_MAX) l = Array.from({ length: RUNDE_PUNKTE_MAX }, (_, i) => punkte[Math.round(i * (punkte.length - 1) / (RUNDE_PUNKTE_MAX - 1))]);
+    return l.map((p) => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]);
+  }
+  const FOTO_PFAD =/^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
   // Dieselben Listen wie in app.js und im Schema (check-Bedingungen in backend/schema.sql).
   const ERLAUBT = {
     groesse: ["klein", "mittel", "gross", "sehr_gross"],
@@ -847,6 +860,40 @@
     }
     async function gefahrZurueckziehen(id) { ich(); uuidOk(id); await rpc("gefahr_zurueckziehen", { p_id: id }); return true; }
 
+    // ---------- Eigene Gassirunden (schema-013) ----------
+    // Fehlt die Tabelle, antwortet die Datenbank beim Lesen mit 404 oder 400; dann ist tabelle false und die App zeigt nichts davon.
+    // Gespeichert wird nur Name und Strecke. Dass nur plus anlegen darf, entscheidet der Server (403); die App sagt es dann ehrlich.
+    async function runden() {
+      const id = ich();
+      try {
+        const rows = await rest("GET", "eigene_runden", { query: { konto_id: "eq." + id, select: "id,name,punkte,angelegt", order: "angelegt.asc" } });
+        const liste = (Array.isArray(rows) ? rows : []).filter((z) => z && UUID.test(String(z.id))).map((z) => ({ id: z.id, name: text(z.name, RUNDE_NAME_MAX), punkte: runde5(z.punkte), angelegt: z.angelegt }))
+          .filter((z) => z.name && z.punkte);
+        return { tabelle: true, liste };
+      } catch (e) {
+        if (e instanceof BackendFehler && e.art === "ungueltig" && (e.status === 400 || e.status === 404)) return { tabelle: false, liste: [] };
+        throw e;
+      }
+    }
+    async function rundeSpeichern(name, punkte) {
+      const id = ich();
+      const n = text(String(name == null ? "" : name).replace(/\s+/g, " "), RUNDE_NAME_MAX), p = runde5(punkte);
+      if (!n) throw new BackendFehler("ungueltig", "Bitte gib der Runde einen Namen.");
+      if (!p) throw new BackendFehler("ungueltig", "Diese Runde hat keine gültige Strecke.");
+      try { await rest("POST", "eigene_runden", { body: { konto_id: id, name: n, punkte: p }, kopf: { Prefer: "return=minimal" } }); }
+      catch (e) {
+        if (e instanceof BackendFehler && e.status === 403) throw new BackendFehler("abgelehnt", `Speichern geht nur mit ${typeof MARKE !== "undefined" ? MARKE : "roodle"} plus und bis zu ${RUNDEN_MAX} Runden.`, 403);
+        if (e instanceof BackendFehler && e.status === 404) throw new BackendFehler("ungueltig", "Das Speichern ist noch nicht verfügbar.", 404);
+        throw e;
+      }
+      return true;
+    }
+    async function rundeLoeschen(rid) {
+      const id = ich(); uuidOk(rid);
+      await rest("DELETE", "eigene_runden", { query: { id: "eq." + rid, konto_id: "eq." + id } });
+      return true;
+    }
+
     // ---------- Melden, Blockieren, Konto löschen (Apple 1.2 und 5.1.1) ----------
     async function melden(ueber, grund, freitext) {
       const id = ich(); uuidOk(ueber);
@@ -937,6 +984,7 @@
       entdecken, wuffen, grussMoeglich, matchGruesse, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
       matches, nachrichten, senden, live, gelesenSetzen, gelesenBis,
       vormerkungen, vormerken, vormerkungZuruecknehmen,
+      runden, rundeSpeichern, rundeLoeschen,
       ortZahl, einchecken, auschecken, meinCheckin, gefahren, gefahrMelden, gefahrHinweis, gefahrZurueckziehen,
       melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, hundeChat, kaufPruefen,
     };
@@ -947,7 +995,7 @@
   const ANMELDE_GUELTIG = "1 Stunde";
 
   const api = { erzeuge, BackendFehler, ANMELDE_GUELTIG, profilZuZeile, profilAbweichung, profilProbleme, zeileZuProfil, schluesselErlaubt, urlErlaubt,
-    hundeAbgleich, hundZuZeile, HUNDE_MAX, HUND_SPALTEN,
+    hundeAbgleich, hundZuZeile, HUNDE_MAX, HUND_SPALTEN, RUNDE_NAME_MAX, RUNDE_PUNKTE_MAX, RUNDEN_MAX, runde5,
     ORT_SCHLUESSEL, CHECKIN_ARTEN, CHECKIN_HUNDE_MAX, GEFAHR_ARTEN, GEFAHR_TAGE, GEFAHR_STELLE_MAX, GEFAHR_TEXT_MAX, gefahrGueltig,
     MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, GRUSS_MAX, grussBereinigt, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

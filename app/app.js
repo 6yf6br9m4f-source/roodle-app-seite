@@ -81,6 +81,10 @@ const PREMIUM_SICHTBAR = false;
 // Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt und der Absatz zu gespeicherten Hunden in der Datenschutzseite ergänzt
 // sein. Aus verhält sich alles wie vorher, im Speicher des Geräts entsteht nichts Neues. Der erste Hund bleibt im Profil.
 const HUNDE_IM_KONTO = false;
+// Eigene Gassirunden speichern, dritter roodle-plus-Vorteil (Roadmap roodle; backend/schema-013-eigene-runden.sql, www/konto.js `runden`).
+// Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt und die Datenschutzseite um Name und Strecke gespeicherter Runden
+// ergänzt sein. Aus ist weder „Meine Runden“ im Profil noch „Runde speichern“ an der Karte zu sehen, und nichts wird geschrieben.
+const EIGENE_RUNDEN_SICHTBAR = false;
 const VORMERK_URL = `https://${MARKE}-app.de/#vormerken`; // die Landingpage in site/, Abschnitt „vormerken“
 const TABS = GEGENUEBER ? ["entdecken", "matches", "chats", "community", "profil"]
   : REITER_LEER ? ["community", "entdecken", "matches", "chats", "profil"] : ["community", "profil"];
@@ -4437,6 +4441,7 @@ function gassiSektion() {
         </details>
         ${highlightsBlock(r)}
         ${ortSlot("runde", r.key, r.name, false)}
+        ${rundenSlot(r)}
       </div>
       ${gassiPlanZeit
         ? `<button class="btn btn-sun" style="width:100%;margin-top:11px" id="gassi-vormerken">Für ${esc(L(GASSI_ZEITEN, gassiPlanZeit))} vormerken</button>
@@ -4495,6 +4500,7 @@ function gassiSektion() {
     function stapelZeichnen(fokusAuf) {
       stapelEl.innerHTML = stapelHTML();
       ortSlotsEinsetzen(stapelEl);
+      rundenSlotsEinsetzen(stapelEl);
       stapelEl.querySelectorAll("[data-stapel]").forEach((b) => b.onclick = () => blaettern(b.dataset.stapel === "weiter" ? 1 : -1));
       const karte = stapelEl.querySelector("[data-stapel-karte]");
       // Wisch: deutlich mehr seitwärts als senkrecht. touch-action:pan-y (CSS) lässt das Scrollen nach
@@ -5756,6 +5762,22 @@ function ortSlotsEinsetzen(wurzel) {
     o.einsetzen(s, { ort: s.dataset.ort, name: s.dataset.ortName, checkin: s.hasAttribute("data-ort-checkin-an") });
   });
 }
+// Eigene Runden (nur mit EIGENE_RUNDEN_SICHTBAR und Konto): app.js setzt unter jeder Gassirunde den Platz, der Knopf kommt aus konto.js.
+// Die Strecke ist die Linie der Karte (r.punkte); der Platz trägt nur den Schlüssel der Runde, die Punkte holt rundenSlotsEinsetzen aus der Runde.
+const rundenAusKonto = () => (EIGENE_RUNDEN_SICHTBAR && window.ROODLE_KONTO && window.ROODLE_KONTO.runden && window.ROODLE_KONTO.runden.aktiv() ? window.ROODLE_KONTO.runden : null);
+function rundenSlot(r) {
+  return rundenAusKonto() && r && Array.isArray(r.punkte) && r.punkte.length >= 2 ? `<div data-runde-platz="${esc(r.key)}"></div>` : "";
+}
+function rundenSlotsEinsetzen(wurzel) {
+  const o = rundenAusKonto();
+  if (!o || !wurzel) return;
+  wurzel.querySelectorAll("[data-runde-platz]").forEach((s) => {
+    if (s.dataset.rundeFertig) return;
+    s.dataset.rundeFertig = "1";
+    const r = gassiRouten().find((x) => x.key === s.dataset.rundePlatz);
+    if (r) o.knopf(s, { name: r.name, punkte: r.punkte });
+  });
+}
 function parksSektion() {
   const liste = parksListe();
   if (!liste.length) return null;
@@ -6008,6 +6030,7 @@ function zeigeProfil() {
   // roodle plus: nur in der iPhone-App, nur mit Schalter, nur mit gebautem Vorteil (premium.js liefert sonst null).
   if (PREMIUM_SICHTBAR && window.ROODLE_PREMIUM) { const plus = window.ROODLE_PREMIUM.karte(); if (plus) m.appendChild(plus); }
   if (window.ROODLE_KONTO) m.appendChild(window.ROODLE_KONTO.karte());
+  { const ru = rundenAusKonto(); if (ru) m.appendChild(ru.karte()); }
   // Zurücksetzen steht ganz unten und für sich: es zerstört, also teilt es sich keine Liste mit
   // Bearbeiten und Export. Der Weg über die Bestätigung bleibt derselbe.
   const ende = el(`<section class="card" style="padding:4px 16px;margin-top:26px"><button type="button" class="zeile" style="width:100%;background:none;border:0;font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>Alles zurücksetzen</b><span>${GEGENUEBER ? "Wischer, Chats und Profil" : "Profil und Rückschau"} löschen · nur auf diesem Gerät</span></div><span aria-hidden="true">›</span></button></section>`);

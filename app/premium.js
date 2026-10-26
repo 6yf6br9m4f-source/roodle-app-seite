@@ -21,8 +21,11 @@
   // Was plus bringt. Nur, was in dieser Version wirklich da ist, erscheint: gebaut ist true oder eine Frage an den Stand der App.
   // Der Chat-Vorteil gilt nur, wenn der Chat eingeschaltet ist; die Käufe prüft der Server (kauf-pruefen, schema-008).
   const chatAn = () => typeof HUNDE_CHAT_SICHTBAR !== "undefined" && HUNDE_CHAT_SICHTBAR === true && typeof RATGEBER_SICHTBAR !== "undefined" && RATGEBER_SICHTBAR === true;
+  // Der Runden-Vorteil gilt nur, wenn EIGENE_RUNDEN_SICHTBAR an ist (und damit schema-013 eingespielt sein muss).
+  const rundenAn = () => typeof EIGENE_RUNDEN_SICHTBAR !== "undefined" && EIGENE_RUNDEN_SICHTBAR === true;
   const VORTEILE = [
     { id: "chat", text: "20 Fragen am Tag im Hunde-Chat statt 5", gebaut: chatAn },
+    { id: "runden", text: "Eigene Gassirunden im Konto speichern", gebaut: rundenAn },
   ];
   const ZEITRAUM = { monat: "im Monat", jahr: "im Jahr", woche: "in der Woche" };
 
