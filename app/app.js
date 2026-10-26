@@ -81,6 +81,9 @@ const PREMIUM_SICHTBAR = false;
 // Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt und der Absatz zu gespeicherten Hunden in der Datenschutzseite ergänzt
 // sein. Aus verhält sich alles wie vorher, im Speicher des Geräts entsteht nichts Neues. Der erste Hund bleibt im Profil.
 const HUNDE_IM_KONTO = false;
+// Klar umrandete Felder und Dunkelmodus nach der Systemeinstellung (Roadmap roodle, Funde 6 und 26 der Zugänglichkeit; style.css, Block „Sicht neu“).
+// Aus, bis Felix und Laura ihn umlegen: Dann setzt init() die Klasse sicht-neu an <html>, und nur dann gilt eine Regel des Blocks. Ein Schalter für beides.
+const SICHT_NEU = false;
 // Eigene Gassirunden speichern, dritter roodle-plus-Vorteil (Roadmap roodle; backend/schema-013-eigene-runden.sql, www/konto.js `runden`).
 // Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt und die Datenschutzseite um Name und Strecke gespeicherter Runden
 // ergänzt sein. Aus ist weder „Meine Runden“ im Profil noch „Runde speichern“ an der Karte zu sehen, und nichts wird geschrieben.
@@ -6291,9 +6294,12 @@ function textgroesseDeckeln() {
   const max = 16 * 1.3;
   if (px > max) html.style.fontSize = max + "px";
   html.dataset.textgroesse = Math.round(Math.min(px, max) / 16 * 100);
+  // Ab 120 % System-Schrift werden die Feldränder kräftiger (nur mit SICHT_NEU, sonst bleibt die Klasse weg).
+  html.classList.toggle("sicht-gross", SICHT_NEU && px / 16 >= 1.2);
 }
 
 (async function init() {
+  if (SICHT_NEU) document.documentElement.classList.add("sicht-neu");
   textgroesseDeckeln();
   // iOS ändert die Textgröße zur Laufzeit, wenn man in den Einstellungen dreht
   // und zurückkommt - dann neu messen, nicht beim Start einfrieren.

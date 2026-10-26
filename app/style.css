@@ -649,3 +649,41 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
 .wuff-zahl{ flex:0 0 auto; min-width:46px; height:46px; border-radius:14px; background:var(--sun-strong); color:var(--on-sun); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:1.25rem; }
 .wuff-text{ line-height:1.3; }
 .wuff-text .klein{ margin:0; }
+
+/* ===== Sicht neu (Roadmap roodle, Funde 6 und 26 der Zugänglichkeit; Schalter SICHT_NEU in app.js) =====
+   Jede Regel hängt an html.sicht-neu. Ohne die Klasse (Schalter aus, heute) gilt nichts von hier, die Ansicht bleibt wie bisher.
+   Teil 1: Ränder von Feldern, Chips, Pfeilen, Reitern und Ghost-Knöpfen mit mindestens 3:1 zu Creme und Weiß (--rand).
+   Teil 2: bei Kontrastwunsch (prefers-contrast: more) und bei großer System-Schrift (Klasse sicht-gross, ab 120 %) noch kräftiger.
+   Teil 3: dunkles System (prefers-color-scheme: dark): dunkle Flächen, helle Schrift, Ränder mit mindestens 3:1, Text mit
+   mindestens 4,5:1. Marken-Grün, Blau-Violett, Fotos und Karten behalten ihre Farben; Bedienknöpfe auf der Karte bleiben hell
+   mit dunkler Schrift. Die Prüfung „Fokusring und Pflichtfelder“ rechnet die Kontraste aus den Werten dieses Blocks. */
+html.sicht-neu{ --rand:#8A8473; }
+html.sicht-neu .feld input, html.sicht-neu .feld textarea, html.sicht-neu .eingabe input,
+html.sicht-neu .chip, html.sicht-neu .stapel-pfeil, html.sicht-neu .reiter button, html.sicht-neu .btn-ghost,
+html.sicht-neu .sprachwahl, html.sicht-neu .datei-knopf{ border-color:var(--rand); }
+html.sicht-neu .feld input:focus, html.sicht-neu .feld textarea:focus{ border-color:var(--sun-deep); }
+html.sicht-neu .feld.zeigt-fehler input{ border-color:var(--alert); }
+html.sicht-neu .chip-on, html.sicht-neu .reiter button[aria-selected="true"]{ border-color:var(--sun-deep); }
+@media (prefers-contrast: more){
+  html.sicht-neu{ --rand:#5F5A4B; }
+  html.sicht-neu .feld input, html.sicht-neu .feld textarea, html.sicht-neu .eingabe input{ border-width:2px; }
+}
+html.sicht-neu.sicht-gross{ --rand:#5F5A4B; }
+html.sicht-neu.sicht-gross .feld input, html.sicht-neu.sicht-gross .feld textarea, html.sicht-neu.sicht-gross .eingabe input{ border-width:2px; }
+@media (prefers-color-scheme: dark){
+  html.sicht-neu{ color-scheme:light dark;
+    --cream:#17150F; --surface:#221F18; --fog:#2C2923; --ink:#F2EEE3; --ink2:#BDB7A6; --edge:#4A463B; --alert:#FF9A8C;
+    --sun-tint:#1F3A2D; --meadow-tint:#1E3328; --sky-tint:#26254A; --lavendel-tint:#2A2848; --sun-deep:#3FB985;
+    --scrim:rgba(0,0,0,.6); --rand:#8F8978; }
+  html.sicht-neu.sicht-gross{ --rand:#B3AD9B; }
+  html.sicht-neu #profil-energie, html.sicht-neu #profil-luecken{ color:var(--ink2); }
+  html.sicht-neu .feld input::placeholder, html.sicht-neu .feld textarea::placeholder{ color:#BDB7A6; }
+  html.sicht-neu .feld.zeigt-fehler input{ box-shadow:0 0 0 3px rgba(255,154,140,.2); }
+  /* Was hell über Foto oder Karte liegt, bleibt hell mit dunkler Schrift. */
+  html.sicht-neu .karte-knoepfe button, html.sicht-neu .karte-quelle, html.sicht-neu .karte-massstab,
+  html.sicht-neu .details-auf, html.sicht-neu .stempel{ --ink:#2F2F2F; --ink2:#5A564B; --sun-deep:#11603F; }
+  html.sicht-neu .karte-knoepfe button::before{ border-color:#8A8473; }
+}
+@media (prefers-color-scheme: dark) and (prefers-contrast: more){
+  html.sicht-neu{ --rand:#C9C3B1; }
+}
