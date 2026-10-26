@@ -3331,6 +3331,8 @@ function gassiSVG(selKey, eigene, beispiele) {
   const orte = (window.KARTE && Array.isArray(window.KARTE.orte)) ? window.KARTE.orte : [];
   const routen = gassiRouten().map((r) => {
     const sel = !eigene && r.key === selKey, own = eigene && eigene.route.key === r.key;
+    // Ohne eigene Wahl ist die Tagesrunde nur ein Vorschlag: gestrichelt und blasser.
+    const vorschlag = sel && !explizitGewaehlt;
     // Weißer Unter-Strich als Halo: die Route muss auch über Grün und Bebauung lesbar bleiben.
     // Bei laufender Runde wird der GELAUFENE Teil solid übergezeichnet - man sieht,
     // wie weit man ist, statt nur einen wandernden Punkt.
@@ -3342,7 +3344,7 @@ function gassiSVG(selKey, eigene, beispiele) {
     return `<path d="${pfad(r)}" fill="none" stroke="#FFFFFF" style="stroke-width:calc(${s(own || sel ? 5.5 : 4.2)}px * var(--kz,1))" stroke-linecap="round" stroke-linejoin="round" opacity="${own || sel ? .9 : .7}"/>
       <path d="${pfad(r)}" data-runde="${esc(r.key)}" fill="none" stroke="${own || sel ? "var(--sun-deep)" : lebendig.has(r.key) ? "var(--meadow-deep)" : "var(--sun-deep)"}"
         style="stroke-width:calc(${s(own || sel ? 3.2 : 2.4)}px * var(--kz,1))" stroke-linecap="round" stroke-linejoin="round"
-        ${own ? `stroke-dasharray="${s(1.2)} ${s(2.6)}"` : ""} opacity="${own ? .55 : sel ? 1 : lebendig.has(r.key) ? .9 : .7}"/>
+        ${own ? `stroke-dasharray="${s(1.2)} ${s(2.6)}"` : vorschlag ? `stroke-dasharray="${s(5)} ${s(3.5)}" data-vorschlag="1"` : ""} opacity="${own ? .55 : vorschlag ? .75 : sel ? 1 : lebendig.has(r.key) ? .9 : .7}"/>
       ${geschafft ? `<path d="${geschafft}" fill="none" stroke="var(--sun-deep)" style="stroke-width:calc(${s(3.6)}px * var(--kz,1))" stroke-linecap="round" stroke-linejoin="round" data-geschafft="1"/>` : ""}`;
   }).join("");
   // Wo fängt die Runde an? Die Karte zeigte sieben Linien und keinen Anfang -
@@ -3398,10 +3400,11 @@ function gassiSVG(selKey, eigene, beispiele) {
     const [x, y] = lonLatXY(mitte[0], mitte[1]);
     const kurz = r.name.replace(/-?(Runde|Schleife|Weg|Tour)$/i, "").trim() || r.name;
     const ist = !eigene && r.key === selKey;
+    const nurVorschlag = ist && !explizitGewaehlt;
     return `<text class="karte-runde" data-runde-label="${esc(r.key)}" x="${x.toFixed(1)}" y="${(y - s(6.5)).toFixed(1)}"
       text-anchor="middle" fill="${ist ? "var(--ink)" : "var(--ink2)"}"
-      style="font-weight:${ist ? 800 : 700};font-family:-apple-system,sans-serif;font-size:calc(0.75rem * var(--kpx,1));paint-order:stroke;stroke-width:calc(1.8px * var(--kpx,1))"
-      stroke="var(--cream)" stroke-linejoin="round">${esc(kurz)}</text>`;
+      style="font-weight:${ist ? 800 : 700};font-family:-apple-system,sans-serif;font-size:calc(0.75rem * var(--kpx,1));paint-order:stroke;stroke-width:calc(1.2px * var(--kpx,1))"
+      stroke="var(--cream)" stroke-opacity=".6" stroke-linejoin="round">${esc(kurz)}${nurVorschlag ? " · Vorschlag" : ""}</text>`;
   }).join("");
   // SPIELTREFFS auf der Karte. Sie standen nur als Text unter einer Karte, die
   // ihre Orte längst kennt: Jeder Treff liegt auf einer geprüften Runde - erst
@@ -3462,7 +3465,7 @@ function gassiSVG(selKey, eigene, beispiele) {
     const cx = x, cy = y;
     // Volle Deckkraft: mit opacity .85 lag der gemessene Kontrast bei 3,87:1 und
     // damit unter WCAG AA (4,5:1 für kleine Schrift). Ohne Aufhellung sind es 4,9:1.
-    return `<text class="karte-ort" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" fill="var(--ink2)" stroke="var(--cream)" stroke-linejoin="round" style="font-weight:600;font-family:-apple-system,sans-serif;font-size:calc(0.75rem * var(--kpx,1));letter-spacing:.06em;paint-order:stroke;stroke-width:calc(1.4px * var(--kpx,1))">${esc(t)}</text>`;
+    return `<text class="karte-ort" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" fill="var(--ink2)" stroke="var(--cream)" stroke-opacity=".6" stroke-linejoin="round" style="font-weight:600;font-family:-apple-system,sans-serif;font-size:calc(0.75rem * var(--kpx,1));letter-spacing:.06em;paint-order:stroke;stroke-width:calc(1px * var(--kpx,1))">${esc(t)}</text>`;
   }).join("");
   return `<svg id="gassi-svg" viewBox="${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}" style="display:block;width:100%" role="img"
       aria-label="Karte von ${esc(stadtName())} mit Gassirunden${beispiele.length ? `, ${beispiele.length} Beispiel-${beispiele.length === 1 ? "Hund" : "Hunde"} unterwegs` : ""}${eigene ? ", deine Runde läuft" : ""}">
@@ -3530,7 +3533,7 @@ function gassiListeText(eigene, beispiele) {
   if (beispiele.length) zeilen.push(`<b style="color:var(--ink);font-size:0.7812rem">Auf diesen Runden:</b> ${beispiele.map((b) => esc(b.hund)).join(" · ")} <span class="beispiel">Beispiel</span>`);
   // Ohne Gegenüber weiß die App nicht, wer draußen ist: dann sagt sie nichts über andere,
   // nur, was es hier gibt (Version 1.0, 17.10.2026; vorher stand hier ein Satz über „niemand").
-  if (!zeilen.length) return GEGENUEBER ? "Auf diesen Runden ist gerade niemand. Geht doch ihr los." : "Wählt eine Runde, dann zeigt die Karte sie groß.";
+  if (!zeilen.length) return GEGENUEBER ? "Auf diesen Runden ist gerade niemand. Geht doch ihr los." : "Wähle eine Runde, dann zeigt die Karte sie groß.";
   if (beispiele.length) zeilen.push("Mit echten Nachbarn wird aus den Punkten eine Verabredung.");
   return zeilen.join("<br>");
 }
@@ -3597,7 +3600,7 @@ function karteAnsichtVergessen() { karteAnsicht = null; karteAnsichtFuer = ""; k
 // „Zentrum-Ost" und „Neustadt-Neuschönefeld" übereinander (Felix, 30.08.).
 // In der Übersicht (Ansicht mindestens 70 % der Stadtbreite) zeigt die Karte höchstens
 // so viele Ortsnamen; die übrigen erscheinen beim Hineinzoomen (Tester, 23.10.2026).
-const ORTE_UEBERSICHT_MAX = 6;
+const ORTE_UEBERSICHT_MAX = 4;
 const ORTE_UEBERSICHT_AB = 0.7;
 function karteLabelsSichten(svg, vb, voll) {
   // Rundennamen ZUERST - sie sind der Inhalt der Karte, die Stadtteilnamen nur
@@ -4289,6 +4292,7 @@ function gassiSektion() {
         </div>` : ""}
       </div>
       <div style="border-top:1px solid var(--edge);padding:9px 13px" class="klein" id="gassi-liste">${gassiListeText(eigene, beispiele)}</div>
+      <div style="padding:0 13px 9px" class="klein" id="gassi-vorschlag" ${eigene || (S.gassi && S.gassi.route && gassiRoute(S.gassi.route)) ? "hidden" : ""}>Die gestrichelte Linie ist nur ein Vorschlag für heute. Du hast noch keine Runde gewählt.</div>
     </div>
     <div class="card" style="padding:14px;margin-top:9px" id="gassi-steuer"></div>
     ${wochenKarte}
@@ -4506,10 +4510,12 @@ function gassiSektion() {
       });
     };
     const waehle = (key, fokusAuf) => {
-      if (key === wahlKey) return;
+      const festgelegt = !!(S.gassi && S.gassi.route && gassiRoute(S.gassi.route));
+      if (key === wahlKey && festgelegt) return;
       karteAnsichtVergessen();
       wahlKey = key;
       S.gassi = { route: key, seit: null }; sichern();
+      const vs = document.getElementById("gassi-vorschlag"); if (vs) vs.hidden = true;
       stapelZeichnen(fokusAuf);
       svgErsetzen();
       listeMarkieren();
