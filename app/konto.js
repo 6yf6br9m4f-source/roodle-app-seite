@@ -141,9 +141,22 @@
           <input id="ko-code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"></div>
       </div>
       ${FEHLERZEILE}
+      <p class="klein" id="ko-vergessen-satz" role="status" style="display:none;margin:8px 0 0"></p>
+      <p class="klein" style="margin:10px 0 0"><button type="button" id="ko-vergessen" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer">Passwort vergessen</button></p>
       <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-weiter">Link senden</button></div>`);
     const weiter = o.querySelector("#ko-weiter");
     o.querySelector("#ko-zu").onclick = () => o.remove();
+    // Passwort vergessen: immer derselbe Satz, ob die Adresse ein Konto hat oder nicht. Nur ohne Verbindung steht etwas anderes.
+    const vergessen = o.querySelector("#ko-vergessen"), satz = o.querySelector("#ko-vergessen-satz");
+    vergessen.onclick = async () => {
+      vergessen.disabled = true; meldung(o, ""); satz.style.display = "none";
+      try {
+        await api.passwortVergessen(o.querySelector("#ko-mail").value, istApp ? undefined : location.origin + location.pathname);
+        satz.textContent = "Falls zu dieser Adresse ein Konto besteht, ist eine Mail unterwegs.";
+        satz.style.display = "";
+      } catch (e) { meldung(o, fehlerText(e)); }
+      vergessen.disabled = false;
+    };
     o.querySelector("#ko-bedingungen-lesen").onclick = (e) => { e.preventDefault(); bedingungenBlatt(); };
     let schritt = 1, pruef = false;
     weiter.onclick = async () => {

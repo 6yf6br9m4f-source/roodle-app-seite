@@ -529,6 +529,16 @@
       sitzungSetzen(sitzungAus(r.daten));
       return sitzung.nutzer;
     }
+    // Passwort vergessen: löst bei Supabase die Rücksetz-Mail aus. Die Antwort hängt nie davon ab, ob die Adresse ein Konto hat
+    // (Supabase antwortet auch für unbekannte Adressen gleich; jede andere Antwort außer „zu oft“ zählt hier als gesendet).
+    // Nur ohne Verbindung und bei „zu oft“ gibt es eine eigene Meldung, beide hängen nicht an der Adresse.
+    async function passwortVergessen(email, rueckkehr) {
+      const adresse = text(email, 254).toLowerCase();
+      if (!EMAIL.test(adresse)) throw new BackendFehler("ungueltig", "Trag oben deine E-Mail-Adresse ein.");
+      const r = await roh("POST", "/auth/v1/recover", { query: rueckkehr ? { redirect_to: rueckkehr } : undefined, body: { email: adresse }, token: anonKey });
+      if (r.status === 429) throw fehlerAus(r);
+      return true;
+    }
     const istPruefAdresse = (email) => !!pruefAdresse && text(email, 254).toLowerCase() === pruefAdresse;
     async function passwortAnmelden(email, passwort) {
       if (!istPruefAdresse(email)) throw new BackendFehler("ungueltig", "Mit Passwort meldet sich nur das Prüfkonto an. Alle anderen bekommen einen Code per Mail.");
@@ -1302,7 +1312,7 @@
       nutzer: () => (sitzung ? { ...sitzung.nutzer } : null),
       status: () => verbindung,
       beiStatus(f) { hoerer.add(f); return () => hoerer.delete(f); },
-      linkAnfordern, codePruefen, istPruefAdresse, passwortAnmelden, sitzungAusAdresse, abmelden,
+      linkAnfordern, codePruefen, passwortVergessen, istPruefAdresse, passwortAnmelden, sitzungAusAdresse, abmelden,
       profilSpeichern, eigenesProfil, pauseLesen, pauseSetzen, hundeLesen, hundeAbgleichen, hundeHochschreiben, stadtOffen, fotoLaden,
       entdecken, wuffen, grussMoeglich, matchGruesse, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
       matches, nachrichten, senden, live, gelesenSetzen, gelesenBis,
