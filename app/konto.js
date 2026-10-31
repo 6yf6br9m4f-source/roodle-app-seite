@@ -38,7 +38,14 @@
   }
   const meldung = (o, t) => { const f = o.querySelector("#ko-fehler"); if (f) { f.textContent = t; f.style.display = t ? "" : "none"; } };
   const zeile = (aktion, t, s) => `<button type="button" class="zeile" data-ko="${aktion}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--edge);font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>${esc(t)}</b><span>${esc(s)}</span></div><span aria-hidden="true">›</span></button>`;
-  const FEHLERZEILE = `<p class="fehler" id="ko-fehler" role="alert" style="display:none"></p>`;
+  // Eine ruhige Meldung für Laden, das nicht geklappt hat: Du-Ansprache, Textfarbe, keine Zahl, ein Knopf, der dieselbe Aufgabe noch einmal fährt.
+  // `ruhigNochmal` hängt den Knopf an `wurzel`; ein zweiter Tipp während des Ladens zählt nicht (der Knopf ist dann aus).
+  const ruhig = (attr) => `<div class="ruhig" role="status" ${attr}><p>Gerade klappt die Verbindung nicht. Versuch es gleich noch einmal.</p><button type="button" class="chip" data-nochmal style="min-height:44px;margin:6px 0 0">Nochmal versuchen</button></div>`;
+  const ruhigNochmal = (wurzel, nochmal) => {
+    const b = wurzel.querySelector("[data-nochmal]"); if (!b) return;
+    b.onclick = () => { if (b.disabled) return; b.disabled = true; nochmal(); };
+  };
+  const FEHLERZEILE =`<p class="fehler" id="ko-fehler" role="alert" style="display:none"></p>`;
 
   // ---------- Konto-Karte im Profil ----------
   function zeichne(k) {
@@ -1292,7 +1299,7 @@
       const liste = async () => {
         offen = null;
         let r;
-        try { r = await api.dogwalkerMatches(); } catch (e) { if (nochDa()) m.innerHTML = `<p class="fehler" role="alert">${esc(fehlerText(e))}</p>`; return; }
+        try { r = await api.dogwalkerMatches(); } catch (e) { if (nochDa()) { m.innerHTML = ruhig("data-dwk-ladefehler"); ruhigNochmal(m, () => { m.innerHTML = `<p class="klein" style="margin:0">Wird geladen …</p>`; liste(); }); } return; }
         if (!nochDa()) return;
         if (!r.funktion) { m.innerHTML = `<div class="card" data-dwk-chat-nicht style="padding:14px"><p class="klein" style="margin:0">Das geht noch nicht. Es schaltet sich frei, sobald die Datenbank dafür vorbereitet ist.</p></div>`; return; }
         if (!r.liste.length) { m.innerHTML = `<div class="card" data-dwk-chat-leer style="padding:14px"><p class="disp" style="margin:0;font-size:1rem">Noch kein Gespräch.</p><p class="klein" style="margin:5px 0 0">Ein Gespräch entsteht, wenn sich ein Mensch mit Hund und ein Dogwalker gegenseitig gewufft haben.</p></div>`; return; }
@@ -1399,9 +1406,11 @@
             }
           }
         }
+        if (lauf.ladefehler) h += ruhig("data-spontan-ladefehler");
         if (lauf.fehler) h += `<p class="fehler" role="alert" data-spontan-fehler style="margin:8px 0 0">${esc(lauf.fehler)}</p>`;
         if (lauf.status) h += `<p class="klein" role="status" data-spontan-status style="margin:8px 0 0">${esc(lauf.status)}</p>`;
         slot.innerHTML = h;
+        ruhigNochmal(slot, () => laden());
         zeitenFuellen();
       };
       // Beginn: jetzt und die folgenden Viertelstunden; Ende: nach dem Beginn, bis 23:59 Uhr.
@@ -1433,7 +1442,8 @@
             lauf.funktion = true; lauf.mein = m.liste.find((e) => e.art === art) || null; lauf.andere = a.liste;
             lauf.namen = new Map(((ms && ms.daten) || []).filter((x) => x.partner).map((x) => [x.partner.id, [x.partner.name, x.partner.hund].filter(Boolean).join(" & ")]));
           }
-        } catch (e) { lauf.fehler = fehlerText(e); if (lauf.funktion === null) lauf.funktion = true; }
+          lauf.ladefehler = false;
+        } catch (e) { lauf.ladefehler = true; if (lauf.funktion === null) lauf.funktion = true; }
         zeichnen();
       }
       const ausfuehren = async (f, text) => {
@@ -1505,10 +1515,11 @@
     // Die Karte „Meine Runden“ im Profil.
     function karte() {
       const k = el(`<section class="card" id="runden-karte" data-runden style="padding:12px 16px;margin-top:13px" aria-label="Meine Runden"></section>`);
-      let stand = null, plus = false, fehler = "";
+      let stand = null, plus = false, fehler = "", ladefehler = false;
       const zeichnen = () => {
         let h = `<p class="caps" style="margin-bottom:2px">Meine Runden</p>`;
-        if (!stand) h += `<p class="klein" style="margin:0">Wird geladen …</p>`;
+        if (!stand && ladefehler) h += ruhig("data-runden-ladefehler");
+        else if (!stand) h += `<p class="klein" style="margin:0">Wird geladen …</p>`;
         else {
           h += `<p class="klein" style="margin:0 0 6px">Runden, die du selbst gespeichert hast: nur Name und Strecke, nur für dich sichtbar. ${esc(marke)} speichert keinen Standort und keinen Verlauf.</p>`;
           if (!stand.liste.length) h += `<p class="klein" data-runden-leer style="margin:0">${plus ? "Noch keine Runde gespeichert. In der Community findest du an jeder Gassirunde den Knopf „Runde speichern“." : esc(EINLADUNG)}</p>`;
@@ -1521,13 +1532,14 @@
         }
         if (fehler) h += `<p class="fehler" role="alert" data-runden-fehler style="margin:8px 0 0">${esc(fehler)}</p>`;
         k.innerHTML = h;
+        if (!stand && ladefehler) ruhigNochmal(k, () => { ladefehler = false; zeichnen(); laden(); });
       };
       async function laden() {
         try {
           const [r, p] = await Promise.all([api.runden(), plusAktiv()]);
           if (!r.tabelle) { k.hidden = true; k.innerHTML = ""; return; }
-          stand = r; plus = p; fehler = "";
-        } catch (e) { stand = stand || { tabelle: true, liste: [] }; fehler = fehlerText(e); }
+          stand = r; plus = p; fehler = ""; ladefehler = false;
+        } catch (e) { if (!stand) ladefehler = true; else fehler = fehlerText(e); }
         zeichnen();
       }
       zeichnen(); laden();
@@ -1844,7 +1856,7 @@
       async function laden() {
         let r;
         try { r = await api.geteilteRunden(stadt); }
-        catch (e) { sek.hidden = false; box.innerHTML = `<p class="klein" data-geteilte-fehler>Die Runden von Nachbarn sind gerade nicht erreichbar.</p>`; return; }
+        catch (e) { sek.hidden = false; box.innerHTML = ruhig("data-geteilte-fehler"); ruhigNochmal(box, () => { box.innerHTML = `<p class="klein">Wird geladen …</p>`; laden(); }); return; }
         if (!r.funktion) { sek.hidden = true; box.innerHTML = ""; return; }
         sek.hidden = false;
         box.innerHTML = "";

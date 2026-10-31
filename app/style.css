@@ -65,6 +65,9 @@ h2.caps, h3.caps{ margin:0; font-size:0.75rem; }
 .klein{ font-size:0.7812rem; color:var(--ink2); }
 #profil-energie, #profil-luecken{ color:#4A463D; } /* nur im Profil dunkler, etwa 9:1 auf Cream */
 .fehler{ color:var(--alert); font-size:0.7812rem; font-weight:600; }
+/* Ruhige Meldung bei fehlender Verbindung: Textfarbe, keine Warnfarbe, keine Zahl. */
+.ruhig{ color:var(--ink); font-size:0.875rem; margin:8px 0 0; }
+.ruhig p{ margin:0; }
 
 header.kopf{ padding:calc(10px + env(safe-area-inset-top)) 16px 8px;
   display:flex; align-items:center; justify-content:space-between; gap:10px; }
