@@ -115,7 +115,12 @@ const AUFZEICHNEN_SICHTBAR = false;
 // heute, ist nur für Matches sichtbar, gilt höchstens bis Mitternacht und lässt sich zurücknehmen. Kein Standort, keine Live-Anwesenheit, keine Zähler.
 // Aus ist nichts davon zu sehen, und nichts wird gelesen oder geschrieben; der Weg ohne Konto (eigene Einträge auf dem Gerät) bleibt unverändert.
 const SPONTAN_KONTO_SICHTBAR = false;
-const VORMERK_URL = `https://${MARKE}-app.de/#vormerken`; // die Landingpage in site/, Abschnitt „vormerken“
+// Dogwalker mit Konto (Roadmap roodle, Entscheidung Felix und Laura; backend/schema-016-dogwalker.sql, www/konto.js `dogwalker`). Aus, bis Felix und
+// Laura ihn umlegen: Die Datei muss eingespielt sein, und die Datenschutzseite braucht einen Absatz zu gespeicherten Dogwalker-Profilen und Gesprächen.
+// Gilt nur für Konten und nur dort, wo der Dogwalker-Bereich (DOGWALKER) ohnehin da ist; der Weg ohne Konto bleibt, wie er ist. Aus ist nichts davon
+// zu sehen, und nichts wird gelesen oder geschrieben. Keine Beispielprofile: die Liste kommt nur vom Server.
+const DOGWALKER_KONTO_SICHTBAR = false;
+const VORMERK_URL =`https://${MARKE}-app.de/#vormerken`; // die Landingpage in site/, Abschnitt „vormerken“
 const TABS = GEGENUEBER ? ["entdecken", "matches", "chats", "community", "profil"]
   : REITER_LEER ? ["community", "entdecken", "matches", "chats", "profil"] : ["community", "profil"];
 const START_TAB = TABS[0];
@@ -3029,6 +3034,10 @@ function zeigeChats() {
   });
 }
 function zeigeDwChats(m) {
+  // Mit Konto (und DOGWALKER_KONTO_SICHTBAR) liegen die Gespräche auf dem Server; sonst die Liste auf dem Gerät.
+  // Die Gespräche füllen sich nachträglich in einen eigenen Kasten, damit die Leiste der Chat-Arten stehen bleibt.
+  const dk = dogwalkerAusKonto();
+  if (dk) { m.innerHTML = ""; const kasten = el(`<div data-dwk-chats></div>`); m.appendChild(kasten); return dk.chats(kasten); }
   const ids = dwChatIds();
   if (dwChatOffen !== null && !S.dwChats[dwChatOffen]) dwChatOffen = null;
   if (dwChatOffen !== null) return zeigeDwEinzel(m, dwChatOffen);
@@ -5136,7 +5145,7 @@ function zeigeCommunity() {
   felder.runden.appendChild(gassiSektion());
   const parksMit = parksSektion(); if (parksMit) felder.runden.appendChild(parksMit);
   { const au = aufzAusKonto(); if (au) felder.runden.appendChild(au.sektion(S.stadt, stadtName())); }
-  if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());
+  if (DOGWALKER) { felder.dogwalker.appendChild(dogwalkerSektion()); felder.dogwalker.appendChild(dogwalkerKontoSektion()); }
   felder.schulen.appendChild(schulenSektion());
   felder.schulen.appendChild(tierheimeSektion());
   felder.schulen.appendChild(tieraerzteSektion());
@@ -5414,6 +5423,17 @@ function spontanKontoSektion(art) {
   sek.appendChild(k);
   return sek;
 }
+// Dogwalker mit Konto (nur mit DOGWALKER_KONTO_SICHTBAR und Anmeldung): eine Fläche aus konto.js unter dem Gesuch. Aus oder ohne Konto entsteht nichts.
+const dogwalkerAusKonto = () => (DOGWALKER_KONTO_SICHTBAR && DOGWALKER && window.ROODLE_KONTO && window.ROODLE_KONTO.dogwalker && window.ROODLE_KONTO.dogwalker.aktiv() ? window.ROODLE_KONTO.dogwalker : null);
+function dogwalkerKontoSektion() {
+  const dk = dogwalkerAusKonto();
+  const sek = document.createDocumentFragment();
+  if (!dk) return sek;
+  const k = el(`<section data-dogwalker-konto style="margin-top:13px"></section>`);
+  dk.einsetzen(k);
+  sek.appendChild(k);
+  return sek;
+}
 // Packt die fertige Rundenseite in das Feld „Runden“ und stellt Spontan und Treffs daneben.
 function reiterLeerUmhuellen(m) {
   const NAMEN = { runden: "Runden", spontan: "Spontan", treffs: "Treffs", dogwalker: "Dogwalker", schulen: "Anlaufstellen", ratgeber: "Ratgeber" };
@@ -5432,7 +5452,7 @@ function reiterLeerUmhuellen(m) {
   felder.treffs.appendChild(spontanKontoSektion("treff"));
   felder.treffs.appendChild(eigeneSektion("treffs"));
   felder.treffs.appendChild(leererReiter("treffs"));
-  if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());
+  if (DOGWALKER) { felder.dogwalker.appendChild(dogwalkerSektion()); felder.dogwalker.appendChild(dogwalkerKontoSektion()); }
   felder.schulen.appendChild(schulenSektion());
   felder.schulen.appendChild(tierheimeSektion());
   felder.schulen.appendChild(tieraerzteSektion());

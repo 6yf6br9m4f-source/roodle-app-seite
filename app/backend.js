@@ -35,6 +35,10 @@
   // Spontan und Treffs (schema-015, hinter SPONTAN_KONTO_SICHTBAR in app.js): nur eine Gassirunde der eigenen Stadt und ein Zeitfenster heute.
   const SPONTAN_ARTEN = ["spontan", "treff"];
   const SPONTAN_ORT = /^runde:[a-z0-9-]{2,60}$/;
+  // Dogwalker mit Konto (schema-016, hinter DOGWALKER_KONTO_SICHTBAR in app.js): Grenzen wie in der Tabelle dw_profil.
+  const DW_NAME_MAX = 30, DW_BIO_MAX = 200;
+  const DW_TAGE = ["mo", "di", "mi", "do", "fr", "sa", "so"];
+  const DW_ZEITEN = ["frueh", "vormittag", "mittag", "nachmittag", "abend", "flexibel"];
   // Heutiger Tag (JJJJ-MM-TT) und Minute seit Mitternacht in Deutschland, wie der Server sie rechnet.
   function berlinJetzt(ms) {
     const t = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
@@ -1118,6 +1122,101 @@
       return true;
     }
 
+    // ---------- Dogwalker mit Konto (schema-016, hinter DOGWALKER_KONTO_SICHTBAR in app.js) ----------
+    // Ein Dogwalker-Profil hat Name, Alter, Stadt, einen Satz, Tage, Zeiten und ein freiwilliges Foto, keinen Hund. Die Liste liefert der Server nur
+    // Menschen mit Hundeprofil und nur aus deren Stadt; was er liefert, prüft die App trotzdem. Fehlt die Datei auf dem Server (Antwort 404),
+    // ist funktion false, und die App verhält sich wie ohne Konto.
+    const dwListeOk = (v, erlaubt) => (Array.isArray(v) ? erlaubt.filter((w) => v.includes(w)) : []);
+    const dwZeile = (z) => !!z && typeof z.name === "string" && z.name.trim().length > 0 && z.name.length <= DW_NAME_MAX
+      && typeof z.bio === "string" && z.bio.length <= DW_BIO_MAX && (z.foto == null || FOTO_PFAD.test(String(z.foto)));
+    const dwKlar = (z) => ({ name: text(z.name, DW_NAME_MAX), bio: text(z.bio, DW_BIO_MAX), tage: dwListeOk(z.tage, DW_TAGE), zeiten: dwListeOk(z.zeiten, DW_ZEITEN), foto: z.foto || null });
+    async function dogwalkerMein() {
+      ich();
+      try {
+        const r = await rpc("dogwalker_meins");
+        const z = Array.isArray(r) ? r[0] : null;
+        if (!z || !dwZeile(z) || !STADT_SCHLUESSEL.test(String(z.stadt))) return { funktion: true, profil: null };
+        return { funktion: true, profil: { ...dwKlar(z), stadt: z.stadt, alter: z.alter_jahre } };
+      } catch (e) { if (nichtDa(e)) return { funktion: false, profil: null }; throw e; }
+    }
+    async function dogwalkerSpeichern(p) {
+      ich();
+      const name = text(p && p.name, DW_NAME_MAX), bio = text(p && p.bio, DW_BIO_MAX);
+      const alter = Number(p && p.alter);
+      if (!name) throw new BackendFehler("ungueltig", "Es fehlt noch: dein Vorname.");
+      if (!bio) throw new BackendFehler("ungueltig", "Es fehlt noch: ein Satz über dich.");
+      if (!Number.isInteger(alter) || alter < 18 || alter > 99) throw new BackendFehler("ungueltig", "Dogwalker sind mindestens 18.");
+      if (!STADT_SCHLUESSEL.test(String(p && p.stadt))) throw new BackendFehler("ungueltig", "Bitte wähl eine Stadt.");
+      const foto = p.foto ? await fotoHochladen(p.foto, "dogwalker.jpg") : null;
+      try {
+        await rpc("dogwalker_setzen", { p_name: name, p_alter: alter, p_stadt: p.stadt, p_bio: bio, p_tage: dwListeOk(p.tage, DW_TAGE), p_zeiten: dwListeOk(p.zeiten, DW_ZEITEN), p_foto: foto });
+      } catch (e) { if (nichtDa(e)) throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); throw e; }
+      return true;
+    }
+    async function dogwalkerLoeschen() {
+      ich();
+      try { await rpc("dogwalker_loeschen"); }
+      catch (e) { if (nichtDa(e)) throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); throw e; }
+      return true;
+    }
+    async function dogwalkerListe() {
+      ich();
+      try {
+        const r = await rpc("dogwalker_liste");
+        return { funktion: true, liste: (Array.isArray(r) ? r : []).filter((z) => dwZeile(z) && UUID.test(String(z.id))).slice(0, 50)
+          .map((z) => ({ id: z.id, ...dwKlar(z), gewufft: z.gewufft === true })) };
+      } catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
+    }
+    async function dogwalkerAnfragen() {
+      ich();
+      try {
+        const r = await rpc("dogwalker_anfragen");
+        return { funktion: true, liste: (Array.isArray(r) ? r : []).filter((z) => UUID.test(String(z && z.von)))
+          .map((z) => ({ von: z.von, name: text(z.name, 40), hund: text(z.hund, 40), foto: z.foto && FOTO_PFAD.test(String(z.foto)) ? z.foto : null })) };
+      } catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
+    }
+    async function dogwalkerWuffen(an) {
+      ich(); uuidOk(an);
+      try { await rpc("dogwalker_wuffen", { p_an: an }); }
+      catch (e) { if (nichtDa(e)) throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); throw e; }
+      return true;
+    }
+    async function dogwalkerMatches() {
+      ich();
+      try {
+        const r = await rpc("dogwalker_matches");
+        return { funktion: true, liste: (Array.isArray(r) ? r : []).filter((z) => UUID.test(String(z && z.id)) && UUID.test(String(z && z.partner)))
+          .map((z) => ({ id: z.id, partner: z.partner, name: text(z.name, 40), hund: text(z.hund, 40), foto: z.foto && FOTO_PFAD.test(String(z.foto)) ? z.foto : null, rolle: z.rolle === "dogwalker" ? "dogwalker" : "halter", erstellt: z.erstellt })) };
+      } catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
+    }
+    async function dogwalkerNachrichten(matchId) {
+      const id = ich(); uuidOk(matchId);
+      const r = await rpc("dogwalker_nachrichten", { p_match: matchId });
+      return (Array.isArray(r) ? r : []).filter((z) => UUID.test(String(z && z.id)) && typeof z.text === "string")
+        .map((z) => ({ id: z.id, von: z.von === id ? "ich" : "er", text: text(z.text, 2000), erstellt: z.erstellt }));
+    }
+    async function dogwalkerSenden(matchId, nachricht) {
+      ich(); uuidOk(matchId);
+      const t = String(nachricht == null ? "" : nachricht).trim();
+      if (!t) throw new BackendFehler("ungueltig", "Die Nachricht ist leer.");
+      if (t.length > 2000) throw new BackendFehler("ungueltig", "Höchstens 2000 Zeichen.");
+      await rpc("dogwalker_senden", { p_match: matchId, p_text: t });
+      return true;
+    }
+    async function dogwalkerMelden(ueber, grund, freitext) {
+      const id = ich(); uuidOk(ueber);
+      if (ueber === id) throw new BackendFehler("ungueltig", "Du kannst dich nicht selbst melden.");
+      if (!MELDEGRUENDE.includes(grund)) throw new BackendFehler("ungueltig", "Bitte wähl einen Grund.");
+      await rpc("dogwalker_melden", { p_ueber: ueber, p_grund: grund, p_text: text(freitext, 1000) });
+      return true;
+    }
+    async function dogwalkerBlockieren(ueber) {
+      const id = ich(); uuidOk(ueber);
+      if (ueber === id) throw new BackendFehler("ungueltig", "Du kannst dich nicht selbst blockieren.");
+      await rpc("dogwalker_blockieren", { p_ueber: ueber });
+      return true;
+    }
+
     // ---------- Melden, Blockieren, Konto löschen (Apple 1.2 und 5.1.1) ----------
     async function melden(ueber, grund, freitext) {
       const id = ich(); uuidOk(ueber);
@@ -1212,6 +1311,8 @@
       geteilteRunden, rundeTeilen, rundeZurueckziehen, bewerten, bewertungZurueckziehen, bewertungen,
       einkehrEintragen, einkehrZurueckziehen, einkehrLesen, inhaltMelden, autorSperren,
       spontanMeine, spontanLesen, spontanSetzen, spontanZurueck,
+      dogwalkerMein, dogwalkerSpeichern, dogwalkerLoeschen, dogwalkerListe, dogwalkerAnfragen, dogwalkerWuffen,
+      dogwalkerMatches, dogwalkerNachrichten, dogwalkerSenden, dogwalkerMelden, dogwalkerBlockieren,
       ortZahl, einchecken, auschecken, meinCheckin, gefahren, gefahrMelden, gefahrHinweis, gefahrZurueckziehen,
       melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, hundeChat, kaufPruefen,
     };
@@ -1225,7 +1326,7 @@
     hundeAbgleich, hundZuZeile, HUNDE_MAX, HUND_SPALTEN, RUNDE_NAME_MAX, RUNDE_PUNKTE_MAX, RUNDEN_MAX, runde5,
     BEWERTUNG_MIN, SATZ_MAX, GETEILTE_MAX, EINKEHR_NAME_MAX, EINKEHR_HINWEIS_MAX, EINKEHR_MAX, EINKEHR_ARTEN, KUERZEN_M, TEILEN_MIN_M,
     abstandM, laengeM, aufnahmeBereinigen, vereinfachen, freigabeKuerzen,
-    SPONTAN_ARTEN, SPONTAN_ORT, berlinJetzt,
+    SPONTAN_ARTEN, SPONTAN_ORT, berlinJetzt, DW_NAME_MAX, DW_BIO_MAX, DW_TAGE, DW_ZEITEN,
     ORT_SCHLUESSEL, CHECKIN_ARTEN, CHECKIN_HUNDE_MAX, GEFAHR_ARTEN, GEFAHR_TAGE, GEFAHR_STELLE_MAX, GEFAHR_TEXT_MAX, gefahrGueltig,
     MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, GRUSS_MAX, grussBereinigt, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

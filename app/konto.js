@@ -296,7 +296,8 @@
     ja.onclick = async () => {
       ja.disabled = true; meldung(o, "");
       try {
-        await api.melden(person.id, o.querySelector('input[name="ko-grund"]:checked').value, o.querySelector("#ko-text").value);
+        // person.dw: ein Dogwalker-Gespräch (schema-016) hat eigene Tabellen; sonst der Weg der Playmatches.
+        await (person.dw ? api.dogwalkerMelden : api.melden)(person.id, o.querySelector('input[name="ko-grund"]:checked').value, o.querySelector("#ko-text").value);
         o.remove();
         const o2 = blatt("Danke", `<p class="klein" style="margin:0 0 10px">Die Meldung ist beim roodle-Team angekommen. Willst du ${name} auch blockieren?</p>
           <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-fertig">Nur melden</button><button type="button" class="btn btn-sun" id="ko-block">Auch blockieren</button></div>`);
@@ -308,14 +309,14 @@
   function blockierenDialog(person, danach) {
     const name = esc(person.name || "diese Person");
     const o = blatt("Blockieren", `
-      <p class="klein" style="margin:0 0 10px">${name} sieht dich dann nicht mehr, ihr könnt euch nicht schreiben, und ein Match mit ${name} verschwindet bei euch beiden. Aufheben kannst du das im Profil unter Konto, Blockierte.</p>
+      <p class="klein" style="margin:0 0 10px">${name} sieht dich dann nicht mehr, ihr könnt euch nicht schreiben, und ein Match mit ${name} verschwindet bei euch beiden. ${person.dw ? "Aufheben lässt sich das in dieser Version noch nicht." : "Aufheben kannst du das im Profil unter Konto, Blockierte."}</p>
       ${FEHLERZEILE}
       <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja">Blockieren</button></div>`);
     o.querySelector("#ko-zu").onclick = () => o.remove();
     const ja = o.querySelector("#ko-ja");
     ja.onclick = async () => {
       ja.disabled = true; meldung(o, "");
-      try { await api.blockieren(person.id, person.name); o.remove(); hinweis(`${person.name || "Die Person"} ist blockiert.`); if (danach) danach("blockiert"); }
+      try { await (person.dw ? api.dogwalkerBlockieren(person.id) : api.blockieren(person.id, person.name)); o.remove(); hinweis(`${person.name || "Die Person"} ist blockiert.`); if (danach) danach("blockiert"); }
       catch (e) { meldung(o, "Nicht blockiert. " + fehlerText(e)); ja.disabled = false; }
     };
   }
@@ -1183,6 +1184,163 @@
     return { aktiv, einsetzen };
   })();
 
+  // ---------- Dogwalker mit Konto (schema-016) ----------
+  // Nur mit DOGWALKER_KONTO_SICHTBAR in app.js (heute aus), einer Anmeldung und dem Dogwalker-Bereich der Community. Das Profil kommt von diesem
+  // Gerät (Name, Alter, Stadt, ein Satz, Tage, Zeiten, Foto) und geht erst mit einem Tipp ins Konto. Menschen mit Hundeprofil sehen Dogwalker aus
+  // ihrer Stadt und wuffen; ein Gespräch entsteht erst, wenn der Dogwalker zurückwufft. Keine Beispielprofile, keine Bewertung, kein Zähler.
+  // Fehlt die Datei auf dem Server (404), sagt die Fläche ruhig, dass es noch nicht geht, und der lokale Weg bleibt, wie er ist.
+  const DWK = (() => {
+    const aktiv = () => typeof DOGWALKER_KONTO_SICHTBAR !== "undefined" && DOGWALKER_KONTO_SICHTBAR === true && api.angemeldet();
+    const marke = typeof MARKE !== "undefined" ? MARKE : "roodle";
+    const namenZu = (liste, schluessel) => schluessel.map((k) => (liste.find((x) => x[0] === k) || [k, k])[1]).join(", ");
+    const stadt = () => (typeof stadtName === "function" ? stadtName() : "deiner Stadt");
+    const zeigeFoto = (wurzel) => wurzel.querySelectorAll("[data-dwk-foto]").forEach((ort) => {
+      const pfad = ort.dataset.dwkFoto; if (!pfad) return;
+      api.fotoLaden(pfad).then((d) => { if (ort.isConnected) ort.innerHTML = `<img src="${esc(d)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`; }).catch(() => {});
+    });
+    const rund = (pfad) => `<span data-dwk-foto="${esc(pfad || "")}" style="flex:none;width:44px;height:44px;border-radius:50%;background:var(--edge);display:inline-block"></span>`;
+
+    function einsetzen(slot) {
+      const hatHund = typeof S !== "undefined" && !!S.profil;
+      const lokal = typeof S !== "undefined" ? S.dogwalker : null;
+      const lauf = { funktion: null, mein: null, liste: [], anfragen: [], fehler: "", status: "", laeuft: false };
+      slot.setAttribute("data-dwk", "");
+      const zeichnen = () => {
+        let h = `<h2 class="caps" style="margin:0 0 4px">Dogwalker, mit Konto</h2>`;
+        if (lauf.funktion === false) {
+          h += `<p class="klein" data-dwk-nicht style="margin:0">Das geht noch nicht. Es schaltet sich frei, sobald die Datenbank dafür vorbereitet ist.</p>`;
+        } else if (lauf.funktion === null) {
+          h += `<p class="klein" style="margin:0">Wird geladen …</p>`;
+        } else {
+          if (lokal) {
+            h += `<div class="card" data-dwk-profil style="padding:12px;margin:0 0 8px"><p style="margin:0;font-size:0.9375rem"><b>Dein Dogwalker-Profil im Konto</b></p>
+              <p class="klein" style="margin:3px 0 0">${lauf.mein
+                ? `Gespeichert: ${esc(lauf.mein.name)}, ${esc(lauf.mein.bio)}. Menschen mit Hund aus ${esc(stadt())} sehen Name, Foto, Satz und Zeiten, nie deine Adresse.`
+                : `Noch nicht im Konto. Mit dem Tipp unten sehen Menschen mit Hund aus ${esc(stadt())} Name, Foto, Satz und Zeiten.`}</p>
+              <button type="button" class="btn btn-sun" data-dwk-speichern style="width:100%;margin-top:8px;min-height:44px" ${lauf.laeuft ? "disabled" : ""}>${lauf.mein ? "Mit dem Gerät abgleichen" : "Ins Konto übernehmen"}</button>
+              ${lauf.mein ? `<button type="button" class="btn btn-ghost" data-dwk-loeschen style="width:100%;margin-top:8px;min-height:44px" ${lauf.laeuft ? "disabled" : ""}>Aus dem Konto entfernen</button>` : ""}</div>`;
+          } else if (!hatHund) {
+            h += `<p class="klein" style="margin:0 0 8px">Leg unter Profil ein Dogwalker-Profil an, dann kannst du es ins Konto übernehmen.</p>`;
+          }
+          if (lauf.mein && lauf.anfragen.length) {
+            h += `<p class="caps" style="margin:10px 0 3px">Diese Menschen möchten dich kennenlernen</p>`;
+            for (const a of lauf.anfragen) {
+              h += `<div class="card" data-dwk-anfrage style="padding:12px;margin:0 0 8px;display:flex;gap:10px;align-items:center">${rund(a.foto)}
+                <span style="flex:1;min-width:0"><b>${esc(a.name)}</b>${a.hund ? ` mit ${esc(a.hund)}` : ""}</span>
+                <button type="button" class="btn btn-sun" data-dwk-zurueck="${esc(a.von)}" style="min-height:44px" ${lauf.laeuft ? "disabled" : ""}>Zurückwuffen</button></div>`;
+            }
+          }
+          if (hatHund) {
+            h += `<p class="caps" style="margin:10px 0 3px">Dogwalker in ${esc(stadt())}</p>`;
+            if (!lauf.liste.length) h += `<p class="klein" data-dwk-leer style="margin:0">In ${esc(stadt())} hat sich noch niemand als Dogwalker eingetragen. ${esc(marke)} zeigt nur Menschen, die es gibt, und erfindet keine.</p>`;
+            for (const d of lauf.liste) {
+              h += `<article class="card" data-dwk-treffer style="padding:12px;margin:0 0 8px"><div style="display:flex;gap:10px;align-items:center">${rund(d.foto)}
+                <span style="flex:1;min-width:0"><b>${esc(d.name)}</b></span></div>
+                <p style="margin:6px 0 0">${esc(d.bio)}</p>
+                <p class="klein" style="margin:5px 0 0">${esc(namenZu(TAGE, d.tage))}${d.tage.length && d.zeiten.length ? " · " : ""}${esc(namenZu(ZEITEN, d.zeiten))}</p>
+                ${d.gewufft ? `<p class="klein" style="margin:6px 0 0">Gewufft. Ein Gespräch entsteht, wenn ${esc(d.name)} zurückwufft.</p>`
+                  : `<button type="button" class="btn btn-sun" data-dwk-wuff="${esc(d.id)}" style="width:100%;margin-top:8px;min-height:44px" ${lauf.laeuft ? "disabled" : ""}>Wuff</button>`}</article>`;
+            }
+          }
+          h += `<p class="klein" style="margin:9px 0 0">${esc(typeof DW_HINWEIS === "string" ? DW_HINWEIS : `${marke} vermittelt nur den Kontakt.`)}</p>`;
+        }
+        if (lauf.fehler) h += `<p class="fehler" role="alert" data-dwk-fehler style="margin:8px 0 0">${esc(lauf.fehler)}</p>`;
+        if (lauf.status) h += `<p class="klein" role="status" data-dwk-status style="margin:8px 0 0">${esc(lauf.status)}</p>`;
+        slot.innerHTML = h;
+        zeigeFoto(slot);
+      };
+      async function laden() {
+        try {
+          const m = await api.dogwalkerMein();
+          if (!m.funktion) { lauf.funktion = false; zeichnen(); return; }
+          lauf.funktion = true; lauf.mein = m.profil;
+          const [l, a] = await Promise.all([hatHund ? api.dogwalkerListe() : { liste: [] }, m.profil ? api.dogwalkerAnfragen() : { liste: [] }]);
+          lauf.liste = l.liste; lauf.anfragen = a.liste;
+        } catch (e) { lauf.fehler = fehlerText(e); if (lauf.funktion === null) lauf.funktion = true; }
+        zeichnen();
+      }
+      const ausfuehren = async (f, text) => {
+        if (lauf.laeuft) return;
+        lauf.laeuft = true; lauf.fehler = ""; lauf.status = ""; zeichnen();
+        try { await f(); lauf.status = text; } catch (e) { lauf.fehler = fehlerText(e); }
+        lauf.laeuft = false;
+        await laden();
+        if (lauf.status && !lauf.fehler) hinweis(lauf.status);
+      };
+      slot.addEventListener("click", (ev) => {
+        const t = ev.target.closest("button"); if (!t || t.disabled) return;
+        if (t.hasAttribute("data-dwk-speichern") && lokal) {
+          ausfuehren(() => api.dogwalkerSpeichern({ name: lokal.name, alter: lokal.halterAlter, stadt: S.stadt, bio: lokal.bio, tage: lokal.tage, zeiten: lokal.zeiten, foto: lokal.foto }),
+            "Im Konto gespeichert. Menschen mit Hund aus deiner Stadt sehen dein Profil.");
+        } else if (t.hasAttribute("data-dwk-loeschen")) {
+          ausfuehren(() => api.dogwalkerLoeschen(), "Aus dem Konto entfernt. Auf diesem Gerät bleibt dein Profil.");
+        } else if (t.hasAttribute("data-dwk-wuff")) {
+          ausfuehren(() => api.dogwalkerWuffen(t.getAttribute("data-dwk-wuff")), "Gewufft.");
+        } else if (t.hasAttribute("data-dwk-zurueck")) {
+          ausfuehren(() => api.dogwalkerWuffen(t.getAttribute("data-dwk-zurueck")), "Zurückgewufft. Ihr könnt euch jetzt unter Chats schreiben.");
+        }
+      });
+      zeichnen(); laden();
+    }
+
+    // Die Gespräche unter Chats, Reiter Dogwalker: eine Liste, dann das einzelne Gespräch mit Senden, Melden und Blockieren.
+    // Eigener Zähler für Ungelesenes gibt es hier nicht; das Gespräch wird beim Öffnen und nach dem Senden neu gelesen.
+    let offen = null;
+    function chats(m) {
+      m.innerHTML = `<p class="klein" style="margin:0">Wird geladen …</p>`;
+      const nochDa = () => m.isConnected;
+      const liste = async () => {
+        offen = null;
+        let r;
+        try { r = await api.dogwalkerMatches(); } catch (e) { if (nochDa()) m.innerHTML = `<p class="fehler" role="alert">${esc(fehlerText(e))}</p>`; return; }
+        if (!nochDa()) return;
+        if (!r.funktion) { m.innerHTML = `<div class="card" data-dwk-chat-nicht style="padding:14px"><p class="klein" style="margin:0">Das geht noch nicht. Es schaltet sich frei, sobald die Datenbank dafür vorbereitet ist.</p></div>`; return; }
+        if (!r.liste.length) { m.innerHTML = `<div class="card" data-dwk-chat-leer style="padding:14px"><p class="disp" style="margin:0;font-size:1rem">Noch kein Gespräch.</p><p class="klein" style="margin:5px 0 0">Ein Gespräch entsteht, wenn sich ein Mensch mit Hund und ein Dogwalker gegenseitig gewufft haben.</p></div>`; return; }
+        m.innerHTML = `<ul class="chatliste" data-dwk-chatliste>${r.liste.map((c) => `<li><button type="button" class="chatzeile" data-dwk-auf="${esc(c.id)}" aria-label="Chat mit ${esc(c.name)}">
+          ${rund(c.foto)}<span class="ztext"><span class="zname">${esc(c.name)}</span><span class="zvorschau">${c.rolle === "dogwalker" && c.hund ? `mit ${esc(c.hund)}` : c.rolle === "halter" ? "Dogwalker" : ""}</span></span></button></li>`).join("")}</ul>`;
+        zeigeFoto(m);
+        m.querySelectorAll("[data-dwk-auf]").forEach((b) => { b.onclick = () => einzel(r.liste.find((c) => c.id === b.dataset.dwkAuf)); });
+      };
+      async function einzel(c) {
+        if (!c) return;
+        offen = c.id;
+        const zeichneNachrichten = async () => {
+          let n = [];
+          try { n = await api.dogwalkerNachrichten(c.id); } catch (e) { hinweis(fehlerText(e)); }
+          const ort = m.querySelector("[data-dwk-lauf]"); if (!ort) return;
+          ort.innerHTML = n.length ? n.map((x) => `<p class="${x.von === "ich" ? "ich" : "er"}" style="margin:0 0 7px">${esc(x.text)}</p>`).join("") : `<p class="klein" style="margin:0">Noch keine Nachricht. Schreib gern zuerst.</p>`;
+        };
+        m.innerHTML = `<div class="chatleiste"><button type="button" class="chat-zurueck" data-chats-zurueck aria-label="Zurück zur Chat-Liste"><span aria-hidden="true">‹</span> Chats</button></div>
+          <section class="card chatkarte" data-dwk-chat style="padding:14px;margin-bottom:12px">
+            <h2 class="disp" id="chat-titel" tabindex="-1" style="margin:0 0 8px;font-size:1.1875rem">${esc(c.name)}</h2>
+            <div data-dwk-lauf class="chatlauf"></div>
+            <form data-dwk-form style="margin-top:10px"><label class="klein" for="dwk-text" style="display:block;margin:0 0 3px">Nachricht</label>
+              <textarea id="dwk-text" maxlength="2000" style="width:100%;height:70px;font-size:1rem;box-sizing:border-box"></textarea>
+              <button type="submit" class="btn btn-sun" style="width:100%;margin-top:8px;min-height:44px">Senden</button></form>
+            <div class="aktionen" style="margin-top:10px"><button type="button" class="btn btn-ghost" data-dwk-melden>Melden</button><button type="button" class="btn btn-ghost" data-dwk-blockieren>Blockieren</button></div>
+            <p class="klein" style="margin:10px 0 0">${esc(typeof DW_HINWEIS === "string" ? DW_HINWEIS : `${marke} vermittelt nur den Kontakt.`)}</p>
+          </section>`;
+        const person = { id: c.partner, name: c.name, dw: true };
+        m.querySelector("[data-chats-zurueck]").onclick = () => liste();
+        const danach = () => liste();
+        m.querySelector("[data-dwk-melden]").onclick = () => meldenDialog(person, danach);
+        m.querySelector("[data-dwk-blockieren]").onclick = () => blockierenDialog(person, danach);
+        m.querySelector("[data-dwk-form]").addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const feld = m.querySelector("#dwk-text"), knopf = ev.target.querySelector("button");
+          const t = feld.value.trim(); if (!t) return;
+          knopf.disabled = true;
+          try { await api.dogwalkerSenden(c.id, t); feld.value = ""; } catch (e) { hinweis("Nicht gesendet. " + fehlerText(e)); }
+          knopf.disabled = false;
+          await zeichneNachrichten();
+        });
+        await zeichneNachrichten();
+      }
+      liste();
+    }
+    return { aktiv, einsetzen, chats };
+  })();
+
   // ---------- Spontan und Treffs über das Konto (schema-015) ----------
   // Nur mit SPONTAN_KONTO_SICHTBAR in app.js (heute aus) und einer Anmeldung. Ein Eintrag ist eine Gassirunde der eigenen Stadt und ein Zeitfenster
   // heute: kein Standort, kein Freitext, keine Live-Anwesenheit. Sichtbar nur für Matches, gültig höchstens bis Mitternacht, jederzeit zurückzunehmen.
@@ -1813,7 +1971,7 @@
     return { aktiv, karte, sektion };
   })();
 
-  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE, spontan: SPONTAN, runden: RUNDEN, aufzeichnen: AUFZ };
+  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE, spontan: SPONTAN, dogwalker: DWK, runden: RUNDEN, aufzeichnen: AUFZ };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.
