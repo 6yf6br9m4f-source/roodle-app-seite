@@ -5,7 +5,8 @@
  * Sie liest den Zustand S und ruft die Funktionen von app.js (sichern, starteApp, statusBand, dialogFokus, escFalle,
  * passung, wechsle), wie jedes klassische Skript neben app.js es kann. In den Schlüssel roodle-app schreibt sie nur den
  * Tageszähler der Wischer (dieselbe Grenze von 25 wie in 1.0), sonst nur, wenn die Nutzerin ausdrücklich ihr Profil aus
- * dem Konto holt oder die lokalen Daten beim Löschen mitnehmen lässt.
+ * dem Konto holt oder die lokalen Daten beim Löschen mitnehmen lässt. Eine angefangene Chat-Nachricht liegt je Chat im eigenen
+ * Schlüssel roodle-chat-entwurf, damit sie eine abgelaufene Anmeldung übersteht; weg nach dem Senden, beim Leeren des Feldes und beim Abmelden.
  *
  * Ehrlich: offline steht da "offline", ein Fehler heißt "nicht gespeichert" oder "nicht gelöscht", und nach einem
  * Fehler bleibt der Dialog offen, damit nichts so aussieht, als wäre es gelungen.
@@ -15,7 +16,9 @@
   const B = window.ROODLE_BACKEND, K = window.ROODLE_KONFIG;
   if (!B || !K || !K.url || !K.anonKey) return;
   let api;
-  try { api = B.erzeuge({ url: K.url, anonKey: K.anonKey, pruefAdresse: K.pruefAdresse }); } catch (e) { return; }
+  // Fotoprüfung (schema-019): nur mit FOTO_PRUEFUNG in app.js. Aus lädt backend.js Fotos wie bisher hoch und fragt nie nach dem Stand.
+  const fotoPruefungAn = () => typeof FOTO_PRUEFUNG !== "undefined" && FOTO_PRUEFUNG === true;
+  try { api = B.erzeuge({ url: K.url, anonKey: K.anonKey, pruefAdresse: K.pruefAdresse, fotoPruefung: fotoPruefungAn }); } catch (e) { return; }
 
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const el = (h) => { const d = document.createElement("div"); d.innerHTML = h.trim(); return d.firstElementChild; };
@@ -40,7 +43,8 @@
   const zeile = (aktion, t, s) => `<button type="button" class="zeile" data-ko="${aktion}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--edge);font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>${esc(t)}</b><span>${esc(s)}</span></div><span aria-hidden="true">›</span></button>`;
   // Eine ruhige Meldung für Laden, das nicht geklappt hat: Du-Ansprache, Textfarbe, keine Zahl, ein Knopf, der dieselbe Aufgabe noch einmal fährt.
   // `ruhigNochmal` hängt den Knopf an `wurzel`; ein zweiter Tipp während des Ladens zählt nicht (der Knopf ist dann aus).
-  const ruhig = (attr) => `<div class="ruhig" role="status" ${attr}><p>Gerade klappt die Verbindung nicht. Versuch es gleich noch einmal.</p><button type="button" class="chip" data-nochmal style="min-height:44px;margin:6px 0 0">Nochmal versuchen</button></div>`;
+  const kontakt = () => (typeof kontaktSatz === "function" ? kontaktSatz() : "");
+  const ruhig = (attr) => `<div class="ruhig" role="status" ${attr}><p>Gerade klappt die Verbindung nicht. Versuch es gleich noch einmal. <span data-kontakt>${esc(kontakt())}</span></p><button type="button" class="chip" data-nochmal style="min-height:44px;margin:6px 0 0">Nochmal versuchen</button></div>`;
   const ruhigNochmal = (wurzel, nochmal) => {
     const b = wurzel.querySelector("[data-nochmal]"); if (!b) return;
     b.onclick = () => { if (b.disabled) return; b.disabled = true; nochmal(); };
@@ -56,20 +60,35 @@
         ? `<p class="klein" style="margin:0 0 6px">Angemeldet als ${esc(nutzer.email)}</p>
            ${offline ? `<p class="klein" role="status" style="margin:0 0 6px">Offline: Änderungen am Konto gehen erst wieder mit Netz.</p>` : ""}
            <p class="klein" style="margin:0 0 6px">Entdecken, Matches und Chats laufen jetzt über dein Konto. Andere siehst du dort, sobald dein Profil im Konto liegt und genug Nachbarn aus deiner Stadt dabei sind.</p>
-           <p class="klein" data-ko-veraltet role="status" style="margin:0 0 6px" hidden>Dein Profil auf diesem Gerät ist neuer als im Konto. Andere sehen noch den älteren Stand, bis du es neu übernimmst.</p>
+           <p class="klein" data-ko-veraltet role="status" style="margin:0 0 6px" hidden>Dein Profil auf diesem Gerät ist neuer als im Konto. Andere sehen noch den älteren Stand, bis du es neu übernimmst.</p>${fotoPruefungAn() ? `<p class="klein" data-ko-foto-pruefung role="status" style="margin:0 0 6px" hidden>Wird geprüft: Dein neues Foto siehst du schon. Andere sehen es erst, wenn es freigegeben ist.</p>` : ""}
            <div data-ko-pause style="margin:0 0 6px;padding:6px 0 10px;border-bottom:1px solid var(--edge)">
              <label class="klein" style="display:flex;gap:9px;align-items:flex-start;margin:0;cursor:pointer"><input type="checkbox" role="switch" id="ko-pause" disabled style="margin-top:3px;flex:none"><span><b>Für andere unsichtbar</b><br>Eine Pause, ohne das Konto zu löschen: Andere sehen dich dann nicht unter Entdecken. Deine Matches und Chats bleiben, wie sie sind.</span></label>
              <p class="klein" data-ko-pause-satz role="status" style="margin:4px 0 0 27px" hidden></p>
            </div>
            ${zeile("uebernehmen", "Profil ins Konto übernehmen", "Dein Profil und Hundefoto von diesem Gerät")}
            ${zeile("holen", "Profil aus dem Konto holen", "Ersetzt das Profil auf diesem Gerät")}
-           ${zeile("blockierte", "Blockierte", "Wen du blockiert hast, aufheben")}
+           ${zeile("blockierte", "Blockiert", "Wen du blockiert hast, wieder freigeben")}
            ${zeile("abmelden", "Abmelden", "Dein Profil auf diesem Gerät bleibt")}
+           ${zeile("zugang", "Zugang", "Passwort und E-Mail-Adresse ändern")}
+           ${zeile("daten", "Meine Daten herunterladen", "Alles, was im Konto über dich liegt, als lesbare Datei")}
            ${zeile("loeschen", "Konto löschen", "Profil, Fotos, Matches und Nachrichten endgültig entfernen")}`
-        : `<p class="klein" style="margin:0 0 8px">Mit einem Konto bleibt dein Profil erhalten, und du holst es auf ein anderes Gerät. Dazu laufen Entdecken, Matches und Chats über das Konto: Sind genug Nachbarn aus deiner Stadt dabei, wufft ihr euch und schreibt nach einem Match. Ohne Passwort: roodle schickt dir eine Mail mit Link und Code.</p>
+        : `${api.abgelaufen() ? `<p class="klein" role="status" data-ko-abgelaufen style="margin:0 0 8px">Deine Anmeldung ist abgelaufen. Melde dich neu an, dann geht es weiter, wo du warst.</p>` : ""}
+           <p class="klein" style="margin:0 0 8px">Mit einem Konto bleibt dein Profil erhalten, und du holst es auf ein anderes Gerät. Dazu laufen Entdecken, Matches und Chats über das Konto: Sind genug Nachbarn aus deiner Stadt dabei, kannst du anderen Hunden einen Wuff schicken und schreibst nach einem Match. Mit Konto liegen dein Profil, die Daten deines Hundes, Matches und Chats auf dem Server, damit ihr euch finden und schreiben könnt. Deine Gassirunden bleiben auf deinem Gerät. Ohne Passwort: roodle schickt dir eine Mail mit Link und Code.</p>
            <button type="button" class="btn btn-sun" data-ko="anmelden">Anmelden</button>`}`;
     if (nutzer && !offline) veraltetZeigen(k);
+    if (nutzer && !offline && fotoPruefungAn()) fotoPruefungZeigen(k);
     if (nutzer) pauseZeigen(k, offline);
+  }
+  // „Wird geprüft“, solange ein Foto des Profils im Konto auf die Freigabe wartet. Gefragt wird nur der Server; ein Fehler zeigt nichts.
+  async function fotoPruefungZeigen(k) {
+    const satz = k.querySelector("[data-ko-foto-pruefung]");
+    if (!satz) return;
+    try {
+      const r = await api.eigenesProfil();
+      if (r.offline || !r.daten) { satz.hidden = true; return; }
+      const wartend = await api.fotoWartet([r.daten.hund_foto, r.daten.foto]);
+      if (k.contains(satz)) satz.hidden = !wartend.length;
+    } catch (e) { satz.hidden = true; }
   }
   // Der Schalter „Für andere unsichtbar“. Aus (nicht bedienbar) bleibt er, solange die Datenbank die Spalte nicht kennt
   // (schema-009 nicht eingespielt), im Konto noch kein Profil liegt oder keine Verbindung besteht, und der Satz darunter sagt warum.
@@ -117,7 +136,7 @@
     k.addEventListener("click", (e) => {
       const b = e.target.closest("[data-ko]"); if (!b) return;
       ({ anmelden: anmeldenDialog, uebernehmen: uebernehmenDialog, holen: holenDialog, blockierte: blockierteDialog,
-         abmelden: abmelden, loeschen: loeschenDialog }[b.dataset.ko] || (() => {}))();
+         abmelden: abmelden, zugang: zugangDialog, daten: datenHerunterladen, loeschen: loeschenDialog }[b.dataset.ko] || (() => {}))();
     });
     return k;
   }
@@ -128,7 +147,7 @@
     const o = blatt("Anmelden", `
       <div id="ko-schritt1">
         <p class="klein" style="margin:0 0 10px">Ohne Passwort: roodle schickt dir eine Mail mit einem Link und einem Code. Link und Code gelten ${esc(B.ANMELDE_GUELTIG || "kurze Zeit")} und nur einmal.</p>
-        <div class="feld" style="margin-bottom:0"><label for="ko-mail">Deine E-Mail</label>
+        <div class="feld" style="margin-bottom:0"><label for="ko-mail">Deine Mail-Adresse</label>
           <input id="ko-mail" type="email" autocomplete="email" inputmode="email" autocapitalize="none" placeholder="deine@mail.de"></div>
         <label class="klein" style="display:flex;gap:9px;align-items:flex-start;margin:12px 0 0;cursor:pointer">
           <input type="checkbox" id="ko-bedingungen" style="margin-top:3px;flex:none">
@@ -273,6 +292,87 @@
     NB.ende(); vormerkNeuZeigen(); neuzeichnen(); hinweis("Abgemeldet. Dein Profil auf diesem Gerät bleibt.");
   }
 
+  // ---------- Zugang: Passwort und E-Mail ändern ----------
+  // Zwei getrennte Formulare mit je dem aktuellen Passwort. Fehler und Erfolg stehen am Formular, nicht als Popup. Nach jedem
+  // Versuch sind die Passwortfelder leer; die Adresse bleibt stehen. Die neue Adresse gilt erst nach dem Klick auf den Link in der Mail.
+  function zugangDialog() {
+    const feld = (id, label, art, auto) => `<div class="feld" style="margin-bottom:8px"><label for="${id}">${label}</label>
+      <input id="${id}" type="${art}" autocomplete="${auto}"${art === "email" ? ' inputmode="email" autocapitalize="none"' : ""}></div>`;
+    const o = blatt("Zugang", `
+      <p class="klein" style="margin:0 0 10px">Beides geht nur mit deinem aktuellen Passwort. Meldest du dich per Code aus der Mail an, hast du kein Passwort, und die Änderung geht hier nicht.</p>
+      <form data-zg="passwort" novalidate style="margin:0 0 14px">
+        <p class="caps" style="margin:0 0 4px">Passwort ändern</p>
+        ${feld("zg-p-alt", "Aktuelles Passwort", "password", "current-password")}
+        ${feld("zg-p-neu", "Neues Passwort (mindestens 8 Zeichen)", "password", "new-password")}
+        ${feld("zg-p-neu2", "Neues Passwort noch einmal", "password", "new-password")}
+        <p class="fehler" data-zg-fehler role="alert" style="display:none"></p>
+        <p class="klein" data-zg-ok role="status" style="display:none"></p>
+        <button type="submit" class="btn btn-sun">Passwort ändern</button>
+      </form>
+      <form data-zg="email" novalidate style="margin:0 0 6px;padding-top:12px;border-top:1px solid var(--edge)">
+        <p class="caps" style="margin:0 0 4px">E-Mail-Adresse ändern</p>
+        <p class="klein" style="margin:0 0 6px">Jetzt: ${esc((api.nutzer() || {}).email || "")}</p>
+        ${feld("zg-m-alt", "Aktuelles Passwort", "password", "current-password")}
+        ${feld("zg-m-neu", "Neue E-Mail-Adresse", "email", "email")}
+        <p class="fehler" data-zg-fehler role="alert" style="display:none"></p>
+        <p class="klein" data-zg-ok role="status" style="display:none"></p>
+        <button type="submit" class="btn btn-sun">Adresse ändern</button>
+      </form>
+      <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Schließen</button></div>`);
+    o.querySelector("#ko-zu").onclick = () => o.remove();
+    const text = (e) => (e instanceof B.BackendFehler && e.art === "offline"
+      ? "Gerade keine Verbindung, bitte später noch einmal versuchen. Es wurde nichts geändert." : fehlerText(e));
+    const verdrahten = (name, tun) => {
+      const form = o.querySelector(`[data-zg="${name}"]`);
+      const fehler = form.querySelector("[data-zg-fehler]"), ok = form.querySelector("[data-zg-ok]");
+      const knopf = form.querySelector("button[type=submit]");
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (knopf.disabled) return;
+        knopf.disabled = true; fehler.style.display = "none"; ok.style.display = "none";
+        try { ok.textContent = await tun(form); ok.style.display = ""; }
+        catch (x) { fehler.textContent = text(x); fehler.style.display = ""; }
+        form.querySelectorAll("input[type=password]").forEach((i) => { i.value = ""; });
+        knopf.disabled = false;
+      });
+    };
+    verdrahten("passwort", async (f) => {
+      await api.passwortAendern(f.querySelector("#zg-p-alt").value, f.querySelector("#zg-p-neu").value, f.querySelector("#zg-p-neu2").value);
+      return "Dein Passwort ist geändert. Ab jetzt gilt das neue.";
+    });
+    verdrahten("email", async (f) => {
+      const r = await api.emailAendern(f.querySelector("#zg-m-alt").value, f.querySelector("#zg-m-neu").value, istApp ? undefined : location.origin + location.pathname);
+      if (!r.ausstehend) { neuzeichnen(); return "Deine Adresse ist geändert."; }
+      f.querySelector("#zg-m-neu").value = "";
+      return `Wir haben einen Link an ${r.adresse} geschickt. Bis du ihn öffnest, gilt weiter die alte Adresse. Falls auch an die alte Adresse eine Bestätigung geht, brauchst du beide Links.`;
+    });
+  }
+
+  // ---------- Meine Daten herunterladen (DSGVO Art. 15 und 20) ----------
+  // Das Dokument stellt der Server aus (schema-017) und enthält nur Eigenes; hier wird es nur als Datei angeboten: im Teilen-Blatt,
+  // wo es eines gibt (iPhone-App), sonst als Download. Nichts davon bleibt in der App gespeichert.
+  async function datenHerunterladen() {
+    let doc;
+    try { doc = await api.meineDaten(); }
+    catch (e) { hinweis("Die Daten kommen gerade nicht. " + fehlerText(e)); return; }
+    const tag = new Date().toISOString().slice(0, 10);
+    const name = `roodle-meine-daten-${tag}.json`;
+    const inhalt = JSON.stringify(doc, null, 2);
+    try {
+      const datei = typeof File === "function" ? new File([inhalt], name, { type: "application/json" }) : null;
+      if (datei && navigator.canShare && navigator.canShare({ files: [datei] })) {
+        await navigator.share({ files: [datei], title: "Meine Daten bei roodle" });
+        return;
+      }
+    } catch (e) { if (e && e.name === "AbortError") return; /* sonst weiter mit dem Download */ }
+    const url = URL.createObjectURL(new Blob([inhalt], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name; a.hidden = true;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    hinweis("Deine Daten sind als Datei heruntergeladen.");
+  }
+
   // ---------- Konto löschen ----------
   function loeschenDialog() {
     const o = blatt("Konto löschen", `
@@ -329,7 +429,7 @@
   function blockierenDialog(person, danach) {
     const name = esc(person.name || "diese Person");
     const o = blatt("Blockieren", `
-      <p class="klein" style="margin:0 0 10px">${name} sieht dich dann nicht mehr, ihr könnt euch nicht schreiben, und ein Match mit ${name} verschwindet bei euch beiden. ${person.dw ? "Aufheben lässt sich das in dieser Version noch nicht." : "Aufheben kannst du das im Profil unter Konto, Blockierte."}</p>
+      <p class="klein" style="margin:0 0 10px">${name} sieht dich dann nicht mehr, ihr könnt euch nicht schreiben, und ein Match mit ${name} verschwindet bei euch beiden. ${person.dw ? "Aufheben lässt sich das in dieser Version noch nicht." : "Aufheben kannst du das im Profil unter Konto, Blockiert."}</p>
       ${FEHLERZEILE}
       <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja">Blockieren</button></div>`);
     o.querySelector("#ko-zu").onclick = () => o.remove();
@@ -340,24 +440,30 @@
       catch (e) { meldung(o, "Nicht blockiert. " + fehlerText(e)); ja.disabled = false; }
     };
   }
+  // Die Liste „Blockiert“ im Profil: jede blockierte Person mit „Blockierung aufheben“, sofort und ohne Rückfrage (man kann erneut blockieren).
+  // Ohne Verbindung bleibt die Liste, wie sie ist, und eine ruhige Meldung sagt es. Die blockierte Person erfährt von nichts.
+  const BLOCK_OFFLINE = "Gerade keine Verbindung, bitte später noch einmal versuchen.";
+  const blockFehler = (e) => (e instanceof B.BackendFehler && e.art === "offline" ? BLOCK_OFFLINE : fehlerText(e));
   async function blockierteDialog() {
-    const o = blatt("Blockierte", `<div id="ko-liste"><p class="klein">Einen Moment.</p></div>${FEHLERZEILE}
+    const o = blatt("Blockiert", `<div id="ko-liste"><p class="klein">Einen Moment.</p></div>${FEHLERZEILE}
       <div class="aktionen"><button type="button" class="btn btn-sun" id="ko-zu">Schließen</button></div>`);
     o.querySelector("#ko-zu").onclick = () => o.remove();
     const liste = o.querySelector("#ko-liste");
+    let beschaeftigt = false;
     const zeigen = async () => {
       const rows = await api.blockierte();
       liste.innerHTML = rows.length
-        ? rows.map((r) => `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 0"><span>${esc(r.name || "Eine Person")}</span><button type="button" class="btn btn-ghost" data-auf="${esc(r.an)}">Aufheben</button></div>`).join("")
+        ? rows.map((r) => `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 0"><span>${esc(r.name || "Blockierte Person")}</span><button type="button" class="btn btn-ghost" data-auf="${esc(r.an)}" aria-label="Blockierung aufheben: ${esc(r.name || "Blockierte Person")}">Blockierung aufheben</button></div>`).join("")
         : `<p class="klein">Du hast niemanden blockiert.</p>`;
     };
     liste.addEventListener("click", async (e) => {
-      const b = e.target.closest("[data-auf]"); if (!b) return;
-      b.disabled = true; meldung(o, "");
-      try { await api.blockadeAufheben(b.dataset.auf); await zeigen(); }
-      catch (err) { meldung(o, "Nicht aufgehoben. " + fehlerText(err)); b.disabled = false; }
+      const b = e.target.closest("[data-auf]"); if (!b || beschaeftigt) return;
+      beschaeftigt = true; b.disabled = true; meldung(o, "");
+      try { await api.blockadeAufheben(b.dataset.auf); await zeigen(); hinweis("Blockierung aufgehoben."); meldung(o, ""); }
+      catch (err) { meldung(o, "Nicht aufgehoben. " + blockFehler(err)); b.disabled = false; }
+      beschaeftigt = false;
     });
-    try { await zeigen(); } catch (e) { liste.innerHTML = ""; meldung(o, fehlerText(e)); }
+    try { await zeigen(); } catch (e) { liste.innerHTML = ""; meldung(o, blockFehler(e)); }
   }
 
   // ---------- Nachbarn aus dem Konto: Entdecken, Matches, Chats (Etappe c und d, 19.10.2026) ----------
@@ -408,10 +514,59 @@
         });
       });
     }
+    // ---------- Abgelaufene Anmeldung ----------
+    // Hat der Server das Erneuern der Anmeldung abgelehnt (backend.js, ablaufen), stehen in Entdecken, Matches und Chats statt leerer
+    // Flächen ein Satz und „Neu anmelden“. Kein Netz bleibt „Gerade keine Verbindung.“, ein Serverfehler bleibt „Da klemmt etwas.“
+    const abgelaufen = () => !!api.abgelaufen() && !api.angemeldet() && typeof S !== "undefined" && !!S.profil;
+    function ablaufKarte() {
+      const k = karteLeer("Deine Anmeldung ist abgelaufen.", "Melde dich neu an, dann geht es hier weiter. Was du in einem Chat angefangen hast, bleibt auf diesem Gerät.",
+        (kontakt() ? `<p class="klein">${esc(kontakt())}</p>` : "") + knopf("nb-neu-anmelden", "Neu anmelden") + knopf("nb-ohne-konto", "Ohne Konto weiter", "btn-ghost"));
+      k.setAttribute("role", "status"); k.setAttribute("data-nb-abgelaufen", "");
+      k.querySelector("#nb-neu-anmelden").onclick = () => anmeldenDialog();
+      k.querySelector("#nb-ohne-konto").onclick = () => { api.ablaufVergessen(); ende(); neuzeichnen(); };
+      return k;
+    }
+    // Zeigt die Meldung im Reiter, wenn die Anmeldung abgelaufen ist; true heißt: erledigt, nichts weiter laden.
+    function ablaufZeigen(m) {
+      if (!abgelaufen()) return false;
+      kopf(""); document.body.classList.remove("deck-fest");
+      m.innerHTML = ""; m.appendChild(ablaufKarte());
+      return true;
+    }
+    // Läuft die Anmeldung mitten in der Arbeit ab (Echtzeit, Laden, Senden), zeigt der offene Reiter sofort die Meldung.
+    // Der alte Stand dieser Seite geht weg (nach dem Neuanmelden lädt alles frisch); nur der offene Chat bleibt gemerkt. Was noch
+    // ausstand (wird gesendet, nicht gesendet), wird Entwurf seines Chats, damit nichts Getipptes verloren geht.
+    function ablaufBemerkt() {
+      liveStoppen();
+      Object.entries(z.ausstehend).forEach(([mid, l]) => (l || []).forEach((a) => { const schon = entwurf(mid).trim(); entwurfSetzen(mid, schon ? `${schon} ${a.text}` : a.text); }));
+      Object.assign(z, { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, ausstehend: {}, zeichnung: z.zeichnung + 1 });
+      badges();
+      if (typeof S === "undefined" || !["entdecken", "matches", "chats"].includes(S.tab)) return;
+      const m = main(); if (m) ablaufZeigen(m);
+    }
+
+    // ---------- Entwurf je Chat ----------
+    // Was im Feld steht, liegt nur auf diesem Gerät, und nur für das Konto, das es getippt hat (Kennung, auch nach dem Ablauf).
+    const ENTWURF_KEY = "roodle-chat-entwurf";
+    const wer = () => ich() || (api.abgelaufen() || {}).nutzer || null;
+    function entwurfLesen() {
+      try { const e = JSON.parse(localStorage.getItem(ENTWURF_KEY)); if (e && typeof e.nutzer === "string" && e.chats && typeof e.chats === "object") return e; } catch (x) { /* kaputt zählt als leer */ }
+      return null;
+    }
+    function entwurf(mid) { const e = entwurfLesen(); return e && e.nutzer === wer() ? String(e.chats[mid] || "").slice(0, 2000) : ""; }
+    function entwurfSetzen(mid, t) {
+      const w = wer(); if (!w) return;
+      let e = entwurfLesen(); if (!e || e.nutzer !== w) e = { nutzer: w, chats: {} };
+      const s = String(t == null ? "" : t).slice(0, 2000);
+      if (s.trim()) e.chats[mid] = s; else delete e.chats[mid];
+      try { if (Object.keys(e.chats).length) localStorage.setItem(ENTWURF_KEY, JSON.stringify(e)); else localStorage.removeItem(ENTWURF_KEY); } catch (x) { /* Speicher voll: dann nur im Feld */ }
+    }
+
     const fehlerKarte = (e, nochmal) => {
+      if (abgelaufen()) return ablaufKarte();
       const offline = e instanceof B.BackendFehler && e.art === "offline";
       const k = karteLeer(offline ? "Gerade keine Verbindung." : "Da klemmt etwas.",
-        offline ? `Ohne Netz zeigt ${MARKE} hier nichts, auch keinen alten Stand. Es geht nichts verloren.` : fehlerText(e), knopf("nb-nochmal", "Nochmal versuchen"));
+        offline ? `Ohne Netz zeigt ${MARKE} hier nichts, auch keinen alten Stand. Es geht nichts verloren. ${kontakt()}` : `${fehlerText(e)} ${kontakt()}`, knopf("nb-nochmal", "Nochmal versuchen"));
       k.querySelector("#nb-nochmal").onclick = nochmal;
       return k;
     };
@@ -441,6 +596,7 @@
     async function deck(neuLaden) {
       const m = main(), nr = ++z.zeichnung;
       document.body.classList.remove("deck-fest");
+      if (ablaufZeigen(m)) return;
       const stand = wischStand();
       kopf(`noch ${stand.rest} Wischer`);
       if (stand.rest <= 0) {
@@ -591,6 +747,7 @@
       } catch (e) {
         // Nicht gesendet: die Karte bleibt, kein Wischer ist verbraucht, nichts wird später still nachgeschickt.
         if (karte) { karte.dataset.erledigt = ""; karte.style.transform = ""; }
+        if (abgelaufen()) return;   // die Meldung mit „Neu anmelden“ steht schon da (ablaufBemerkt)
         if (typeof statusBandMitZurueck === "function") statusBandMitZurueck(`Wuff nicht gesendet. ${fehlerText(e)}`, "Nochmal senden", () => { if (karte && !karte.dataset.erledigt) { karte.dataset.erledigt = "1"; wuff(k, karte, g); } });
         else hinweis(`Wuff nicht gesendet. ${fehlerText(e)}`);
       }
@@ -617,6 +774,7 @@
       const o = el(`<div class="ovl mitte"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neues Match" style="text-align:center">
         ${matchKopfHtml(k)}
         <p class="klein" style="margin:4px 0 0">${esc(k.halter)} hat auch gewufft. Ab jetzt könnt ihr euch schreiben. Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine.</p>
+        ${passtKastenHtml(k)}
         <div class="aktionen"><button class="btn btn-sun" id="m-chat">Nachricht schreiben</button><button class="btn btn-ghost" id="m-weiter">Später</button></div></div></div>`);
       document.body.appendChild(o); if (typeof dialogFokus === "function") dialogFokus(o);
       const weiterwischen = () => { o.remove(); deck(); };
@@ -630,6 +788,7 @@
     async function matches() {
       const m = main(), nr = ++z.zeichnung;
       kopf(""); document.body.classList.remove("deck-fest");
+      if (ablaufZeigen(m)) return;
       if (!z.matches.length) m.innerHTML = `<div class="card deck-leer" data-nb-laedt><p class="gross">Einen Moment.</p></div>`;
       try { await matchesLaden(); z.wuffs = z.matchesStand ? z.wuffs : await api.anzahlWuffs().catch(() => z.wuffs); }
       catch (e) { if (nr === z.zeichnung) { m.innerHTML = ""; m.appendChild(fehlerKarte(e, matches)); } return; }
@@ -671,6 +830,7 @@
       if (chatId) z.chat = chatId;
       const m = main(), nr = ++z.zeichnung;
       kopf(""); document.body.classList.remove("deck-fest");
+      if (ablaufZeigen(m)) return;
       if (!z.matches.length) m.innerHTML = `<div class="card deck-leer" data-nb-laedt><p class="gross">Einen Moment.</p></div>`;
       try { await matchesLaden(); }
       catch (e) { if (nr === z.zeichnung) { m.innerHTML = ""; m.appendChild(fehlerKarte(e, () => chats())); } return; }
@@ -698,6 +858,25 @@
         ul.appendChild(li); fotoEinsetzen(li);
       });
     }
+    // ---------- Match beenden (Roadmap, schema-018) ----------
+    // Ein leiser Weg aus einem Match: Chat und Match verschwinden bei beiden, niemand wird blockiert, die andere Seite bekommt keine
+    // Nachricht. Mit Rückfrage; ohne Verbindung bleibt das Match, und derselbe Knopf heißt „Nochmal versuchen“. Ein Tipp während des
+    // Sendens zählt nicht (der Knopf ist dann aus).
+    const beendenAn = () => typeof MATCH_BEENDEN_SICHTBAR !== "undefined" && MATCH_BEENDEN_SICHTBAR === true && api.angemeldet();
+    function matchBeendenDialog(mid, name, danach) {
+      const o = blatt("Match beenden?", `
+        <p class="klein" style="margin:0 0 10px">Der Chat mit ${esc(name)} verschwindet bei euch beiden. Du blockierst niemanden.</p>
+        ${FEHLERZEILE}
+        <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja" data-nb-beenden-ja>Match beenden</button></div>`);
+      o.querySelector("#ko-zu").onclick = () => o.remove();
+      const ja = o.querySelector("#ko-ja");
+      ja.onclick = async () => {
+        if (ja.disabled) return;
+        ja.disabled = true; meldung(o, "");
+        try { await api.matchBeenden(mid); o.remove(); hinweis("Match beendet."); danach(); }
+        catch (e) { meldung(o, "Nicht beendet. " + fehlerText(e)); ja.textContent = "Nochmal versuchen"; ja.disabled = false; }
+      };
+    }
     function chatEinzel(mid) {
       const m = main(), mt = z.matches.find((x) => x.id === mid), k = nachbar(mt.partner), name = paarName(k);
       const v = z.verlauf[mid] || { liste: [], stand: null }, stand = v.stand || z.matchesStand;
@@ -713,6 +892,7 @@
             <button type="button" role="menuitem" data-nb-treff>Treff vorschlagen</button>
             <button type="button" role="menuitem" data-nb-melden>Melden</button>
             <button type="button" role="menuitem" data-nb-blockieren>Blockieren</button>
+            ${beendenAn() ? `<button type="button" role="menuitem" data-nb-beenden hidden>Match beenden</button>` : ""}
           </div>
         </div>
         ${stand ? offlineZeile(stand) : ""}
@@ -723,7 +903,10 @@
       m.appendChild(c); fotoEinsetzen(c);
       laufZeichnen(mid);
       const feld = c.querySelector("#nb-feld");
-      c.querySelector("#nb-senden").onclick = () => { const t = feld.value.trim(); if (!t) return; feld.value = ""; senden(mid, t); };
+      // Eine angefangene Nachricht steht wieder im Feld, auch nach einer abgelaufenen Anmeldung oder einem Neuladen.
+      feld.value = entwurf(mid);
+      feld.addEventListener("input", () => entwurfSetzen(mid, feld.value));
+      c.querySelector("#nb-senden").onclick = () => { const t = feld.value.trim(); if (!t) return; feld.value = ""; entwurfSetzen(mid, ""); senden(mid, t); };
       feld.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); c.querySelector("#nb-senden").click(); } });
       // Melden und Blockieren im „…“-Menü (Apple 1.2). Nach dem Blockieren ist das Match für beide weg.
       const person = { id: mt.partner.id, name: k.halter ? `${k.halter} mit ${k.hund}` : k.hund };
@@ -738,13 +921,19 @@
       };
       menue.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); menueZu(true); } });
       const danach = (was) => {
-        if (was !== "blockiert") return;
-        z.matches = z.matches.filter((x) => x.id !== mid); delete z.verlauf[mid]; z.chat = null;
+        if (was !== "blockiert" && was !== "beendet") return;
+        z.matches = z.matches.filter((x) => x.id !== mid); delete z.verlauf[mid]; delete z.gruesse[mid]; z.chat = null;
         badges(); if (S.tab === "chats") chats();
       };
       c.querySelector("[data-nb-treff]").onclick = () => { menueZu(); treffDialog(mid, name); };
       c.querySelector("[data-nb-melden]").onclick = () => { menueZu(); meldenDialog(person, danach); };
       c.querySelector("[data-nb-blockieren]").onclick = () => { menueZu(); blockierenDialog(person, danach); };
+      // Match beenden (schema-018): nur mit Schalter und nur, wenn die Datenbank die Spalte kennt; sonst bleibt der Eintrag verborgen.
+      const beenden = c.querySelector("[data-nb-beenden]");
+      if (beenden) {
+        beenden.onclick = () => { menueZu(); matchBeendenDialog(mid, name, () => danach("beendet")); };
+        api.matchBeendenMoeglich().then((ja) => { if (ja) beenden.hidden = false; }).catch(() => { /* ohne Netz bleibt er verborgen */ });
+      }
       // Escape führt zurück zur Liste, wie in 1.0; ein offenes Fenster oder Menü schließt Escape zuerst.
       const ac = new AbortController();
       document.addEventListener("keydown", (e) => {
@@ -791,6 +980,16 @@
         v.stand = null;
         if (n) api.gelesenSetzen(mid, n.erstellt);
       } catch (e) {
+        // Abgelaufen: die Nachricht ging nicht hinaus und wird wieder ein Entwurf, der nach dem Neuanmelden im Feld steht.
+        // Meist hat ablaufBemerkt sie schon übernommen; dann steht sie nicht mehr in z.ausstehend und wird nicht doppelt gemerkt.
+        if (abgelaufen()) {
+          if ((z.ausstehend[mid] || []).includes(a)) {
+            z.ausstehend[mid] = z.ausstehend[mid].filter((x) => x !== a);
+            const schon = entwurf(mid).trim();
+            entwurfSetzen(mid, schon ? `${schon} ${text}` : text);
+          }
+          return;
+        }
         a.status = "nicht";
         a.grund = e instanceof B.BackendFehler && e.art === "offline" ? "Keine Verbindung." : fehlerText(e);
         if (typeof melde === "function") melde("Nicht gesendet.");
@@ -919,13 +1118,15 @@
     // Nach dem Abmelden oder Löschen: Verbindung zu, alles aus dem Speicher dieser Seite weg, die Reiter wieder leer.
     function ende() {
       liveStoppen();
+      try { localStorage.removeItem(ENTWURF_KEY); } catch (x) { /* ohne Speicher gibt es auch keinen Entwurf */ }
       Object.assign(z, { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, zeichnung: z.zeichnung + 1 });
       badges();
       if (typeof S !== "undefined" && ["entdecken", "matches", "chats"].includes(S.tab) && typeof wechsle === "function") wechsle(S.tab);
     }
     // Von außen (Reiterwechsel, nach dem Übernehmen) wird immer frisch gefragt: Entdecken zeigt nie einen alten Stand.
-    return { aktiv, deck: () => deck(true), matches, chats, zahlen, start, ende };
+    return { aktiv, abgelaufen, ablaufBemerkt, deck: () => deck(true), matches, chats, zahlen, start, ende };
   })();
+  api.beiAblauf(() => { NB.ablaufBemerkt(); neuzeichnen(); });
 
   // ---------- Stadt vormerken (Felix, 19.10.2026) ----------
   // In den leeren Reitern steht für Abgemeldete der Link zur Seite (app.js, leererReiter). Wer angemeldet ist, bleibt in der
@@ -1849,7 +2050,7 @@
         } catch (e) { meldung(o, "Nicht gemeldet. " + fehlerText(e)); ok.disabled = false; return; }
         let satz = "Gemeldet. Der Beitrag ist für dich weg.";
         if (o.querySelector("#au-sperren").checked) {
-          try { satz = (await api.autorSperren(art, iid)) ? "Gemeldet und gesperrt. Aufheben kannst du das im Profil unter Konto, Blockierte." : "Gemeldet. Die Person ließ sich nicht sperren."; }
+          try { satz = (await api.autorSperren(art, iid)) ? "Gemeldet und gesperrt. Aufheben kannst du das im Profil unter Konto, Blockiert." : "Gemeldet. Die Person ließ sich nicht sperren."; }
           catch (e) { satz = "Gemeldet, aber nicht gesperrt. " + fehlerText(e); }
         }
         o.remove(); hinweis(satz); if (danach) danach();

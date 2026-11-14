@@ -16,7 +16,7 @@
     "Auf der Karte zeigen": "Show on map",
     "Karte bedienen": "Use the map", "Karte vergrößern": "Zoom in", "Karte verkleinern": "Zoom out", "Ganze Stadt zeigen": "Show whole city",
     "Kartenrand erreicht.": "Edge of the map reached.",
-    "Wähle eine Runde, dann zeigt die Karte sie groß.": "Choose a walk and the map shows it large.",
+    "Tippe auf die Karte für die große Ansicht": "Tap the map for the large view",
     "Die gestrichelte Linie ist nur ein Vorschlag für heute. Du hast noch keine Runde gewählt.": "The dashed line is only a suggestion for today. You have not chosen a walk yet.",
     "Ihr seid unterwegs:": "You are out walking:",
     "Start der Runde": "Start of the walk",

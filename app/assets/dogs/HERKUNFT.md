@@ -1,6 +1,7 @@
-# Herkunft der Beispiel-Hundefotos - UNGEKLÄRT, blockiert die Store-Einreichung
+# Herkunft der Beispiel-Hundefotos - erledigt: die Fotos sind seit 17.10.2026 entfernt
 
-**Stand 17.08.2026. Dieses Blatt ist eine Warnung, keine Freigabe.**
+**Stand 31.10.2026: Die Beispielfotos liegen nicht mehr im Bundle und blockieren nichts mehr.**
+Der Befund unten ist der Stand vom 17.08.2026 und bleibt als Zeitzeugnis stehen.
 
 ## Was wir wissen
 

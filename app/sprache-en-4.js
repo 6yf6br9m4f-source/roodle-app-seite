@@ -28,8 +28,10 @@
     "Das geht mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind: unter Profil, Konto, Anmelden und dein Profil übernehmen.": "This works with an account once enough neighbors from your city are on board: under Profile, Account, Sign in, and take over your profile.",
     "Nachbarn aus deiner Stadt kommen in einer späteren Version.": "Neighbors from your city come in a later version.",
     "Dafür brauchst du ein Konto. Die Anmeldung liegt im Profil.": "For this you need an account. Signing in is in your profile.",
+    "Jetzt: Melde dich an, dann kannst du matchen, sobald genug Nachbarn aus deiner Stadt dabei sind. Später: Hundetreffen mit deinen Matches, in einer späteren Version.": "Now: sign in, then you can match once enough neighbors from your city are on board. Later: dog meetups with your matches, in a later version.",
     "Dafür brauchst du ein Konto, sobald genug Nachbarn aus deiner Stadt dabei sind.": "For this you need an account, once enough neighbors from your city are on board.",
     "Zum Profil": "To profile",
+    "Anmelden": "Sign in",
     "Matches gibt es hier noch nicht.":"There are no matches here yet.",
     "Nachbarn aus deiner Stadt kommen in einer späteren Version, und roodle erfindet keine.": "Neighbors from your city come in a later version, and roodle does not invent any.",
     "Ohne Anmeldung bleibt es hier leer, und roodle erfindet keine Nachbarn.": "Without signing in this stays empty, and roodle does not invent neighbors.",
@@ -74,8 +76,9 @@
     "Euer Betrieb soll hier nicht stehen oder eine Angabe stimmt nicht? Eine Mail an hello@roodle-app.de genügt, dann nehmen wir den Eintrag heraus.": "Your business should not be listed here, or something is wrong? An email to hello@roodle-app.de is enough and we will remove the entry.",
     "OpenStreetMap-Mitwirkende (ODbL)": "OpenStreetMap contributors (ODbL)",
     // Profil
-    "So sehen andere eure Karte": "How others see your card", "Eure Karte": "Your card", "Hier erscheint euer Foto": "Your photo appears here",
+    "So sehen andere deine Karte": "How others see your card", "Deine Karte": "Your card", "Hier erscheint dein Foto": "Your photo appears here",
     "Ergänzen": "Complete",
+    "Profil vervollständigen": "Complete profile",
     "Stadt ändern": "Change city", "Profil bearbeiten": "Edit profile", "Hund, Halter, Viertel, Zeiten": "Dog, owner, neighborhood, times",
     "Meine Daten exportieren": "Export my data", "Alles als Text zum Kopieren · deine Daten gehören dir": "Everything as text to copy · your data belongs to you",
     "Deine Daten": "Your data", "Deine Daten als Text": "Your data as text",
@@ -110,7 +113,13 @@
     "Wechseln": "Switch",
     // Fehlerseite und Rest
     "Da klemmt etwas.": "Something is stuck.", "Die Beispiel-Profile konnten nicht geladen werden.": "The sample profiles could not be loaded.", "Neu laden": "Reload",
-    "Deine angefangene Änderung stand noch offen.": "Your unfinished change was still open."
+    "Hilft das nicht, schreib an hello@roodle-app.de.": "If that does not help, write to hello@roodle-app.de.",
+    "Deine angefangene Änderung stand noch offen.": "Your unfinished change was still open.",
+    // Abgelaufene Anmeldung im Konto
+    "Deine Anmeldung ist abgelaufen.": "Your sign-in has expired.",
+    "Melde dich neu an, dann geht es hier weiter. Was du in einem Chat angefangen hast, bleibt auf diesem Gerät.": "Sign in again to continue here. Anything you started typing in a chat stays on this device.",
+    "Neu anmelden": "Sign in again", "Ohne Konto weiter": "Continue without account",
+    "Deine Anmeldung ist abgelaufen. Melde dich neu an, dann geht es weiter, wo du warst.": "Your sign-in has expired. Sign in again to pick up where you left off."
   },
   muster: [
     ["Matches, {n0} Match", "Matches, {n0} match"], ["Matches, {n0} Matches", "Matches, {n0} matches"],
@@ -142,7 +151,7 @@
     [/^((?:Mo|Di|Mi|Do|Fr|Sa|So)\., \d{2}\.\d{2}\.) um (\d{1,2}:\d{2}) Uhr$/, function (t, kern) { return kern(t[1]) + " at " + t[2]; }],
     // Kartenzeile des Profils: „Balu (3 Jahre) & Mara (29)"
     [/^(.+) \((unter 1 Monat|1 Monat|\d+ Monate|1 Jahr|\d+ Jahre|unter 1)\) & (.+)$/, function (t, kern) { return t[1] + " (" + kern(t[2]) + ") & " + t[3]; }],
-    // Größe und Viertel: „Mittel (10-25 kg) · Haidhausen"
-    [/^(Klein \(< 10 kg\)|Mittel \(10-25 kg\)|Groß \(25-40 kg\)|Sehr groß \(> 40 kg\)) · (.+)$/, function (t, kern) { return kern(t[1]) + " · " + t[2]; }]
+    // Größe und Viertel: „Mittel (10 bis 25 kg) · Haidhausen"
+    [/^(Klein \(< 10 kg\)|Mittel \(10 bis 25 kg\)|Groß \(25 bis 40 kg\)|Sehr groß \(> 40 kg\)) · (.+)$/, function (t, kern) { return kern(t[1]) + " · " + t[2]; }]
   ]
 });

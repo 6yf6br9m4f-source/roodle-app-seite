@@ -27,7 +27,11 @@
     { id: "chat", text: "20 Fragen am Tag im Hunde-Chat statt 5", gebaut: chatAn },
     { id: "runden", text: "Eigene Gassirunden im Konto speichern", gebaut: rundenAn },
   ];
-  const ZEITRAUM = { monat: "im Monat", jahr: "im Jahr", woche: "in der Woche" };
+  // Empfehlung zur Entscheidung 16 (ENTSCHEIDUNGEN-v1.1.md). Nur Anzeigetext, kein Preis: Abgerechnet wird, was Apple aus der Abo-Gruppe
+  // in App Store Connect liefert (die Kaufknöpfe zeigen diesen Preis). Nach der Entscheidung müssen beide Stellen gleich gesetzt werden.
+  const EMPFEHLUNG = { monat: "2,99 €", jahr: "24,99 €" };
+  const empfehlungText = () => `Vorgesehen: ${EMPFEHLUNG.monat} im Monat oder ${EMPFEHLUNG.jahr} im Jahr, jederzeit kündbar. Maßgeblich ist der Preis, den Apple beim Kauf nennt.`;
+  const ZEITRAUM ={ monat: "im Monat", jahr: "im Jahr", woche: "in der Woche" };
 
   // ---------- rein, ohne Gerät ----------
   // Aktiv ist plus, wenn eine geprüfte Transaktion eines plus-Produkts nicht widerrufen und nicht abgelaufen ist.
@@ -112,6 +116,7 @@
     const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="${NAME}">
       <p class="disp" style="font-size:1.1875rem;margin:0 0 6px">${NAME}</p>
       <ul data-plus-vorteile style="margin:0 0 10px;padding-left:18px">${gebauteVorteile().map((v) => `<li style="margin:3px 0">${esc(v.text)}</li>`).join("")}</ul>
+      <p class="klein" data-plus-empfehlung style="margin:0 0 6px">${esc(empfehlungText())}</p>
       <div data-plus-angebote><p class="klein" role="status">Die Angebote werden geladen.</p></div>
       <p class="fehler" data-plus-fehler role="alert" style="display:none"></p>
       <p class="klein" data-plus-recht style="margin:10px 0 0">Bezahlt wird über deine Apple-ID. Das Abo verlängert sich automatisch um denselben Zeitraum, wenn du es nicht spätestens 24 Stunden vor Ablauf kündigst. Kündigen kannst du jederzeit in den Einstellungen deiner Apple-ID oder hier unter „Abo verwalten“.</p>
@@ -134,7 +139,7 @@
       angebote.innerHTML = liste.length
         ? liste.map((p) => `<button type="button" class="btn btn-sun" data-plus-kaufen="${esc(p.id)}" style="width:100%;margin-top:8px">${esc(angebotsText(p))}</button>`).join("")
         : `<p class="klein" data-plus-keine>Gerade gibt es kein Angebot. Versuch es später noch einmal.</p>`;
-    }, () => { angebote.innerHTML = `<p class="klein" data-plus-keine>Die Angebote ließen sich nicht laden. Prüf die Verbindung und öffne die Seite neu.</p>`; });
+    }, () => { angebote.innerHTML = `<p class="klein" data-plus-keine>Die Angebote ließen sich nicht laden. Prüf die Verbindung und öffne die Seite neu. ${typeof kontaktSatz === "function" ? esc(kontaktSatz()) : ""}</p>`; });
     o.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-plus-kaufen],[data-plus-wiederherstellen],[data-plus-schliessen]");
       if (!b || laeuft) return;
@@ -165,7 +170,7 @@
   // Ändert sich ein Kauf außerhalb der App (Verlängerung, Kündigung, Familienfreigabe), liest die Karte ihn neu.
   try { const k = plugin(); if (k && k.addListener) k.addListener("geaendert", () => aktualisieren().then(() => { const c = document.getElementById("plus-karte"); if (c) zeichneKarte(c); })); } catch (e) { /* ohne Plugin nichts */ }
 
-  const api = { PRODUKTE, VORTEILE, NAME, EULA_URL, plusAus, anServerMelden, angebotsText, ordne, gebauteVorteile, verfuegbar, aktualisieren, karte, blatt, status: () => ({ ...zustand }) };
+  const api = { PRODUKTE, VORTEILE, EMPFEHLUNG, empfehlungText, NAME, EULA_URL, plusAus, anServerMelden, angebotsText, ordne, gebauteVorteile, verfuegbar, aktualisieren, karte, blatt, status: () => ({ ...zustand }) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else wurzel.ROODLE_PREMIUM = api;
 })(typeof window !== "undefined" ? window : globalThis);

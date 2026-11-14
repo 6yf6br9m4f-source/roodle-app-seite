@@ -21,6 +21,8 @@
 (function (wurzel) {
   const SITZUNG_KEY = "roodle-sitzung";
   const ZWISCHEN_KEY = "roodle-zwischen";
+  // Nur die Kennung des Kontos, dessen Anmeldung abgelaufen ist (kein Token, keine Adresse). Weg mit dem nächsten Anmelden oder Abmelden.
+  const ABLAUF_KEY = "roodle-abgelaufen";
   const MAX_ENTDECKEN = 25;
   const MELDEGRUENDE = ["belaestigung", "unangemessen", "fake", "gefahr", "anderes"];
   // Der Schlüssel einer Stadt, wie in www/assets/staedte.js und in der Tabelle stadt_vormerkung (schema-004).
@@ -247,7 +249,7 @@
     if (!z.vorname) f.push("dein Vorname");
     if (!(z.alter_jahre >= 18 && z.alter_jahre <= 99)) f.push("dein Alter (ab 18)");
     if (!/^[a-z0-9-]{2,60}$/.test(z.stadt)) f.push("deine Stadt");
-    if (!z.viertel) f.push("euer Viertel");
+    if (!z.viertel) f.push("dein Viertel");
     if (!z.hund_name) f.push("der Name deines Hundes");
     if (!ERLAUBT.groesse.includes(z.hund_groesse)) f.push("die Größe deines Hundes");
     if (!ERLAUBT.energie.includes(z.hund_energie)) f.push("die Energie deines Hundes");
@@ -354,6 +356,13 @@
     for (let i = 0; i < roh.length; i++) b[i] = roh.charCodeAt(i);
     return { bytes: b, typ: m[1] };
   }
+  // Ein Fingerabdruck des Inhalts für den Namen eines Fotos (16 Zeichen, zweimal FNV-1a). Kein Schutz: den gibt der Stand der Datei
+  // in der Datenbank (schema-019). Er sorgt nur dafür, dass ein unverändertes Foto denselben und ein neues einen neuen Namen trägt.
+  function fingerabdruck(bytes) {
+    let a = 0x811c9dc5, b = 0x01000193 ^ bytes.length;
+    for (let i = 0; i < bytes.length; i++) { a = Math.imul(a ^ bytes[i], 0x01000193) >>> 0; b = Math.imul(b ^ bytes[bytes.length - 1 - i], 0x01000193) >>> 0; }
+    return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+  }
   function dataUrlAusBytes(bytes, typ) {
     let s = "";
     for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
@@ -398,8 +407,28 @@
     function sitzungSetzen(s) {
       sitzung = s;
       if (speicher) { if (s) speicher.setItem(SITZUNG_KEY, JSON.stringify(s)); else speicher.removeItem(SITZUNG_KEY); }
+      abgelaufen = null;
+      if (speicher) speicher.removeItem(ABLAUF_KEY);
+    }
+    // Abgelaufen heißt: der Server hat das Erneuern der Anmeldung abgelehnt (400 oder 401 auf das Refresh-Token). Kein Netz und
+    // ein Serverfehler (5xx) zählen nie dazu, dann bleibt die Sitzung, wie sie ist. Die Oberfläche zeigt dann „Neu anmelden“
+    // statt leerer Reiter; gemerkt wird nur die Kennung des Kontos, damit ein angefangener Entwurf nur zu ihm zurückkehrt.
+    let abgelaufen = null;
+    const ablaufHoerer = new Set();
+    function ablaufLesen() {
+      try { const x = JSON.parse(speicher ? speicher.getItem(ABLAUF_KEY) : null); if (x && UUID.test(x.nutzer)) return { nutzer: x.nutzer }; } catch { /* kaputt zählt als nicht abgelaufen */ }
+      return null;
+    }
+    function ablaufen() {
+      const wer = sitzung ? sitzung.nutzer.id : abgelaufen && abgelaufen.nutzer;
+      sitzungSetzen(null); zwischenLeeren();
+      if (!wer) return;
+      abgelaufen = { nutzer: wer };
+      if (speicher) { try { speicher.setItem(ABLAUF_KEY, JSON.stringify(abgelaufen)); } catch { /* ohne Speicher gilt es bis zum Neuladen */ } }
+      ablaufHoerer.forEach((f) => { try { f(); } catch { /* ein Zuhörer darf den Rest nicht stoppen */ } });
     }
     sitzung = sitzungLesen();
+    abgelaufen = sitzung ? null : ablaufLesen();
 
     // ---------- Zwischenspeicher (nur für den Offline-Fall, nur drei Arten von Daten) ----------
     function zwischenLesen() {
@@ -478,7 +507,7 @@
         try {
           const r = await roh("POST", "/auth/v1/token", { query: { grant_type: "refresh_token" }, body: { refresh_token: sitzung.refresh }, token: anonKey });
           if (!r.ok) {
-            if (r.status === 400 || r.status === 401) { sitzungSetzen(null); zwischenLeeren(); throw new BackendFehler("abgemeldet", "Bitte melde dich neu an.", 401); }
+            if (r.status === 400 || r.status === 401) { ablaufen(); throw new BackendFehler("abgemeldet", "Bitte melde dich neu an.", 401); }
             throw fehlerAus(r);
           }
           sitzungSetzen(sitzungAus(r.daten));
@@ -549,6 +578,59 @@
       sitzungSetzen(sitzungAus(r.daten));
       return sitzung.nutzer;
     }
+    // ---------- Zugang pflegen: Passwort und E-Mail ändern (Konto pflegen) ----------
+    // Beides verlangt das aktuelle Passwort: Die App meldet sich damit noch einmal mit der bekannten Adresse an (Supabase prüft es),
+    // und nur wenn das klappt, geht die Änderung hinaus (PUT /auth/v1/user). Die zweite Sitzung aus der Prüfung wird verworfen,
+    // die laufende bleibt. Kein Passwort steht in einer Meldung, im Speicher oder im Zwischenstand. Wer sich per Code anmeldet,
+    // hat kein Passwort und kommt hier nicht weiter (ehrlich: die Prüfung sagt dann, dass das Passwort nicht stimmt).
+    // Das Prüfkonto für Apple lässt sich hier nicht ändern, sonst käme die Prüferin nicht mehr hinein.
+    async function aktuellesPasswortPruefen(aktuell) {
+      const id = ich();
+      const mail = sitzung.nutzer.email;
+      if (istPruefAdresse(mail)) throw new BackendFehler("ungueltig", "Das Prüfkonto lässt sich hier nicht ändern.");
+      const pw = String(aktuell || "");
+      if (!pw) throw new BackendFehler("ungueltig", "Trag dein aktuelles Passwort ein.");
+      if (pw.length > 200) throw new BackendFehler("ungueltig", "Das aktuelle Passwort stimmt nicht.");
+      const r = await roh("POST", "/auth/v1/token", { query: { grant_type: "password" }, body: { email: mail, password: pw }, token: anonKey });
+      if (!r.ok) throw r.status === 429 ? fehlerAus(r) : r.status >= 500 ? new BackendFehler("server", "Der Server hat gerade ein Problem.", r.status)
+        : new BackendFehler("ungueltig", "Das aktuelle Passwort stimmt nicht.", r.status);
+      if (!r.daten || !r.daten.user || r.daten.user.id !== id) throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
+      return pw;
+    }
+    async function zugangSenden(body, query) {
+      try { return await anfrage("PUT", "/auth/v1/user", { body, query }); }
+      catch (e) {
+        if (e instanceof BackendFehler && e.status === 422) throw new BackendFehler("ungueltig", body.password !== undefined
+          ? "Dieses Passwort nimmt der Server nicht an. Nimm ein längeres, das du sonst nicht benutzt." : "Diese Adresse nimmt der Server nicht an.", 422);
+        throw e;
+      }
+    }
+    async function passwortAendern(aktuell, neu, neuNochmal) {
+      ich();
+      const n = String(neu || "");
+      if (n.length < 8) throw new BackendFehler("ungueltig", "Das neue Passwort braucht mindestens 8 Zeichen.");
+      if (n.length > 200) throw new BackendFehler("ungueltig", "Das neue Passwort darf höchstens 200 Zeichen haben.");
+      if (n !== String(neuNochmal || "")) throw new BackendFehler("ungueltig", "Die beiden neuen Passwörter sind nicht gleich.");
+      if (n === String(aktuell || "")) throw new BackendFehler("ungueltig", "Das neue Passwort muss sich vom aktuellen unterscheiden.");
+      await aktuellesPasswortPruefen(aktuell);
+      await zugangSenden({ password: n });
+      return true;
+    }
+    // Antwort: { ausstehend: true, adresse } solange die neue Adresse nicht bestätigt ist. Die angezeigte Adresse (sitzung.nutzer)
+    // bleibt die alte, bis der Server die neue als gültig meldet; sie wechselt beim nächsten Erneuern der Sitzung von selbst.
+    async function emailAendern(aktuell, neueMail, rueckkehr) {
+      ich();
+      const adresse = text(neueMail, 254).toLowerCase();
+      if (!EMAIL.test(adresse)) throw new BackendFehler("ungueltig", "Das sieht nicht nach einer E-Mail-Adresse aus.");
+      if (adresse === sitzung.nutzer.email.toLowerCase()) throw new BackendFehler("ungueltig", "Das ist schon deine Adresse.");
+      await aktuellesPasswortPruefen(aktuell);
+      const d = await zugangSenden({ email: adresse }, rueckkehr ? { redirect_to: rueckkehr } : undefined);
+      if (d && typeof d.email === "string" && d.email.toLowerCase() === adresse && !d.new_email) {
+        sitzungSetzen({ ...sitzung, nutzer: { ...sitzung.nutzer, email: adresse } });
+        return { ausstehend: false, adresse };
+      }
+      return { ausstehend: true, adresse };
+    }
     // Rückkehr aus dem Link: die Adresse trägt hinter # die Sitzung. Sie wird nicht geglaubt, sondern beim Server geprüft.
     async function sitzungAusAdresse(adresse) {
       const s = String(adresse || "");
@@ -572,15 +654,37 @@
 
     // ---------- Fotos ----------
     const fotoMerker = new Map();
+    // Fotoprüfung (schema-019, hinter FOTO_PRUEFUNG in app.js). Aus: wie bisher ein fester Name, überschrieben. An: der Name trägt einen
+    // Fingerabdruck des Inhalts (hund-<16 Zeichen>.jpg) und wird nie überschrieben. Ein unverändertes Foto liegt schon unter seinem Namen;
+    // der Server antwortet dann „gibt es schon“, und es wartet nicht von Neuem. Ein neues Foto wartet, bis es freigegeben ist.
+    const fotoPruefungAn = () => (typeof o.fotoPruefung === "function" ? o.fotoPruefung() === true : o.fotoPruefung === true);
     async function fotoHochladen(dataUrl, name) {
       const id = ich();
       const d = bytesAusDataUrl(dataUrl);
       if (!d) throw new BackendFehler("ungueltig", "Das Foto ist kein Bild in einer erlaubten Größe.");
+      if (fotoPruefungAn()) {
+        const pfad = `${id}/${name.replace(/\.jpg$/, "")}-${fingerabdruck(d.bytes)}.jpg`;
+        if (!FOTO_PFAD.test(pfad)) throw new BackendFehler("ungueltig", "Der Name des Fotos ist nicht erlaubt.");
+        try { await anfrage("POST", "/storage/v1/object/fotos/" + pfad, { bytes: d.bytes, typ: d.typ }); }
+        catch (e) { if (!(e instanceof BackendFehler && (e.status === 409 || (e.status === 400 && /exists|duplicate/i.test(e.message))))) throw e; }
+        return pfad;
+      }
       const pfad = `${id}/${name}`;
       if (!FOTO_PFAD.test(pfad)) throw new BackendFehler("ungueltig", "Der Name des Fotos ist nicht erlaubt.");
       await anfrage("POST", "/storage/v1/object/fotos/" + pfad, { bytes: d.bytes, typ: d.typ, kopf: { "x-upsert": "true" } });
       fotoMerker.delete(pfad);
       return pfad;
+    }
+    // Welche dieser eigenen Fotopfade warten noch auf die Freigabe? Ohne Schalter fragt die App nicht. Fehlt schema-019 (404), wartet nichts.
+    async function fotoWartet(pfade) {
+      const id = ich();
+      const eigene = (Array.isArray(pfade) ? pfade : []).filter((p) => FOTO_PFAD.test(String(p || "")) && String(p).split("/")[0] === id);
+      if (!fotoPruefungAn() || !eigene.length) return [];
+      let rows;
+      try { rows = await rpc("foto_wartend"); }
+      catch (e) { if (e instanceof BackendFehler && e.status === 404) return []; throw e; }
+      const wartend = new Set((Array.isArray(rows) ? rows : []).map((z) => (z && typeof z === "object" ? z.foto_wartend : z)));
+      return eigene.filter((p) => wartend.has(p));
     }
     async function fotoLaden(pfad) {
       if (!FOTO_PFAD.test(String(pfad || ""))) throw new BackendFehler("ungueltig", "Das ist kein Fotopfad.");
@@ -810,6 +914,26 @@
       zwischenLeeren("nachrichten:" + matchId);
       return Array.isArray(rows) ? rows[0] : rows;
     }
+    // Match beenden (schema-018): Gibt es die Spalte beendet? Bis Felix die Datei einspielt, antwortet die Datenbank beim Lesen mit 400;
+    // dann bleibt der Eintrag im Chatmenü weg. Nur ein Ja wird gemerkt, ein Nein beim nächsten Öffnen neu erfragt.
+    let beendenDa = false;
+    async function matchBeendenMoeglich() {
+      ich();
+      if (beendenDa) return true;
+      try { await rest("GET", "match", { query: { select: "beendet", limit: "1" } }); beendenDa = true; return true; }
+      catch (e) { if (e instanceof BackendFehler && e.status === 400) return false; throw e; }
+    }
+    // Das Match endet für beide: Chat und Match verschwinden bei beiden, niemand wird blockiert, gelöscht wird nichts. Ein zweiter
+    // Aufruf (doppeltes Tippen, die andere Seite zugleich) ist harmlos. Ohne Verbindung wirft es „offline“, und das Match bleibt.
+    async function matchBeenden(matchId) {
+      ich(); uuidOk(matchId);
+      let r;
+      try { r = await rpc("match_beenden", { m: matchId }); }
+      catch (e) { if (nichtDa(e)) { beendenDa = false; throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); } throw e; }
+      if (r !== true) throw new BackendFehler("abgelehnt", "Dieses Match gibt es hier nicht.", 403);
+      zwischenLeeren("matches"); zwischenLeeren("nachrichten:" + matchId);
+      return true;
+    }
     // Bis zu welchem Zeitpunkt ein Chat gelesen ist (für den Punkt in der Liste). Nur auf diesem Gerät.
     function gelesenSetzen(matchId, zeit) {
       ich(); uuidOk(matchId);
@@ -923,7 +1047,7 @@
     }
     async function einchecken(ort, art, hunde) {
       ich(); ortOk(ort);
-      if (!CHECKIN_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Bitte wähl, ob ihr da seid oder unterwegs.");
+      if (!CHECKIN_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Bitte wähl, ob du da bist oder unterwegs.");
       if (!Number.isInteger(hunde) || hunde < 1 || hunde > CHECKIN_HUNDE_MAX) throw new BackendFehler("ungueltig", `Bitte gib 1 bis ${CHECKIN_HUNDE_MAX} Hunde an.`);
       const bis = await rpc("ort_einchecken", { p_ort: ort, p_art: art, p_hunde: hunde });
       return { ort, art, hunde, bis: typeof bis === "string" && Number.isFinite(Date.parse(bis)) ? bis : null };
@@ -1274,6 +1398,17 @@
       return true;
     }
 
+    // Meine Daten herunterladen (schema-017): das Dokument kommt fertig vom Server, die App legt nichts dazu und speichert nichts.
+    // Fehlt die Datei auf dem Server (404), sagt sie ehrlich, dass es noch nicht geht.
+    async function meineDaten() {
+      ich();
+      let d;
+      try { d = await rpc("meine_daten"); }
+      catch (e) { if (nichtDa(e)) throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); throw e; }
+      if (!d || typeof d !== "object" || Array.isArray(d)) throw new BackendFehler("ungueltig", "Die Daten sind nicht lesbar angekommen.");
+      return d;
+    }
+
     // ---------- Hunde-Chat (21.10.2026) ----------
     // Die Antwort kommt von der Server-Funktion hunde-chat (backend/functions/hunde-chat). Gesendet wird nur die Frage; wer fragt, weiß der
     // Server aus der Anmeldung. Quellen nimmt die App nur mit https-Adresse an, höchstens drei. Nichts davon wird gespeichert.
@@ -1312,10 +1447,14 @@
       nutzer: () => (sitzung ? { ...sitzung.nutzer } : null),
       status: () => verbindung,
       beiStatus(f) { hoerer.add(f); return () => hoerer.delete(f); },
-      linkAnfordern, codePruefen, passwortVergessen, istPruefAdresse, passwortAnmelden, sitzungAusAdresse, abmelden,
-      profilSpeichern, eigenesProfil, pauseLesen, pauseSetzen, hundeLesen, hundeAbgleichen, hundeHochschreiben, stadtOffen, fotoLaden,
+      abgelaufen: () => (abgelaufen ? { ...abgelaufen } : null),
+      beiAblauf(f) { ablaufHoerer.add(f); return () => ablaufHoerer.delete(f); },
+      // „Ohne Konto weiter“: die Meldung verschwindet, die Reiter sind wieder leer wie ohne Anmeldung.
+      ablaufVergessen() { abgelaufen = null; if (speicher) speicher.removeItem(ABLAUF_KEY); },
+      linkAnfordern, codePruefen, passwortVergessen, istPruefAdresse, passwortAnmelden, passwortAendern, emailAendern, sitzungAusAdresse, abmelden,
+      profilSpeichern, eigenesProfil, pauseLesen, pauseSetzen, hundeLesen, hundeAbgleichen, hundeHochschreiben, stadtOffen, fotoLaden, fotoWartet,
       entdecken, wuffen, grussMoeglich, matchGruesse, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
-      matches, nachrichten, senden, live, gelesenSetzen, gelesenBis,
+      matches, nachrichten, senden, matchBeendenMoeglich, matchBeenden, live, gelesenSetzen, gelesenBis,
       vormerkungen, vormerken, vormerkungZuruecknehmen,
       runden, rundeSpeichern, rundeLoeschen,
       geteilteRunden, rundeTeilen, rundeZurueckziehen, bewerten, bewertungZurueckziehen, bewertungen,
@@ -1324,7 +1463,7 @@
       dogwalkerMein, dogwalkerSpeichern, dogwalkerLoeschen, dogwalkerListe, dogwalkerAnfragen, dogwalkerWuffen,
       dogwalkerMatches, dogwalkerNachrichten, dogwalkerSenden, dogwalkerMelden, dogwalkerBlockieren,
       ortZahl, einchecken, auschecken, meinCheckin, gefahren, gefahrMelden, gefahrHinweis, gefahrZurueckziehen,
-      melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, hundeChat, kaufPruefen,
+      melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, meineDaten, hundeChat, kaufPruefen,
     };
   }
 
@@ -1338,7 +1477,7 @@
     abstandM, laengeM, aufnahmeBereinigen, vereinfachen, freigabeKuerzen,
     SPONTAN_ARTEN, SPONTAN_ORT, berlinJetzt, DW_NAME_MAX, DW_BIO_MAX, DW_TAGE, DW_ZEITEN,
     ORT_SCHLUESSEL, CHECKIN_ARTEN, CHECKIN_HUNDE_MAX, GEFAHR_ARTEN, GEFAHR_TAGE, GEFAHR_STELLE_MAX, GEFAHR_TEXT_MAX, gefahrGueltig,
-    MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, GRUSS_MAX, grussBereinigt, SITZUNG_KEY, ZWISCHEN_KEY, MAX_ENTDECKEN };
+    MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, GRUSS_MAX, grussBereinigt, SITZUNG_KEY, ZWISCHEN_KEY, ABLAUF_KEY, MAX_ENTDECKEN };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else wurzel.ROODLE_BACKEND = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -71,20 +71,28 @@ h2.caps, h3.caps{ margin:0; font-size:0.75rem; }
 
 header.kopf{ padding:calc(10px + env(safe-area-inset-top)) 16px 8px;
   display:flex; align-items:center; justify-content:space-between; gap:10px; }
-/* Sprachwahl DE | EN (22.10.2026): klein, rechts im Kopf, nicht höher als das Logo (30 px), damit der Kopf nicht wächst.
-   Die Tippfläche ragt per ::after auf 44 px hinaus. */
-.kopf-r{ display:flex; align-items:center; gap:10px; min-width:0; }
-.sprachwahl{ display:inline-flex; border:1px solid var(--edge); border-radius:999px; background:var(--surface); flex:none; }
-.sprachwahl button{ position:relative; border:0; background:transparent; color:var(--ink); font:inherit; font-size:0.75rem; font-weight:700;
-  letter-spacing:.06em; min-width:36px; height:28px; padding:0 8px; cursor:pointer; }
+/* Sprachwahl DE | EN (22.10.2026): rechts im Kopf, nicht höher als das Logo (30 px), damit der Kopf nicht wächst.
+   Tester 01.11.2026: Die Hälften waren 36 px schmal, unter Apples 44 Punkten. Jetzt ist jede Hälfte mindestens 48 px breit,
+   die Tippfläche ragt per ::after auf 48 px Höhe hinaus. Die gewählte Seite ist gefüllt und kräftiger gesetzt, die andere
+   leer und dünner: erkennbar auch ohne Farbwahrnehmung. */
+.kopf-r{ display:flex; align-items:center; gap:8px; min-width:0; }
+/* Der Text links der Sprachwahl („noch 25 Wischer“) bricht am schmalen Handy um, statt den breiteren Schalter aus dem Bild zu schieben.
+   Enger gesetzt als andere .caps, damit er bei 320 px in zwei bis drei Zeilen passt und der Kopf nicht bis unter das Statusband wächst. */
+.kopf-r > .caps{ min-width:0; overflow-wrap:anywhere; text-align:right; letter-spacing:.06em; line-height:1.25; }
+/* Eigene Ebene: Was später im Dokument liegt und positioniert oder bewegt ist (Startbild beim Hereingleiten), deckt die Tippfläche nicht ab. */
+.sprachwahl{ position:relative; z-index:2; display:inline-flex; border:1px solid var(--edge); border-radius:999px; background:var(--surface); flex:none; }
+.sprachwahl button{ position:relative; border:0; background:transparent; color:var(--ink); font:inherit; font-size:0.8125rem; font-weight:500;
+  letter-spacing:.06em; min-width:48px; height:28px; padding:0 10px; cursor:pointer; }
 .sprachwahl button:first-child{ border-radius:999px 0 0 999px; }
 .sprachwahl button:last-child{ border-radius:0 999px 999px 0; }
-.sprachwahl button::after{ content:""; position:absolute; left:0; right:0; top:-8px; bottom:-8px; }
-.sprachwahl button[aria-pressed="true"]{ background:var(--sun-strong); color:var(--on-sun); }
+/* 48 statt genau 44 px in Breite und Höhe: Bei genau 44 px liegt ein Tipp 22 px neben der Mitte schon auf der Kante, und
+   der Browser rundet ihn auf ganze Pixel in den Nachbarknopf (Prüfung „Bedienhilfen“, 01.11.2026 bei 320 px rot). */
+.sprachwahl button::after{ content:""; position:absolute; left:0; right:0; top:-10px; bottom:-10px; }
+.sprachwahl button[aria-pressed="true"]{ background:var(--sun-strong); color:var(--on-sun); font-weight:800; }
 .sprachwahl button:focus-visible{ outline:2px solid var(--ink); outline-offset:-3px; }
 .marke{ display:flex; align-items:center; gap:7px; }
 .marke b{ font-size:1.3125rem; }
-main{ flex:1; padding:4px 16px calc(92px + env(safe-area-inset-bottom)); }
+main{ flex:1; padding:4px 16px max(calc(92px + env(safe-area-inset-bottom)), calc(var(--leiste-h, 62px) + env(safe-area-inset-bottom, 0px) + 16px)); }
 
 .card{ background:var(--surface); border:1px solid var(--edge); border-radius:22px; overflow:hidden; }
 /* max-width + Ellipse: „Los - <sehr langer Hundename> wartet" lief sonst über den
@@ -147,10 +155,13 @@ main{ flex:1; padding:4px 16px calc(92px + env(safe-area-inset-bottom)); }
   font-size:1rem; font-family:inherit; background:var(--surface); color:var(--ink);
   transition:border-color .15s, box-shadow .15s; }
 .feld textarea{ resize:vertical; min-height:64px; line-height:1.4; }
+#ko-mail, #ko-code{ box-sizing:border-box; min-height:46px; } /* so hoch wie die Knöpfe (.btn), Tester 31.10.2026 */
 .feld input::placeholder, .feld textarea::placeholder{ color:#58554B; opacity:1; } /* dunkler als --ink2, auf Weiß etwa 7:1, heller als --ink */
 .chip.foto-weg::after{ content:""; position:absolute; inset:-8px; } /* Tipp-Fläche 44 px, Kreuz bleibt 28 px */
 .feld input:focus, .feld textarea:focus{ border-color:var(--sun-deep);
   box-shadow:0 0 0 3px var(--sun-tint); }
+/* Tastaturfokus im Feld: Rahmen in der App-Farbe statt Browser-Blau (der Fokus bleibt sichtbar). */
+.feld input:focus-visible, .feld textarea:focus-visible{ outline:2px solid var(--sun-deep); outline-offset:1px; }
 .feld.zeigt-fehler input{ border-color:var(--alert); box-shadow:0 0 0 3px rgba(143,59,50,.12); }
 .feld .pflicht{ color:var(--alert); }
 
@@ -166,6 +177,30 @@ main{ flex:1; padding:4px 16px calc(92px + env(safe-area-inset-bottom)); }
 .ob-schritt{ animation:auftauchen .32s cubic-bezier(.2,.7,.3,1); }
 @keyframes auftauchen{ from{ opacity:0; transform:translateY(10px); } to{ opacity:1; transform:none; } }
 @media (prefers-reduced-motion: reduce){ .ob-schritt{ animation:none; } }
+
+/* Startbild. Bis 767 px gelten genau die Maße, die vorher als style-Attribut im Markup standen. */
+.ob-start{ text-align:center; padding:20px 6px; }
+.ob-start-logo{ width:190px; max-width:100%; height:auto; max-height:20vh; object-fit:contain; margin:6px auto 8px; display:block; }
+.claim.ob-start-claim{ margin:0 0 10px; }
+.klein.ob-start-unter{ max-width:300px; margin:0 auto; }
+.banner.ob-start-kasten{ text-align:left; margin:18px 0 0; }
+.btn.ob-start-los{ margin-top:18px; }
+/* Ab 768 px (iPad, Mac, Tester 01.11.2026): Am Rechner stand eine 430-px-Spalte mit 12- bis 13-px-Schrift, die
+   Kopfzeile klebte darin, und unter dem Knopf blieb fast die halbe Fläche leer. Jetzt eine breitere Spalte, Schrift
+   ab 16 px, die Kopfzeile mit eigenem Rand, und der Inhalt steht in der Höhe mittig. Die Klasse auf-start setzt
+   app.js nur auf dem Startbild (body, weil der Kopf außerhalb von main liegt; :has() kennt iOS 15 nicht). */
+@media (min-width: 768px) {
+  body.auf-start .app{ max-width:760px; }
+  body.auf-start header.kopf{ padding:calc(20px + env(safe-area-inset-top)) 32px 12px; }
+  body.auf-start main{ display:flex; flex-direction:column; padding-left:32px; padding-right:32px; }
+  .ob-start{ width:100%; max-width:560px; margin:auto; padding:32px 0 48px; box-sizing:border-box; }
+  .ob-start-logo{ width:240px; margin:0 auto 18px; }
+  .claim.ob-start-claim{ font-size:1.125rem; margin:0 0 16px; }
+  .klein.ob-start-unter{ font-size:1.125rem; max-width:460px; line-height:1.5; }
+  .banner.ob-start-kasten{ font-size:1.0625rem; line-height:1.55; padding:18px 22px; border-radius:20px; margin-top:28px; }
+  .ob-start-kasten .klein.banner-hinweis{ font-size:1rem; margin-top:10px; }
+  .btn.ob-start-los{ margin-top:28px; max-width:400px; min-height:54px; font-size:1.0625rem; }
+}
 
 /* Deck */
 /* Entdecken ist EIN Bildschirm (Felix, 16.10.2026: „statisch an die Benutzeroberfläche
@@ -218,6 +253,10 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 .foto.ohne-bild .unten p{ opacity:1; color:var(--ink2); }
 .foto.ohne-bild .leer{ align-content:center; justify-items:center; gap:10px; padding:0 16px; text-align:center; }
 .foto.ohne-bild .leer .chip{ position:relative; z-index:2; }
+/* Profilkarte ohne Foto: klarer gestrichelter Rahmen mit Kamera-Symbol, damit das Feld
+   nicht wie ein Ladefehler wirkt. Nur in der Vorschau, nicht im Stapel. */
+.vorschau .foto.ohne-bild .leer{ inset:40px 10px 96px; border:2px dashed var(--ink2); border-radius:16px; }
+.vorschau .foto.ohne-bild .leer .kamera{ color:var(--ink2); }
 .foto .unten h2{ margin:0; font-size:1.5rem;
   /* Höchstens zwei Zeilen: bei großer System-Schrift auf 320 px wuchs der Name
      nach oben über die BEISPIEL-Marke und die Passungs-Plakette (Rückkehr-Fund).
@@ -427,6 +466,28 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
   .reiter::-webkit-scrollbar{ display:none; }
   .reiter button{ flex:1 0 auto; }
 }
+/* Auf schmalen Telefonen (bis 430 Punkt) enger gesetzt: kleinere Abstände, damit die vier Reiter samt „Anlaufstellen"
+   ohne Anstoßen am rechten Rand passen (Tester, 27.10.2026). Die Schrift bleibt wie sie ist (Mindestgröße der Bedienung).
+   Reicht der Platz trotzdem nicht (große System-Schrift), schneidet nichts ab: die Leiste scrollt und lässt rechts Rand. */
+@media (max-width: 430px){
+  .reiter{ gap:3px; box-sizing:border-box; max-width:100%; min-width:0; padding-left:1px; padding-right:1px; }
+  .reiter button{ flex:1 1 auto; min-width:max-content; padding:0 5px; gap:4px; }
+}
+/* Große System-Schrift (ab 120 %): die Leiste scrollt seitlich und lässt rechts Rand, statt „Anlaufstellen" an die Kante
+   zu drücken; der nächste Reiter bleibt angeschnitten sichtbar (Tester, 30.10.2026). */
+@media (max-width: 430px){
+  html.sicht-gross .reiter{ overflow-x:auto; padding-right:12px; scrollbar-width:none; }
+  html.sicht-gross .reiter::-webkit-scrollbar{ display:none; }
+}
+/* Ab 360 Punkten braucht die Leiste kein Scrollen: ohne Scroll-Behälter wird kein Rand am rechten Ende beschnitten
+   (Safari kürzt das Innenpolster eines scrollenden Flex-Behälters). Darunter und mit Dogwalker bleibt sie scrollbar. */
+@media (min-width: 360px) and (max-width: 430px){
+  .reiter:not([data-viele]){ overflow:visible; }
+}
+@media (max-width: 359px){
+  .reiter{ overflow-x:auto; padding-right:12px; scrollbar-width:none; }
+  .reiter button{ flex:1 0 auto; }
+}
 /* Die kleine Zahl am Chat-Reiter (Playmatches, Dogwalker): Chats mit Ungelesenem. Grün wie der Punkt
    in der Chat-Liste, kein Rot, keine Bewegung. Auf dem gewählten (grünen) Reiter steht sie weiß mit grüner Schrift. */
 .reiter .rzahl{ min-width:20px; height:20px; padding:0 5px; border-radius:999px; background:var(--sun-strong); color:var(--on-sun);
@@ -465,6 +526,7 @@ details.auf > p{ font-size:0.8438rem; margin:0 0 12px; }
 .chatmenue[hidden]{ display:none; }
 .chatmenue button{ display:block; width:100%; text-align:left; min-height:44px; padding:0 12px; border:0;
   background:transparent; font-family:inherit; font-size:0.9062rem; color:var(--ink); cursor:pointer; border-radius:10px; }
+.chatmenue button[hidden]{ display:none; }
 .chatmenue button:focus-visible{ outline:2px solid var(--ink); outline-offset:-2px; }
 .zeile{ display:flex; justify-content:space-between; align-items:center; gap:10px;
   padding:13px 2px; border-bottom:1px solid var(--edge); }
@@ -488,6 +550,17 @@ details.auf > p{ font-size:0.8438rem; margin:0 0 12px; }
 nav.leiste{ position:fixed; left:0; right:0; bottom:0; background:var(--surface);
   border-top:1px solid var(--edge); display:flex; justify-content:center; gap:2px;
   padding:5px 6px calc(5px + var(--sicher-unten)); z-index:40; }
+/* Breite Fenster (Web-Fassung am Rechner, Tester 30.10.2026): Die Leiste sitzt als letztes
+   Kind der Spalte .app unten im Fluss und haftet per sticky am Fensterrand. Im Fenster
+   sieht man dasselbe wie mit fixed; in einer Vollseiten-Aufnahme oder bei einem Fenster,
+   das hoeher ist als der Inhalt, steht sie am Ende der Seite statt mitten im Inhalt.
+   Sie liegt dann im Fluss, deshalb braucht main unten keinen Platz mehr fuer sie.
+   Bis 430 px (iPhone) greift nichts davon. */
+@media (min-width: 431px) {
+  nav.leiste{ position:sticky; left:auto; right:auto; bottom:0; width:100%; box-sizing:border-box; flex:none; }
+  main{ padding-bottom:16px; }
+  body.deck-fest main{ padding-bottom:12px; }
+}
 nav.leiste .n{ flex:1 1 0; max-width:105px; min-width:0; border:0; background:transparent; font-family:inherit;
   font-size:0.75rem; color:var(--ink2); padding:3px 2px 4px; border-radius:14px; cursor:pointer; font-weight:600;
   min-height:48px; display:flex; flex-direction:column; align-items:center; gap:2px; }
@@ -537,11 +610,13 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
 
 /* Gassi-Karte: Puls der Unterwegs-Punkte (Uhr, kein Engagement-Pull) */
 @keyframes gassi-puls { 0%,100%{ transform:scale(1); opacity:.55; } 50%{ transform:scale(2.1); opacity:.15; } }
-.puls{ animation:gassi-puls 2s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
+.puls{ animation:gassi-puls 2s ease-in-out 3 forwards; transform-box:fill-box; transform-origin:center; }
 @media (prefers-reduced-motion: reduce){ .puls{ animation:none; opacity:.35; } }
 
 .banner{ background:var(--sky-tint); border:1px solid var(--edge); border-radius:16px;
   padding:11px 13px; font-size:0.8125rem; margin:0 0 12px; }
+/* Willkommen (Tester 01.11.2026): Einschränkung und Datenschutz klein unter den zwei Nutzenzeilen. */
+.banner-hinweis{ display:block; margin:7px 0 0; line-height:1.45; }
 .hinweis{ background:var(--meadow-tint); border:1px solid var(--edge); border-radius:16px;
   padding:11px 13px; font-size:0.8125rem; margin:0 0 12px; }
 /* OBEN, nicht unten: unten lag das Band auf dem iPhone SE genau auf
@@ -652,6 +727,13 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
 .wuff-zahl{ flex:0 0 auto; min-width:46px; height:46px; border-radius:14px; background:var(--sun-strong); color:var(--on-sun); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:1.25rem; }
 .wuff-text{ line-height:1.3; }
 .wuff-text .klein{ margin:0; }
+
+/* Highlights an der Route (Tester, 30.10.2026): Quelle, Prüfdatum und Schilderhinweis waren 12,5 px in hellem Grau.
+   Jetzt mindestens 13 px, Zeilenhöhe 1,5, dunkleres Grau (#55524A auf Cream über 7:1). Der Link bleibt unterstrichen und
+   bekommt über Innenabstand mit gleich großem negativem Rand ein Tippziel von etwa 44 px, ohne dass die Zeile wandert. */
+[data-highlights] .klein{ font-size:0.8125rem; line-height:1.5; color:#55524A; }
+[data-highlights] a[data-highlight-quelle]{ display:inline-block; text-decoration:underline;
+  padding:12px 4px; margin:-12px -4px; }
 
 /* ===== Sicht neu (Roadmap roodle, Funde 6 und 26 der Zugänglichkeit; Schalter SICHT_NEU in app.js) =====
    Jede Regel hängt an html.sicht-neu. Ohne die Klasse (Schalter aus, heute) gilt nichts von hier, die Ansicht bleibt wie bisher.

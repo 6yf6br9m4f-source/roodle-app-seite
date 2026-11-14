@@ -5,7 +5,7 @@
 (window.ROODLE_EN_TEILE = window.ROODLE_EN_TEILE || []).push({
   exakt: {
     // Auswahllisten
-    "Klein (< 10 kg)": "Small (< 10 kg)", "Mittel (10-25 kg)": "Medium (10-25 kg)", "Groß (25-40 kg)": "Large (25-40 kg)", "Sehr groß (> 40 kg)": "Very large (> 40 kg)",
+    "Klein (< 10 kg)": "Small (< 10 kg)", "Mittel (10 bis 25 kg)": "Medium (10 to 25 kg)", "Groß (25 bis 40 kg)": "Large (25 to 40 kg)", "Sehr groß (> 40 kg)": "Very large (> 40 kg)",
     "Ruhig": "Calm", "Mittel": "Medium", "Viel Energie": "Lots of energy", "Hoch": "High",
     "ruhig": "calm", "mittel": "medium", "viel energie": "lots of energy",
     "Apportieren": "Fetch", "Nachjagen": "Chasing", "Zerrspiele": "Tug games", "Raufen": "Rough play", "Schnüffeln": "Sniffing", "Lieber solo": "Prefers solo",
@@ -30,6 +30,7 @@
     "heute mal etwas anderes": "something different today", "die einzige geprüfte Runde hier": "the only verified walk here",
 
     // Passung
+    "Warum ihr passt": "Why you two fit",
     "Gleiche Größenklasse: auf Augenhöhe beim Toben": "Same size class: evenly matched for romping",
     "Gleiche Größenklasse: auf Augenhöhe, ohne Übergewicht auf einer Seite": "Same size class: evenly matched, with neither side outweighing the other",
     "beide gemütlich unterwegs": "both easygoing", "beide im mittleren Gang": "both in a middle gear", "beide voller Energie": "both full of energy", "gleich viel Dampf": "equally energetic",
@@ -127,6 +128,7 @@
     ["Gleiches Tempo: {0}", "Same pace: {0}"],
     ["Beide mögen {0} und {1}", "Both like {0} and {1}"], ["Beide mögen {0}", "Both like {0}"],
     ["Gemeinsam: {0} und {1}", "In common: {0} and {1}"], ["Gemeinsam: {0}", "In common: {0}"],
+    ["Gleiche Größe ({0})", "Same size ({0})"], ["Beide in {0}", "Both in {0}"],
     ["{0} braucht Zeit zum Warmwerden, euer ruhiges Tempo hilft dabei", "{0} needs time to warm up, your calm pace helps"],
     ["Zur gleichen Zeit unterwegs ({0})", "Out and about at the same time ({0})"],
     ["Hinweis: {0} ist temperamentvoll unterwegs: bei einem Hund, der Zeit braucht, das erste Treffen ruhig und an der Leine beginnen", "Note: {0} is lively: with a dog who needs time, start the first meeting calmly and on the leash"],
