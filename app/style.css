@@ -29,9 +29,9 @@
    Schriftgrößen in px, null rem. In einer WKWebView ist -apple-system-body die
    einzige Stelle, an der die System-Textgröße ankommt - sie setzt hier die
    Wurzel, und jedes rem im Dokument folgt. Der Browser-Fallback bleibt 100 %.
-   Deckel bei 130 %: darüber bricht das Wisch-Deck auf dem SE, und wer so groß
-   liest, ist mit dem Zoom-Regler von iOS besser bedient als mit einer Karte,
-   auf der nichts mehr zusammenpasst. */
+   Deckel bei 200 % (textgroesseDeckeln in app.js, seit 14.11.2026, vorher 130 %):
+   bis dahin bleiben die Seiten auf 390 px les- und bedienbar (Prüfung „Die
+   System-Textgröße kommt an“), wer noch größer liest, nimmt den Zoom von iOS. */
 html{ color-scheme:light; font-size:100%; }
 @supports (font: -apple-system-body) {
   /* Der Shorthand setzt Familie und Zeilenhöhe mit - body stellt beides wieder
@@ -45,6 +45,9 @@ html,body{ margin:0; padding:0; background:var(--cream); color:var(--ink);
 /* Nur body, nie html: auf html wäre 1rem = sich selbst und würde die System-
    Größe sofort wieder überschreiben. */
 body{ font-size:1rem; }
+/* Ein Wort, das breiter ist als seine Zeile („Tiergesundheitszentrum“ bei 200 % Schrift), bricht um, statt über
+   den Kartenrand zu laufen und dort abgeschnitten zu werden. Wörter, die in die Zeile passen, bleiben unberührt. */
+body{ overflow-wrap:break-word; }
 body{ background-image:
   radial-gradient(560px 420px at 12% 8%, var(--sun-tint), transparent 70%),
   radial-gradient(520px 400px at 80% 12%, var(--meadow-tint), transparent 70%);
@@ -74,14 +77,15 @@ header.kopf{ padding:calc(10px + env(safe-area-inset-top)) 16px 8px;
 /* Sprachwahl DE | EN (22.10.2026): rechts im Kopf, nicht höher als das Logo (30 px), damit der Kopf nicht wächst.
    Tester 01.11.2026: Die Hälften waren 36 px schmal, unter Apples 44 Punkten. Jetzt ist jede Hälfte mindestens 48 px breit,
    die Tippfläche ragt per ::after auf 48 px Höhe hinaus. Die gewählte Seite ist gefüllt und kräftiger gesetzt, die andere
-   leer und dünner: erkennbar auch ohne Farbwahrnehmung. */
+   leer und dünner: erkennbar auch ohne Farbwahrnehmung. Die Schrift wächst mit der Systemschrift nur bis 14 px, sonst läuft sie bei 200 %
+   aus den 28 px hinaus (Vorschau 14.11.2026). */
 .kopf-r{ display:flex; align-items:center; gap:8px; min-width:0; }
 /* Der Text links der Sprachwahl („noch 25 Wischer“) bricht am schmalen Handy um, statt den breiteren Schalter aus dem Bild zu schieben.
    Enger gesetzt als andere .caps, damit er bei 320 px in zwei bis drei Zeilen passt und der Kopf nicht bis unter das Statusband wächst. */
 .kopf-r > .caps{ min-width:0; overflow-wrap:anywhere; text-align:right; letter-spacing:.06em; line-height:1.25; }
 /* Eigene Ebene: Was später im Dokument liegt und positioniert oder bewegt ist (Startbild beim Hereingleiten), deckt die Tippfläche nicht ab. */
 .sprachwahl{ position:relative; z-index:2; display:inline-flex; border:1px solid var(--edge); border-radius:999px; background:var(--surface); flex:none; }
-.sprachwahl button{ position:relative; border:0; background:transparent; color:var(--ink); font:inherit; font-size:0.8125rem; font-weight:500;
+.sprachwahl button{ position:relative; border:0; background:transparent; color:var(--ink); font:inherit; font-size:min(0.8125rem, 14px); font-weight:500;
   letter-spacing:.06em; min-width:48px; height:28px; padding:0 10px; cursor:pointer; }
 .sprachwahl button:first-child{ border-radius:999px 0 0 999px; }
 .sprachwahl button:last-child{ border-radius:0 999px 999px 0; }
@@ -484,6 +488,11 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 @media (min-width: 360px) and (max-width: 430px){
   .reiter:not([data-viele]){ overflow:visible; }
 }
+/* Große System-Schrift (bis 200 %): Passen die Reiter nicht mehr in eine Zeile, brechen sie in eine zweite um, statt über
+   den rechten Rand zu ragen. Passen sie (100 %), ändert sich nichts. Mit Dogwalker und unter 360 Punkten scrollt die Leiste weiter. */
+@media (min-width: 360px){
+  .reiter:not([data-viele]){ flex-wrap:wrap; row-gap:6px; }
+}
 @media (max-width: 359px){
   .reiter{ overflow-x:auto; padding-right:12px; scrollbar-width:none; }
   .reiter button{ flex:1 0 auto; }
@@ -499,6 +508,10 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 /* Deck-Vorschau im Profil: dieselbe Foto-Karte wie im Deck, nur fest und nicht wischbar. */
 .vorschau{ display:flex; flex-direction:column; height:clamp(200px, 30vh, 280px); }
 .vorschau .foto{ border-radius:22px 22px 0 0; overflow:hidden; }
+/* Große System-Schrift: Bei fester Kartenhöhe schnitt das Foto Name und Zeile ab (200 %: 247 px Text in 207 px).
+   Die Karte wächst dann mit. Bis etwa 125 % ist der Rechenwert kleiner als 90 px und es bleibt bei der festen Höhe. */
+.vorschau{ height:auto; min-height:clamp(200px, 30vh, 280px); }
+.vorschau .foto{ min-height:max(90px, calc(14rem - 150px)); }
 /* Ein langer Hundename bricht um, statt die Karte zu sprengen (Flotten-Fund, ab 18 Zeichen). */
 .vorschau .unten h2, .vorschau-fuss p{ overflow-wrap:anywhere; }
 .vorschau-fuss{ padding:12px 16px 14px; }
@@ -562,8 +575,10 @@ nav.leiste{ position:fixed; left:0; right:0; bottom:0; background:var(--surface)
   body.deck-fest main{ padding-bottom:12px; }
 }
 nav.leiste .n{ flex:1 1 0; max-width:105px; min-width:0; border:0; background:transparent; font-family:inherit;
-  font-size:0.75rem; color:var(--ink2); padding:3px 2px 4px; border-radius:14px; cursor:pointer; font-weight:600;
+  font-size:min(0.75rem, 13px); color:var(--ink2); padding:3px 0 4px; border-radius:14px; cursor:pointer; font-weight:600;
   min-height:48px; display:flex; flex-direction:column; align-items:center; gap:2px; }
+/* min(…, 13px): Die Beschriftung der Leiste wächst bis 13 px mit (am iPhone etwa die Standardgröße), darüber bleibt sie dort. Bei 200 %
+   war „Community“ 104 px breit in einem Reiter von 74 px und lief in die Nachbarn; 13 px passen auch auf 375 Punkt (ohne seitliches Polster, der Reiter ist ohnehin ein Fünftel breit). Das Symbol trägt mit. */
 /* Bei starkem Seitenzoom wurden „Entdecken" und „Profil" auf 10 bzw. 2 px
    zusammengequetscht, weil die längeren Labels den Platz nahmen. Ab hier bekommt
    jeder Tab dieselbe Breite und nur noch das Emblem - lieber ohne Beschriftung

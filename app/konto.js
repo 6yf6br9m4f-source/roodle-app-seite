@@ -4,7 +4,8 @@
  * Diese Datei ist inaktiv, solange backend-konfig.js leer ist oder fehlt. Version 1.0 lädt sie nicht (index.html).
  * Sie liest den Zustand S und ruft die Funktionen von app.js (sichern, starteApp, statusBand, dialogFokus, escFalle,
  * passung, wechsle), wie jedes klassische Skript neben app.js es kann. In den Schlüssel roodle-app schreibt sie nur den
- * Tageszähler der Wischer (dieselbe Grenze von 25 wie in 1.0), sonst nur, wenn die Nutzerin ausdrücklich ihr Profil aus
+ * Tageszähler der Wischer (dieselbe Grenze von 25 wie in 1.0) und die Marke meldenHinweisGesehen (der einmalige Hinweis, dass man eine
+ * empfangene Chat-Nachricht melden kann, ist gelesen), sonst nur, wenn die Nutzerin ausdrücklich ihr Profil aus
  * dem Konto holt oder die lokalen Daten beim Löschen mitnehmen lässt. Eine angefangene Chat-Nachricht liegt je Chat im eigenen
  * Schlüssel roodle-chat-entwurf, damit sie eine abgelaufene Anmeldung übersteht; weg nach dem Senden, beim Leeren des Feldes und beim Abmelden.
  *
@@ -142,6 +143,12 @@
   }
 
   // ---------- Anmelden ----------
+  // Die Uhr der Oberfläche. Prüfungen stellen UHR.jetzt vor (ROODLE_KONTO.uhr), damit die Wartezeit für „Mail erneut senden“ ohne Warten prüfbar ist.
+  const UHR = { jetzt: () => Date.now() };
+  // „Mail erneut senden“ in Schritt 2: sichtbar, aber erst nach ERNEUT_SEK Sekunden bedienbar. Die Restzeit steht ruhig in Zehnerschritten da und wird
+  // nie angesagt; angesagt (role="status") wird nur, dass es jetzt geht, und die Antwort auf einen Tipp. Ohne Verbindung beginnt die Wartezeit nicht
+  // von vorn und der Knopf bleibt bedienbar. Nichts davon für den Prüfzugang (Passwort).
+  const ERNEUT_SEK = 60;
   function anmeldenDialog() {
     let mail = "";
     const o = blatt("Anmelden", `
@@ -158,6 +165,14 @@
         <p class="klein" id="ko-gesendet" style="margin:0 0 10px"></p>
         <div class="feld" style="margin-bottom:0"><label for="ko-code" id="ko-code-label">Code aus der Mail</label>
           <input id="ko-code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"></div>
+        <div id="ko-erneut-zeile" style="display:none;margin:12px 0 0">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="chip" id="ko-erneut" disabled style="min-height:44px;margin:0">Mail erneut senden</button>
+            <button type="button" class="chip" id="ko-adresse" style="min-height:44px;margin:0">Adresse ändern</button>
+          </div>
+          <p class="klein" id="ko-erneut-rest" style="margin:6px 0 0"></p>
+          <p class="klein" id="ko-erneut-satz" role="status" style="margin:6px 0 0"></p>
+        </div>
       </div>
       ${FEHLERZEILE}
       <p class="klein" id="ko-vergessen-satz" role="status" style="display:none;margin:8px 0 0"></p>
@@ -178,6 +193,49 @@
     };
     o.querySelector("#ko-bedingungen-lesen").onclick = (e) => { e.preventDefault(); bedingungenBlatt(); };
     let schritt = 1, pruef = false;
+    const erneut = o.querySelector("#ko-erneut"), erneutZeile = o.querySelector("#ko-erneut-zeile");
+    const erneutRest = o.querySelector("#ko-erneut-rest"), erneutSatz = o.querySelector("#ko-erneut-satz");
+    let erneutSeit = 0, erneutUhr = null, erneutLaeuft = false;
+    const erneutAnhalten = () => { if (erneutUhr) { clearInterval(erneutUhr); erneutUhr = null; } };
+    const erneutStellen = () => {
+      if (!o.isConnected) return erneutAnhalten();
+      const rest = Math.max(0, ERNEUT_SEK - Math.floor((UHR.jetzt() - erneutSeit) / 1000));
+      if (rest > 0) {
+        erneut.disabled = true;
+        const etwa = `Erneut senden geht in etwa ${Math.ceil(rest / 10) * 10} Sekunden.`;
+        if (erneutRest.textContent !== etwa) erneutRest.textContent = etwa;
+        return;
+      }
+      erneutAnhalten();
+      erneutRest.textContent = "";
+      if (!erneutLaeuft) erneut.disabled = false;
+      erneutSatz.textContent = "Du kannst die Mail jetzt noch einmal anfordern.";
+    };
+    const erneutStarten = () => { erneutAnhalten(); erneutSeit = UHR.jetzt(); erneutStellen(); erneutUhr = setInterval(erneutStellen, 1000); };
+    erneut.onclick = async () => {
+      if (erneut.disabled || erneutLaeuft) return;
+      erneutLaeuft = true; erneut.disabled = true; erneutSatz.textContent = ""; meldung(o, "");
+      try {
+        await api.linkAnfordern(mail, istApp ? undefined : location.origin + location.pathname);
+        erneutLaeuft = false;
+        erneutStarten();
+        erneutSatz.textContent = "Wir haben dir die Mail noch einmal geschickt.";
+      } catch (e) {
+        erneutLaeuft = false;
+        if (e instanceof B.BackendFehler && e.art === "zu_oft") { erneutStarten(); erneutSatz.textContent = "Gerade gingen zu viele Mails hinaus. Versuch es nach der Wartezeit noch einmal."; }
+        else { erneut.disabled = false; erneutSatz.textContent = e instanceof B.BackendFehler && e.art === "offline" ? "Gerade keine Verbindung. Versuch es gleich noch einmal." : "Die Mail ging nicht noch einmal hinaus. " + fehlerText(e); }
+      }
+    };
+    // Adresse ändern: zurück zu Schritt 1 mit der bisherigen Adresse im Feld, die Bedingungen bleiben angehakt; von dort geht es normal weiter.
+    o.querySelector("#ko-adresse").onclick = () => {
+      erneutAnhalten(); erneutLaeuft = false;
+      schritt = 1; meldung(o, "");
+      o.querySelector("#ko-schritt2").style.display = "none"; erneutZeile.style.display = "none";
+      o.querySelector("#ko-schritt1").style.display = "";
+      o.querySelector("#ko-code").value = ""; erneutSatz.textContent = ""; erneutRest.textContent = "";
+      const feld = o.querySelector("#ko-mail"); feld.value = mail.trim();
+      weiter.textContent = "Link senden"; feld.focus();
+    };
     weiter.onclick = async () => {
       weiter.disabled = true; meldung(o, "");
       try {
@@ -204,12 +262,13 @@
           o.querySelector("#ko-schritt1").style.display = "none";
           o.querySelector("#ko-schritt2").style.display = "";
           o.querySelector("#ko-gesendet").textContent = `Wir haben eine Mail an ${mail.trim()} geschickt. ${istApp ? "Gib den Code aus der Mail hier ein." : "Tipp dort auf den Link, oder gib hier den Code ein."}`;
+          erneutZeile.style.display = ""; erneutSatz.textContent = ""; erneutStarten();
           weiter.textContent = "Anmelden";
           o.querySelector("#ko-code").focus();
         } else {
           const nutzer = pruef ? await api.passwortAnmelden(mail, o.querySelector("#ko-code").value)
             : await api.codePruefen(mail, o.querySelector("#ko-code").value);
-          o.remove(); hinweis(`Angemeldet als ${nutzer.email}.`); neuzeichnen();
+          erneutAnhalten(); o.remove(); hinweis(`Angemeldet als ${nutzer.email}.`); neuzeichnen();
           NB.start(); vormerkNeuZeigen(); profilAnbieten(); HUNDE.abgleichen();
         }
       } catch (e) { meldung(o, fehlerText(e)); }
@@ -254,7 +313,14 @@
         hinweis(offen ? "Dein Profil liegt jetzt im Konto." : "Dein Profil liegt jetzt im Konto. Deine Stadt ist noch nicht offen: andere sehen dich erst, wenn genug Nachbarn dabei sind.");
         neuzeichnen();
         if (S.tab === "entdecken" && NB.aktiv()) NB.deck();
-      } catch (e) { meldung(o, "Nicht gespeichert. " + fehlerText(e)); }
+      } catch (e) {
+        // Ein ruhiger Satz mit Grund, was im Konto und was auf dem Gerät gilt, und derselbe Knopf heißt „Nochmal versuchen“.
+        // Das Gerät ändert profilSpeichern nie; im Konto bleibt der bisherige Stand, außer überschriebene Fotos kamen nicht zurück (fotoSchonNeu).
+        const grund = e instanceof B.BackendFehler && e.art === "offline" ? "Gerade keine Verbindung." : fehlerText(e);
+        const konto = e && e.fotoSchonNeu ? "Im Konto liegt vielleicht schon das neue Foto, alles andere ist der bisherige Stand." : "Im Konto bleibt der bisherige Stand.";
+        meldung(o, `Nicht gespeichert. ${grund} ${konto} Auf diesem Gerät bleibt alles, wie es ist.`);
+        if (e instanceof B.BackendFehler && (e.art === "offline" || e.art === "server")) ja.textContent = "Nochmal versuchen";
+      }
       ja.disabled = false;
     };
   }
@@ -402,7 +468,9 @@
   const GRUENDE = [["belaestigung", "Belästigung oder Drohung"], ["unangemessen", "Unangemessene Inhalte"],
     ["fake", "Fälschung oder Fake-Profil"], ["gefahr", "Gefahr für Mensch oder Tier"], ["anderes", "Etwas anderes"]];
   // person: { id, name }. danach(): wird nach dem Erfolg gerufen, damit die Ansicht die Person entfernen kann.
-  function meldenDialog(person, danach) {
+  // nachricht: { id, text } meldet eine einzelne empfangene Chat-Nachricht (schema-020) statt der Person; dann ohne Blockieren.
+  function meldenDialog(person, danach, nachricht) {
+    if (nachricht) return nachrichtMeldenDialog(person, nachricht);
     const name = esc(person.name || "diese Person");
     const o = blatt("Melden", `
       <p class="klein" style="margin:0 0 8px">Was ist mit ${name}? Die Meldung sieht nur das roodle-Team, ${name} erfährt nichts davon.</p>
@@ -424,6 +492,39 @@
         o2.querySelector("#ko-fertig").onclick = () => { o2.remove(); if (danach) danach("gemeldet"); };
         o2.querySelector("#ko-block").onclick = () => { o2.remove(); blockierenDialog(person, danach); };
       } catch (e) { meldung(o, "Nicht gemeldet. " + fehlerText(e)); ja.disabled = false; }
+    };
+  }
+  // Eine einzelne Nachricht melden: dieselbe Grundliste, die Nachricht steht als Zitat darüber. Die Person wird nicht blockiert, das Match
+  // bleibt, und die Bestätigung ist ein Satz. Ohne Verbindung bleibt das Blatt mit dem gewählten Grund offen, und derselbe Knopf heißt
+  // „Nochmal versuchen“; ein zweiter Tipp während des Sendens zählt nicht. Eine schon gemeldete Nachricht sagt es ruhig.
+  const NACHRICHT_DANKE = "Danke, wir schauen uns die Nachricht an.";
+  function nachrichtMeldenDialog(person, nachricht) {
+    const name = esc(person.name || "diese Person");
+    const o = blatt("Nachricht melden", `
+      <p class="klein" style="margin:0 0 8px">Was ist mit dieser Nachricht? Die Meldung sieht nur das roodle-Team, ${name} erfährt nichts davon und wird nicht blockiert.</p>
+      <blockquote data-nm-zitat style="margin:0 0 8px;padding:8px 12px;border-left:3px solid var(--edge);font-size:0.875rem;word-break:break-word">${esc(nachricht.text)}</blockquote>
+      <div role="radiogroup" aria-label="Grund der Meldung">${GRUENDE.map(([w, t], i) =>
+        `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="ko-grund" value="${w}"${i === 0 ? " checked" : ""}><span>${esc(t)}</span></label>`).join("")}</div>
+      <textarea id="ko-text" maxlength="1000" placeholder="Was ist passiert? (freiwillig)" aria-label="Was ist passiert, freiwillig" style="width:100%;height:80px;margin-top:6px;font-size:1rem"></textarea>
+      ${FEHLERZEILE}
+      <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja" data-nm-ja>Melden</button></div>`);
+    o.querySelector("#ko-zu").onclick = () => o.remove();
+    const ja = o.querySelector("#ko-ja");
+    ja.onclick = async () => {
+      if (ja.disabled) return;
+      ja.disabled = true; meldung(o, "");
+      try {
+        const r = await api.nachrichtMelden(person.id, nachricht.id, nachricht.text, o.querySelector('input[name="ko-grund"]:checked').value, o.querySelector("#ko-text").value);
+        o.remove();
+        if (r.schon) hinweis("Diese Nachricht hast du schon gemeldet. Wir schauen sie uns an.");
+        else if (!r.bezug) hinweis("Danke, wir schauen uns das an. Die Meldung ging vorerst ohne Bezug auf die einzelne Nachricht an uns.");
+        else hinweis(NACHRICHT_DANKE);
+      } catch (e) {
+        const offline = e instanceof B.BackendFehler && e.art === "offline";
+        const abgelehnt = e instanceof B.BackendFehler && e.art === "abgelehnt";
+        meldung(o, offline ? "Gerade keine Verbindung. Die Nachricht ist noch nicht gemeldet." : abgelehnt ? "Diese Nachricht lässt sich nicht melden." : "Nicht gemeldet. " + fehlerText(e));
+        ja.textContent = "Nochmal versuchen"; ja.disabled = false;
+      }
     };
   }
   function blockierenDialog(person, danach) {
@@ -476,6 +577,7 @@
   const NB = (() => {
     const z = { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, live: null, zeichnung: 0 };
     let lokalNr = 0;
+    let hinweisChat = null;   // in welchem geöffneten Chat der einmalige Hinweis zum Melden gerade steht (bis zum nächsten Öffnen)
     const main = () => document.querySelector("main");
     const kopf = (t) => { const k = document.getElementById("kopfrechts"); if (k) { k.textContent = t || ""; k.title = ""; } };
     const ich = () => (api.nutzer() || {}).id;
@@ -891,16 +993,19 @@
           <div class="chatmenue" id="nb-menue" role="menu" hidden>
             <button type="button" role="menuitem" data-nb-treff>Treff vorschlagen</button>
             <button type="button" role="menuitem" data-nb-melden>Melden</button>
+            <button type="button" role="menuitem" data-nb-nachricht-melden>Nachricht melden</button>
             <button type="button" role="menuitem" data-nb-blockieren>Blockieren</button>
             ${beendenAn() ? `<button type="button" role="menuitem" data-nb-beenden hidden>Match beenden</button>` : ""}
           </div>
         </div>
         ${stand ? offlineZeile(stand) : ""}
         <div id="nb-lauf" class="chatlauf" style="margin-top:10px"></div>
+        <div data-nb-hinweis-platz></div>
         <p class="klein" style="margin:8px 0 0">Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine, und sag jemandem, wo du bist.</p>
         <div class="eingabe"><input placeholder="Nachricht…" aria-label="Nachricht an ${esc(name)} schreiben" id="nb-feld" maxlength="2000"><button class="btn btn-sun" id="nb-senden" aria-label="An ${esc(name)} senden">Senden</button></div>
       </section>`);
       m.appendChild(c); fotoEinsetzen(c);
+      hinweisChat = null;
       laufZeichnen(mid);
       const feld = c.querySelector("#nb-feld");
       // Eine angefangene Nachricht steht wieder im Feld, auch nach einer abgelaufenen Anmeldung oder einem Neuladen.
@@ -909,7 +1014,7 @@
       c.querySelector("#nb-senden").onclick = () => { const t = feld.value.trim(); if (!t) return; feld.value = ""; entwurfSetzen(mid, ""); senden(mid, t); };
       feld.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); c.querySelector("#nb-senden").click(); } });
       // Melden und Blockieren im „…“-Menü (Apple 1.2). Nach dem Blockieren ist das Match für beide weg.
-      const person = { id: mt.partner.id, name: k.halter ? `${k.halter} mit ${k.hund}` : k.hund };
+      const person = chatPerson(mt);
       const menueKnopf = c.querySelector("[data-menue]"), menue = c.querySelector(".chatmenue");
       const ausserhalb = (e) => { if (!menue.contains(e.target) && e.target !== menueKnopf) menueZu(); };
       function menueZu(fokus) { menue.hidden = true; menueKnopf.setAttribute("aria-expanded", "false"); document.removeEventListener("click", ausserhalb, true); if (fokus) menueKnopf.focus(); }
@@ -927,6 +1032,7 @@
       };
       c.querySelector("[data-nb-treff]").onclick = () => { menueZu(); treffDialog(mid, name); };
       c.querySelector("[data-nb-melden]").onclick = () => { menueZu(); meldenDialog(person, danach); };
+      c.querySelector("[data-nb-nachricht-melden]").onclick = () => { menueZu(); nachrichtWahl(mid, person); };
       c.querySelector("[data-nb-blockieren]").onclick = () => { menueZu(); blockierenDialog(person, danach); };
       // Match beenden (schema-018): nur mit Schalter und nur, wenn die Datenbank die Spalte kennt; sonst bleibt der Eintrag verborgen.
       const beenden = c.querySelector("[data-nb-beenden]");
@@ -943,6 +1049,39 @@
       }, { signal: ac.signal });
       const h = document.getElementById("chat-titel"); if (h) h.focus({ preventScroll: true });
     }
+    // ---------- Einzelne Nachricht melden (schema-020) ----------
+    // Nur empfangene Nachrichten: lang drücken (oder Rechtsklick) öffnet „Nachricht melden“, für Tastatur und Bildschirmleser steht derselbe
+    // Weg im „…“-Menü (Liste der empfangenen Nachrichten). Eigene Nachrichten tragen keinen dieser Wege.
+    const chatPerson = (mt) => { const k = nachbar(mt.partner); return { id: mt.partner.id, name: k.halter ? `${k.halter} mit ${k.hund}` : k.hund }; };
+    const LANG_MS = 550;
+    function langDruecken(el, tun) {
+      let t = null, x0 = 0, y0 = 0;
+      const weg = () => { if (t) { clearTimeout(t); t = null; } };
+      el.addEventListener("pointerdown", (e) => { if (e.button > 0) return; weg(); x0 = e.clientX; y0 = e.clientY; t = setTimeout(() => { t = null; tun(); }, LANG_MS); });
+      el.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10) weg(); });
+      ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => el.addEventListener(ev, weg));
+      el.addEventListener("contextmenu", (e) => { e.preventDefault(); weg(); tun(); });
+    }
+    function nachrichtAktion(person, n) {
+      if (document.querySelector(".ovl")) return;   // schon ein Blatt offen (etwa lang drücken und Rechtsklick zugleich)
+      const o = blatt("Nachricht", `<blockquote style="margin:0 0 10px;padding:8px 12px;border-left:3px solid var(--edge);font-size:0.875rem;word-break:break-word">${esc(n.text)}</blockquote>
+        <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" data-nm-aktion>Nachricht melden</button></div>`);
+      o.querySelector("#ko-zu").onclick = () => o.remove();
+      o.querySelector("[data-nm-aktion]").onclick = () => { o.remove(); meldenDialog(person, null, { id: n.id, text: n.text }); };
+    }
+    function nachrichtWahl(mid, person) {
+      const l = ((z.verlauf[mid] && z.verlauf[mid].liste) || []).filter((n) => n.von !== ich()).slice(-20).reverse();
+      const o = blatt("Nachricht melden", l.length
+        ? `<p class="klein" style="margin:0 0 8px">Welche Nachricht willst du melden?</p><div data-nm-liste>${l.map((n) =>
+          `<button type="button" class="zeile" data-nm-wahl="${esc(n.id)}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--edge);font-family:inherit;text-align:left;cursor:pointer;color:inherit;min-height:44px"><span>${esc(kurz(n.text))}</span></button>`).join("")}</div>
+          <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button></div>`
+        : `<p class="klein" style="margin:0 0 10px">Hier gibt es noch keine Nachricht von ${esc(person.name || "der Person")}.</p><div class="aktionen"><button type="button" class="btn btn-sun" id="ko-zu">Schließen</button></div>`);
+      o.querySelector("#ko-zu").onclick = () => o.remove();
+      o.querySelectorAll("[data-nm-wahl]").forEach((b) => b.onclick = () => {
+        const n = l.find((x) => String(x.id) === b.dataset.nmWahl); o.remove();
+        if (n) meldenDialog(person, null, { id: n.id, text: n.text });
+      });
+    }
     // Der Gruß vom Wuff steht als erste Zeile im Gespräch, ruhig gesetzt, als Text (nie Markup), ohne Zähler, Rot oder Aufforderung.
     // Zuerst der des anderen, dann der eigene. Ohne Gruß (oder ohne schema-010) steht da nichts.
     const grussListe = (mid) => (z.gruesse[mid] || []).slice().sort((x, y) => (x.von === ich()) - (y.von === ich()));
@@ -951,7 +1090,9 @@
       const box = document.getElementById("nb-lauf"); if (!box) return;
       const mt = z.matches.find((x) => x.id === mid); if (!mt) return;
       const k = nachbar(mt.partner), l = (z.verlauf[mid] && z.verlauf[mid].liste) || [], aus = z.ausstehend[mid] || [];
-      box.innerHTML = grussZeilen(mid, k) + (l.map((n) => `<div class="blase ${n.von === ich() ? "von-mir" : "von-ihm"}"><span class="nurlesen">${n.von === ich() ? "Du" : esc(k.halter)}: </span>${esc(n.text)}</div>`).join("")
+      box.innerHTML = grussZeilen(mid, k) + (l.map((n) => n.von === ich()
+        ? `<div class="blase von-mir"><span class="nurlesen">Du: </span>${esc(n.text)}</div>`
+        : `<div class="blase von-ihm" data-nb-nachricht="${esc(n.id)}" style="-webkit-touch-callout:none;-webkit-user-select:none;user-select:none"><span class="nurlesen">${esc(k.halter)}: </span>${esc(n.text)}</div>`).join("")
         + aus.map((a) => `<div class="blase von-mir" data-nb-aus="${a.nr}" style="opacity:${a.status === "sendet" ? ".6" : "1"}"><span class="nurlesen">Du: </span>${esc(a.text)}</div>
           ${a.status === "nicht" ? `<div data-nb-aus-zeile="${a.nr}" style="text-align:right;margin:-2px 0 10px">
             <p class="klein" role="status" style="margin:0 0 6px;color:var(--alert)">Nicht gesendet. ${esc(a.grund)}</p>
@@ -963,6 +1104,20 @@
       box.querySelectorAll("[data-nb-weg]").forEach((b) => b.onclick = () => {
         z.ausstehend[mid] = (z.ausstehend[mid] || []).filter((x) => String(x.nr) !== b.dataset.nbWeg); laufZeichnen(mid);
       });
+      const person = chatPerson(mt);
+      box.querySelectorAll("[data-nb-nachricht]").forEach((b) => langDruecken(b, () => {
+        const n = l.find((x) => String(x.id) === b.dataset.nbNachricht && x.von !== ich()); if (n) nachrichtAktion(person, n);
+      }));
+      // Einmaliger Hinweis, sobald im Chat eine empfangene Nachricht steht: er bleibt, solange dieser Chat offen ist, und kommt danach nie
+      // wieder (gemerkt im Gerät wie die anderen Hinweise, S.meldenHinweisGesehen).
+      const platz = document.querySelector("[data-nb-hinweis-platz]");
+      if (platz) {
+        if (l.some((n) => n.von !== ich()) && (!S.meldenHinweisGesehen || hinweisChat === mid)) {
+          platz.innerHTML = `<p class="klein" data-nb-melden-hinweis style="margin:8px 0 0">Eine empfangene Nachricht kannst du lang drücken oder über das Menü oben melden.</p>`;
+          if (!S.meldenHinweisGesehen) { S.meldenHinweisGesehen = true; if (typeof sichern === "function") sichern(); }
+          hinweisChat = mid;
+        } else platz.innerHTML = "";
+      }
       box.scrollTop = box.scrollHeight;
     }
     // Eine Nachricht geht genau dann hinaus, wenn jemand auf Senden oder „Nochmal senden“ tippt. Scheitert es, bleibt sie
@@ -2197,7 +2352,7 @@
     return { aktiv, karte, sektion };
   })();
 
-  window.ROODLE_KONTO = { karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE, spontan: SPONTAN, dogwalker: DWK, runden: RUNDEN, aufzeichnen: AUFZ };
+  window.ROODLE_KONTO = { uhr: UHR, karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE, spontan: SPONTAN, dogwalker: DWK, runden: RUNDEN, aufzeichnen: AUFZ };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.

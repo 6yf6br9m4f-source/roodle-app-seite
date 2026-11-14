@@ -658,7 +658,28 @@
     // Fingerabdruck des Inhalts (hund-<16 Zeichen>.jpg) und wird nie überschrieben. Ein unverändertes Foto liegt schon unter seinem Namen;
     // der Server antwortet dann „gibt es schon“, und es wartet nicht von Neuem. Ein neues Foto wartet, bis es freigegeben ist.
     const fotoPruefungAn = () => (typeof o.fotoPruefung === "function" ? o.fotoPruefung() === true : o.fotoPruefung === true);
-    async function fotoHochladen(dataUrl, name) {
+    // Ohne Fotoprüfung überschreibt das Hochladen einen festen Namen. Scheitert danach ein Schritt (das zweite Foto, die Profilzeile), läge im
+    // Konto schon das neue Foto neben dem alten Stand. Deshalb merkt sich `zurueck` vor dem Überschreiben den alten Inhalt, und profilSpeichern
+    // legt ihn bei einem Fehler wieder hin (Vorgang „Foto-Upload mit ruhiger Rückmeldung“, 14.11.2026). Gab es keine alte Datei, zeigt keine
+    // Profilzeile auf den Namen, und es bleibt nichts zu tun. Mit Fotoprüfung wird nie überschrieben, dort bleibt alles, wie es war.
+    async function altesFoto(pfad) {
+      if (sitzung && sitzung.ablauf - jetzt() < 60000) await erneuern();
+      const r = await roh("GET", "/storage/v1/object/authenticated/fotos/" + pfad, { antwort: "bytes" });
+      if (r.ok) return r.daten;
+      if (r.status === 400 || r.status === 404) return null;
+      throw fehlerAus(r);
+    }
+    async function fotosZuruecklegen(zurueck) {
+      let alles = true;
+      for (const { pfad, alt } of zurueck.slice().reverse()) {
+        if (!alt) continue;
+        const typ = alt[0] === 0x89 ? "image/png" : alt[0] === 0x52 ? "image/webp" : "image/jpeg";
+        try { await anfrage("POST", "/storage/v1/object/fotos/" + pfad, { bytes: alt, typ, kopf: { "x-upsert": "true" } }); fotoMerker.delete(pfad); }
+        catch { alles = false; }
+      }
+      return alles;
+    }
+    async function fotoHochladen(dataUrl, name, zurueck) {
       const id = ich();
       const d = bytesAusDataUrl(dataUrl);
       if (!d) throw new BackendFehler("ungueltig", "Das Foto ist kein Bild in einer erlaubten Größe.");
@@ -671,8 +692,10 @@
       }
       const pfad = `${id}/${name}`;
       if (!FOTO_PFAD.test(pfad)) throw new BackendFehler("ungueltig", "Der Name des Fotos ist nicht erlaubt.");
+      const alt = zurueck ? await altesFoto(pfad) : null;
       await anfrage("POST", "/storage/v1/object/fotos/" + pfad, { bytes: d.bytes, typ: d.typ, kopf: { "x-upsert": "true" } });
       fotoMerker.delete(pfad);
+      if (zurueck) zurueck.push({ pfad, alt });
       return pfad;
     }
     // Welche dieser eigenen Fotopfade warten noch auf die Freigabe? Ohne Schalter fragt die App nicht. Fehlt schema-019 (404), wartet nichts.
@@ -705,11 +728,19 @@
       const z = profilZuZeile(p, stadt, id, new Date(jetzt()).toISOString());
       const fehlt = profilProbleme(z);
       if (fehlt.length) throw new BackendFehler("ungueltig", "Es fehlt noch: " + fehlt.join(", ") + ".");
-      z.hund_foto = p.hundFoto ? await fotoHochladen(p.hundFoto, "hund.jpg") : null;
-      z.foto = p.foto ? await fotoHochladen(p.foto, "mensch.jpg") : null;
-      const rows = await rest("POST", "profile", { query: { on_conflict: "id" }, body: z, kopf: { Prefer: "resolution=merge-duplicates,return=representation" } });
-      zwischenLeeren("profil");
-      return Array.isArray(rows) ? rows[0] : rows;
+      // Erst beide Fotos, dann die Zeile: Die Zeile zeigt nie auf ein Foto, das nicht oben liegt. Scheitert ein Schritt, kommen überschriebene
+      // Fotos zurück (ohne Fotoprüfung, siehe altesFoto). Gelingt das nicht (die Verbindung riss mittendrin), trägt der Fehler fotoSchonNeu.
+      const zurueck = fotoPruefungAn() ? null : [];
+      try {
+        z.hund_foto = p.hundFoto ? await fotoHochladen(p.hundFoto, "hund.jpg", zurueck) : null;
+        z.foto = p.foto ? await fotoHochladen(p.foto, "mensch.jpg", zurueck) : null;
+        const rows = await rest("POST", "profile", { query: { on_conflict: "id" }, body: z, kopf: { Prefer: "resolution=merge-duplicates,return=representation" } });
+        zwischenLeeren("profil");
+        return Array.isArray(rows) ? rows[0] : rows;
+      } catch (e) {
+        if (zurueck && zurueck.length && !(await fotosZuruecklegen(zurueck)) && e && typeof e === "object") e.fotoSchonNeu = true;
+        throw e;
+      }
     }
     function eigenesProfil() {
       const id = ich();
@@ -1359,6 +1390,28 @@
       await rest("POST", "meldung", { body: { von: id, ueber, grund, text: text(freitext, 1000) }, kopf: { Prefer: "return=minimal" } });
       return true;
     }
+    // Eine einzelne empfangene Chat-Nachricht melden (schema-020). Die Person wird nicht blockiert, das Match bleibt. Gesendet wird nur die
+    // Kennung der Nachricht; die Abschrift nimmt die Datenbank selbst und prüft, dass die Nachricht aus einem Match der meldenden Person stammt
+    // und von der gemeldeten geschrieben ist (sonst 403). Antwort: { bezug, schon }.
+    //   schon: diese Nachricht hat die Person schon gemeldet (409 am Eindeutigkeits-Index); es entsteht keine zweite Meldung.
+    //   bezug false: die Datenbank kennt die Spalten noch nicht (400, die Spalte fehlt). Dann geht eine Meldung über die Person hinaus, und die
+    //   Abschrift aus dem Gerät steht im Freitext, damit die Meldung prüfbar bleibt.
+    async function nachrichtMelden(ueber, nachrichtId, abschrift, grund, freitext) {
+      const id = ich(); uuidOk(ueber); uuidOk(nachrichtId);
+      if (ueber === id) throw new BackendFehler("ungueltig", "Eigene Nachrichten lassen sich nicht melden.");
+      if (!MELDEGRUENDE.includes(grund)) throw new BackendFehler("ungueltig", "Bitte wähl einen Grund.");
+      const frei = text(freitext, 1000);
+      try {
+        await rest("POST", "meldung", { body: { von: id, ueber, grund, text: frei, nachricht_id: nachrichtId }, kopf: { Prefer: "return=minimal" } });
+        return { bezug: true, schon: false };
+      } catch (e) {
+        if (e instanceof BackendFehler && e.status === 409) return { bezug: true, schon: true };
+        if (!(e instanceof BackendFehler && e.art === "ungueltig" && e.status === 400 && /nachricht_(id|text)/.test(e.message))) throw e;
+      }
+      const mitAbschrift = text(`${frei ? frei + "\n\n" : ""}Gemeldete Nachricht: ${text(abschrift, 2000)}`, 1000);
+      await rest("POST", "meldung", { body: { von: id, ueber, grund, text: mitAbschrift }, kopf: { Prefer: "return=minimal" } });
+      return { bezug: false, schon: false };
+    }
     // Wer blockiert ist, ist für einen selbst unsichtbar (so will es der Zeilenschutz): den Namen für die Liste „Blockierte“
     // merkt sich nur dieses Gerät, im Zwischenspeicher, und er verschwindet beim Abmelden.
     const namenLesen = () => { const e = zwischenLesen().eintraege.blockiertNamen; return (e && e.daten) || {}; };
@@ -1463,7 +1516,7 @@
       dogwalkerMein, dogwalkerSpeichern, dogwalkerLoeschen, dogwalkerListe, dogwalkerAnfragen, dogwalkerWuffen,
       dogwalkerMatches, dogwalkerNachrichten, dogwalkerSenden, dogwalkerMelden, dogwalkerBlockieren,
       ortZahl, einchecken, auschecken, meinCheckin, gefahren, gefahrMelden, gefahrHinweis, gefahrZurueckziehen,
-      melden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, meineDaten, hundeChat, kaufPruefen,
+      melden, nachrichtMelden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, meineDaten, hundeChat, kaufPruefen,
     };
   }
 

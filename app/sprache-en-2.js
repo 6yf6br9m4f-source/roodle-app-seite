@@ -10,6 +10,9 @@
     // Meldungen und Fotos
     "Der Speicher dieses Geräts ist voll. roodle konnte nichts sichern. Schaff etwas Platz, sonst ist alles nach dem Schließen weg.": "This device's storage is full. roodle could not save anything. Free up some space, or everything is gone once you close the app.",
     "Dieses Bild konnten wir nicht öffnen. Probier ein anderes (JPG oder PNG).": "We could not open this image. Try another one (JPG or PNG).",
+    "Diese Datei ist leer. Probier ein anderes Foto.": "This file is empty. Try another photo.",
+    "Diese Datei ist kein Bild. Wähl ein Foto (JPG oder PNG).": "This file is not an image. Choose a photo (JPG or PNG).",
+    "Dieses Bild ist größer als 25 MB. Wähl ein kleineres Foto.": "This image is larger than 25 MB. Choose a smaller photo.",
     "Ein Foto von deinem Hund bleibt Pflicht. Wähle erst ein neues, dann kannst du dieses entfernen.": "A photo of your dog is required. Choose a new one first, then you can remove this one.",
     "Foto entfernen?": "Remove photo?",
     "Foto": "Photo", "Dein Foto": "Your photo",

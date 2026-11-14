@@ -170,6 +170,36 @@ const stadtName = () => stadtJetzt().name;
 // es nur München gab, und wurde mit dem 84-Städte-Bau still zur Falschaussage.
 // Eine gezählte Zahl kann nicht veralten.
 const stadtMitRunden = () => Object.values(STAEDTE).filter((s) => s && s.runden > 0).length;
+// Die Mitte einer Stadt aus dem Register (`mitte`, erzeugt von scripts/stadt-bauen.mjs). München ist dort kuratiert und
+// trägt keine; für sie steht der Marienplatz hier von Hand (OpenStreetMap, 48.1374 / 11.5755).
+const STADT_MITTE_HAND = { muenchen: [48.1374, 11.5755] };
+function stadtMitte(key, reg = STAEDTE) {
+  const m = (reg[key] && reg[key].mitte) || STADT_MITTE_HAND[key];
+  return Array.isArray(m) && m.length === 2 && Number.isFinite(m[0]) && Number.isFinite(m[1]) ? m : null;
+}
+// Luftlinie in km zwischen zwei Punkten [Breite, Länge]: gerechnet, kein Fahrweg.
+function luftlinieKm(a, b) {
+  const r = Math.PI / 180, dB = (b[0] - a[0]) * r, dL = (b[1] - a[1]) * r;
+  const h = Math.sin(dB / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dL / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+// Vorgang 2026-10-31-1329: Für eine Stadt ohne Runden die nächstgelegene größere Stadt mit Runden, rein aus dem
+// Register, ohne Netz. „Größer“ heißt: steht im Register weiter vorn, denn es ist nach Einwohnern sortiert (siehe
+// STADT_CHIPS; Passau steht dort auf Felix' Wunsch vorn). Ohne eigene Mitte oder ohne größere Stadt mit Runden: null.
+function naechsteStadtMitRunden(key, reg = STAEDTE) {
+  const keys = Object.keys(reg), i = keys.indexOf(key), hier = stadtMitte(key, reg);
+  if (i < 0 || !hier) return null;
+  let beste = null;
+  for (const k of keys.slice(0, i)) {
+    const s = reg[k];
+    if (!s || !(s.runden > 0)) continue;
+    const dort = stadtMitte(k, reg);
+    if (!dort) continue;
+    const km = luftlinieKm(hier, dort);
+    if (!beste || km < beste.km) beste = { key: k, name: s.name, km };
+  }
+  return beste ? { key: beste.key, name: beste.name, km: Math.max(1, Math.round(beste.km)) } : null;
+}
 const VIERTEL_VON = (key) => stadtDaten(key).viertel;
 // Welche Städte als Chips gezeigt werden. Bei über 80 Städten (und dem Ziel „ganz
 // Deutschland") ist eine vollständige Chip-Wand keine Auswahl mehr, sondern eine
@@ -1644,6 +1674,17 @@ let obListener = null; // AbortController der aktuell gerenderten Onboarding-Ans
 const entwurfLaden = () => { try { const d = JSON.parse(localStorage.getItem(ENTWURF_KEY) || "null"); return d && typeof d === "object" ? d : null; } catch { return null; } };
 const entwurfLoeschen = () => { try { localStorage.removeItem(ENTWURF_KEY); } catch { /* egal */ } };
 
+// Foto wählen mit ruhiger Rückmeldung (Vorgang „Foto-Upload mit ruhiger Rückmeldung“, 14.11.2026): Bevor eine Datei gelesen wird,
+// sagt ein Satz, warum sie nicht geht, statt dass sie still verschwindet oder ein riesiges Bild den Speicher des Geräts sprengt.
+// Leer heißt: lesen. Nennt der Browser keinen Typ, wird gelesen; scheitert das, gilt FOTO_NICHT_LESBAR. Das bisherige Foto bleibt immer.
+const FOTO_MAX_MB = 25;
+const FOTO_NICHT_LESBAR = "Dieses Bild konnten wir nicht öffnen. Probier ein anderes (JPG oder PNG).";
+function fotoGrund(datei) {
+  if (!datei || !(datei.size > 0)) return "Diese Datei ist leer. Probier ein anderes Foto.";
+  if (datei.type && !/^image\//i.test(datei.type)) return "Diese Datei ist kein Bild. Wähl ein Foto (JPG oder PNG).";
+  if (datei.size > FOTO_MAX_MB * 1024 * 1024) return "Dieses Bild ist größer als 25 MB. Wähl ein kleineres Foto.";
+  return "";
+}
 // Hundefotos: bis zu 5, mehrere in einem Zug wählbar, jedes einzeln entfernbar (19.10.2026).
 // Die Zahl „n von 5" ist eine Auskunft, kein Ziel. Das letzte Foto bleibt: das Hundefoto ist Pflicht.
 const fotoLesen = (datei) => new Promise((ok) => {
@@ -1691,14 +1732,16 @@ function hundFotosFeld(wurzel, start, geaendert, opt = {}) {
     if (!dateien.length) return;
     const frei = HUND_FOTOS_MAX - liste.length;
     const nehmen = dateien.slice(0, Math.max(0, frei));
-    let kaputt = 0;
+    // Der erste Grund, aus dem eine Datei nicht dazukam, steht im Satz; die übrigen Dateien kommen trotzdem dazu.
+    let grund = "";
     for (const d of nehmen) {
-      const f = await fotoLesen(d);
-      if (f) liste.push(f); else kaputt++;
+      const nein = fotoGrund(d);
+      const f = nein ? null : await fotoLesen(d);
+      if (f) liste.push(f); else grund = grund || nein || FOTO_NICHT_LESBAR;
     }
     zeichnen(); geaendert(liste.slice());
     if (dateien.length > frei) statusBand(`Mehr als ${HUND_FOTOS_MAX} Fotos gehen nicht. ${frei > 0 ? `Es sind nur die ersten ${frei} dazugekommen` : "Entferne erst eines"}.`);
-    else if (kaputt) statusBand("Dieses Bild konnten wir nicht öffnen. Probier ein anderes (JPG oder PNG).");
+    else if (grund) statusBand(grund);
   });
   kasten.addEventListener("click", (e) => {
     const t = e.target.closest("[data-foto-titel]");
@@ -1721,10 +1764,13 @@ function fotoFeld(inputSel, vorschauSel, setzen, radius) {
   const inp = $(inputSel); if (!inp) return;
   inp.addEventListener("change", () => {
     const datei = inp.files[0]; if (!datei) return;
+    // Leer, kein Bild oder über 25 MB: ein Satz mit Grund, gelesen wird nicht, das bisherige Foto bleibt.
+    const nein = fotoGrund(datei);
+    if (nein) { inp.value = ""; statusBand(nein); return; }
     const leser = new FileReader();
     // HEIC, RAW, 0-Byte-Dateien: das Bild kam nie an, es passierte aber auch
     // nichts - keine Vorschau, keine Meldung, nur der Dateiname im Feld.
-    const schiefgegangen = () => { inp.value = ""; statusBand("Dieses Bild konnten wir nicht öffnen. Probier ein anderes (JPG oder PNG)."); };
+    const schiefgegangen = () => { inp.value = ""; statusBand(FOTO_NICHT_LESBAR); };
     leser.onerror = schiefgegangen;
     leser.onload = () => {
       const img = new Image();
@@ -4283,7 +4329,12 @@ function gassiSektion() {
           : `<p class="klein" style="margin:6px 0 0">Die Runden für ${esc(stadtName())} werden geladen …</p>`}
       </section>`);
     }
-    return el(`<section class="card" style="padding:16px;margin-bottom:13px">
+    // Zwei Wege aus der leeren Stadt (Vorgang 2026-10-31-1329): einen eigenen Treff eintragen, wenn es den Reiter Treffs
+    // gibt, und die nächste größere Stadt mit Runden. Ein Stadtwechsel räumt Einträge und Rückschau um, deshalb öffnet der
+    // Knopf den gewohnten Dialog „Stadt ändern“ mit der Stadt vorgewählt, statt selbst zu wechseln.
+    const naechste = naechsteStadtMitRunden(S.stadt);
+    const treffWeg = C_REITER.includes("treffs");
+    const leer = el(`<section class="card" data-leere-stadt style="padding:16px;margin-bottom:13px">
       <p class="caps">Gassirunden</p>
       <p class="disp" style="font-size:1.0625rem;margin:2px 0 6px">Für ${esc(stadtName())} haben wir noch keine.</p>
       <p class="klein" style="margin:0">Eine Runde entsteht hier aus echten Fuß- und Waldwegen
@@ -4292,9 +4343,24 @@ function gassiSektion() {
       nicht geschätzt, und ein Ortshinweis steht nur da, wo er in den Daten belegt ist.
       Für ${esc(stadtName())} sind wir damit noch nicht durch, in ${stadtMitRunden()} anderen
       deutschen Städten schon. Eine Linie ins Blaue wäre schneller und schlechter als keine.</p>
-      <p class="klein" style="margin:8px 0 0">Alles andere funktioniert hier schon: Nachbarn entdecken,
-      schreiben, Spieltreffs und die Spontan-Runde.</p>
+      ${GEGENUEBER ? `<p class="klein" style="margin:8px 0 0">Alles andere funktioniert hier schon: Nachbarn entdecken,
+      schreiben, Spieltreffs und die Spontan-Runde.</p>` : ""}
+      ${treffWeg ? `<p class="klein" style="margin:12px 0 0">Du kannst einen eigenen Treff eintragen. Er liegt nur auf diesem Gerät.</p>
+      <button type="button" class="btn btn-sun" data-leer-treff style="width:100%;margin-top:8px">Eigenen Treff eintragen</button>` : ""}
+      ${naechste ? `<p class="klein" data-naechste-satz style="margin:12px 0 0">Die nächste größere Stadt mit Runden ist ${esc(naechste.name)},
+      rund ${naechste.km} km Luftlinie entfernt. Dafür wechselst du die Stadt, was du für ${esc(stadtName())} gespeichert hast, bleibt.</p>
+      <button type="button" class="btn btn-ghost" data-naechste-stadt="${esc(naechste.key)}" style="width:100%;margin-top:8px">Runden in ${esc(naechste.name)} ansehen</button>` : ""}
     </section>`);
+    const tk = leer.querySelector("[data-leer-treff]");
+    if (tk) tk.onclick = () => {
+      S.cReiter = "treffs"; sichern(); zeigeCommunity();
+      // Derselbe Knopf wie im Reiter: so gelten auch hier die Obergrenze und alles Weitere des Anlegens.
+      const ein = document.querySelector('[data-eintragen="treffs"]');
+      if (ein) ein.click();
+    };
+    const nk = leer.querySelector("[data-naechste-stadt]");
+    if (nk) nk.onclick = () => stadtAendernDialog(nk.dataset.naechsteStadt);
+    return leer;
   }
   const eigene = gassiAktiv();
   // Ein über Nacht gemerkter Plan wählt seine Runde vor - die Wahl von gestern
@@ -5206,17 +5272,25 @@ function zeigeCommunity() {
     </article>`);
     box.appendChild(a);
     a.querySelector("button").onclick = () => {
-      const p = S.rsvp.indexOf(t.titel);
-      const zu = p < 0;
-      if (zu) S.rsvp.push(t.titel); else S.rsvp.splice(p, 1);
-      sichern(); zeigeCommunity();
-      // zeigeCommunity() baut die Seite neu auf - der gedrueckte Knopf ist danach
-      // weg, der Fokus fiel auf BODY, und es wurde nichts gesagt: fuer jemanden mit
-      // Screenreader war nicht erkennbar, ob die Zusage angekommen ist
-      // (Zielnutzer-Fund 06.09.). Der Knopf existiert unter derselben Treff-Nummer
-      // wieder, also kommt der Fokus dorthin zurueck.
-      fokusNach(`[data-treff-nr="${i}"] button`,
-        zu ? `Zugesagt: ${t.titel}, ${t.wann}.` : `Zusage zurückgenommen: ${t.titel}.`);
+      // Zusagen geht wie bisher mit einem Tipp. Zurücknehmen fragt einmal ruhig nach
+      // (Vorgang 2026-10-31-1113): ein Fehltipp nahm die Zusage sonst still zurück.
+      if (!S.rsvp.includes(t.titel)) {
+        S.rsvp.push(t.titel);
+        sichern(); zeigeCommunity();
+        // zeigeCommunity() baut die Seite neu auf - der gedrueckte Knopf ist danach
+        // weg, der Fokus fiel auf BODY, und es wurde nichts gesagt: fuer jemanden mit
+        // Screenreader war nicht erkennbar, ob die Zusage angekommen ist
+        // (Zielnutzer-Fund 06.09.). Der Knopf existiert unter derselben Treff-Nummer
+        // wieder, also kommt der Fokus dorthin zurueck.
+        fokusNach(`[data-treff-nr="${i}"] button`, `Zugesagt: ${t.titel}, ${t.wann}.`);
+        return;
+      }
+      zusageZuruecknehmenFrage(t, () => {
+        const p = S.rsvp.indexOf(t.titel);
+        if (p >= 0) S.rsvp.splice(p, 1);
+        sichern(); zeigeCommunity();
+        fokusNach(`[data-treff-nr="${i}"] button`); statusBand("Du gehst bei diesem Treff nicht mehr mit.");
+      });
     };
   });
   }
@@ -5347,8 +5421,12 @@ function eigeneSektion(art) {
       <p class="disp" style="margin:0;font-size:1rem">${esc(spontan ? e.ort : e.titel)}</p>
       <p class="klein" style="margin:2px 0 0;font-size:0.75rem"><span data-eigen-wann="${esc(e.id)}">${esc(eigenWann(art, e))}</span>${spontan ? "" : ` · ${esc(e.ort)}`}</p>
       ${e.notiz ? `<p style="margin:5px 0 0">${esc(e.notiz)}</p>` : ""}
-      <button type="button" class="chip" data-eigen-weg="${esc(e.id)}" style="margin-top:9px"
-        aria-label="Löschen: ${esc(spontan ? e.ort : e.titel)}, ${esc(eigenWann(art, e))}">Löschen</button>
+      <div style="margin-top:9px">
+        <button type="button" class="chip" data-eigen-aendern="${esc(e.id)}"
+          aria-label="Ändern: ${esc(spontan ? e.ort : e.titel)}, ${esc(eigenWann(art, e))}">Ändern</button>
+        <button type="button" class="chip" data-eigen-weg="${esc(e.id)}"
+          aria-label="Löschen: ${esc(spontan ? e.ort : e.titel)}, ${esc(eigenWann(art, e))}">Löschen</button>
+      </div>
     </article>`).join("")}</div>` : ""}
   </section>`);
   sek.querySelector("[data-eintragen]").onclick = () => {
@@ -5358,14 +5436,61 @@ function eigeneSektion(art) {
     }
     eigenBlatt(art);
   };
-  sek.querySelectorAll("[data-eigen-weg]").forEach((b) => {
+  // Ändern öffnet dasselbe Blatt wie Eintragen, mit den Werten des Eintrags. Ist er inzwischen verfallen, gibt es nichts zu ändern.
+  sek.querySelectorAll("[data-eigen-aendern]").forEach((b) => {
     b.onclick = () => {
-      S[EIGEN_KEY[art]] = eigeneEintraege(art).filter((e) => e.id !== b.dataset.eigenWeg);
-      sichern(); zeigeCommunity();
-      fokusNach(`[data-eintragen="${art}"]`, "Eintrag gelöscht.");
+      const alt = eigeneEintraege(art).find((e) => e.id === b.dataset.eigenAendern);
+      if (!alt) { zeigeCommunity(); statusBand("Der Eintrag ist inzwischen abgelaufen. Es gibt nichts mehr zu ändern."); return; }
+      eigenBlatt(art, alt);
     };
   });
+  // Löschen fragt einmal nach. Abbrechen lässt den Eintrag stehen.
+  sek.querySelectorAll("[data-eigen-weg]").forEach((b) => {
+    b.onclick = () => eigenLoeschenFrage(art, b.dataset.eigenWeg, () => {
+      S[EIGEN_KEY[art]] = eigeneEintraege(art).filter((e) => e.id !== b.dataset.eigenWeg);
+      sichern(); zeigeCommunity();
+      fokusNach(`[data-eintragen="${art}"]`); statusBand("Eintrag gelöscht.");
+    });
+  });
   return sek;
+}
+// Die Rückfrage, bevor eine Zusage zu einem Spieltreff zurückgenommen wird. Es gibt keine Zahl der Kommenden und keine
+// Nachricht an die Gastgeber: ohne Konto weiß niemand außer diesem Gerät von der Zusage.
+function zusageZuruecknehmenFrage(t, zuruecknehmen) {
+  const o = el(`<div class="ovl mitte"><div class="sheet" role="dialog" aria-modal="true" aria-label="Nicht mehr mitgehen" data-zusage-frage>
+    <p class="disp" style="font-size:1.1875rem;margin:0 0 8px">Nicht mehr mitgehen?</p>
+    <p style="margin:0 0 14px">${esc(t.titel)}, ${esc(t.wann)}. Du kannst später wieder zusagen.</p>
+    <div class="aktionen">
+      <button type="button" class="btn btn-ghost" id="zg-nein">Abbrechen</button>
+      <button type="button" class="btn btn-sun" id="zg-ja">Nicht mehr mitgehen</button>
+    </div></div></div>`);
+  document.body.appendChild(o); dialogFokus(o);
+  const zu = () => o.remove();
+  o.querySelector("#zg-nein").onclick = zu;
+  o.addEventListener("click", (ev) => { if (ev.target === o) zu(); });
+  escFalle(o, zu);
+  o.querySelector("#zg-nein").focus();
+  o.querySelector("#zg-ja").onclick = () => { zu(); zuruecknehmen(); };
+}
+// Die Rückfrage vor dem Löschen eines eigenen Eintrags: ein ruhiges Blatt mit Abbrechen und Löschen.
+function eigenLoeschenFrage(art, id, loeschen) {
+  const e = eigeneEintraege(art).find((x) => x.id === id);
+  if (!e) { zeigeCommunity(); statusBand("Der Eintrag ist schon nicht mehr da."); return; }
+  const was = art === "spontan" ? e.ort : e.titel;
+  const o = el(`<div class="ovl mitte"><div class="sheet" role="dialog" aria-modal="true" aria-label="Eintrag löschen" data-eigen-loeschen="${esc(id)}">
+    <p class="disp" style="font-size:1.1875rem;margin:0 0 8px">Eintrag löschen?</p>
+    <p style="margin:0 0 14px">${esc(was)}, ${esc(eigenWann(art, e))}. Er verschwindet von diesem Gerät.</p>
+    <div class="aktionen">
+      <button type="button" class="btn btn-ghost" id="el-nein">Abbrechen</button>
+      <button type="button" class="btn btn-sun" id="el-ja">Löschen</button>
+    </div></div></div>`);
+  document.body.appendChild(o); dialogFokus(o);
+  const zu = () => o.remove();
+  o.querySelector("#el-nein").onclick = zu;
+  o.addEventListener("click", (ev) => { if (ev.target === o) zu(); });
+  escFalle(o, zu);
+  o.querySelector("#el-nein").focus();
+  o.querySelector("#el-ja").onclick = () => { zu(); loeschen(); };
 }
 // Die Zeichen der Einträge, die der Ticker vergleicht: ändert sich die Liste (Verfall), wird neu gezeichnet.
 const eigeneSignatur = () => ["spontan", "treffs"].map((a) => eigeneEintraege(a).map((e) => e.id).join(",")).join("|");
@@ -5379,9 +5504,11 @@ function eigeneWannNachziehen() {
     }
   }
 }
-function eigenBlatt(art) {
+// Mit `alt` ändert das Blatt einen vorhandenen Eintrag: dieselben Felder und Prüfungen, vorbelegt, und beim Speichern
+// ersetzt es den Eintrag mit derselben Kennung, statt einen neuen anzulegen.
+function eigenBlatt(art, alt) {
   const spontan = art === "spontan";
-  const name = spontan ? "Spontan eintragen" : "Treff eintragen";
+  const name = alt ? (spontan ? "Spontan ändern" : "Treff ändern") : (spontan ? "Spontan eintragen" : "Treff eintragen");
   const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="${name}" data-eigen-blatt="${art}">
     <p class="disp" style="font-size:1.1875rem;margin:0 0 6px">${name}</p>
     <p class="klein" style="margin:0 0 14px">${EIGEN_HINWEIS}</p>
@@ -5401,8 +5528,16 @@ function eigenBlatt(art) {
     <p class="fehler" id="f-fehler" role="alert" style="display:none"></p>
     <div class="aktionen">
       <button type="button" class="btn btn-ghost" id="e-nein">Abbrechen</button>
-      <button type="button" class="btn btn-sun" id="e-ja">Eintragen</button>
+      <button type="button" class="btn btn-sun" id="e-ja">${alt ? "Speichern" : "Eintragen"}</button>
     </div></div></div>`);
+  // Vorbelegen über .value, nie über HTML: so bleibt jeder eingegebene Text Text.
+  const altZeit = alt && spontan ? uhrDe(Date.parse(alt.um)) : "";
+  if (alt) {
+    const setze = (id, v) => { const f = o.querySelector(id); if (f) f.value = v || ""; };
+    setze("#e-ort", alt.ort); setze("#e-notiz", alt.notiz);
+    if (spontan) setze("#e-zeit", altZeit);
+    else { setze("#e-titel", alt.titel); setze("#e-datum", alt.datum); setze("#e-zeit", alt.zeit); }
+  }
   document.body.appendChild(o); dialogFokus(o);
   const zu = () => o.remove();
   o.querySelector("#e-nein").onclick = zu;
@@ -5411,6 +5546,13 @@ function eigenBlatt(art) {
   const blatt = o.querySelector(".sheet");
   blatt.addEventListener("input", (e) => fehlerRaeumen(e.target));
   o.querySelector("#e-ja").onclick = () => {
+    // Zwischen Öffnen und Speichern verfallen oder gelöscht: nicht wiederbeleben, sondern ruhig sagen. Das kommt vor den
+    // Feldprüfungen, sonst hieße es „Die Uhrzeit ist schon vorbei“, obwohl der Eintrag selbst nicht mehr da ist.
+    if (alt && !eigeneEintraege(art).some((e) => e.id === alt.id)) {
+      zu(); zeigeCommunity();
+      statusBand("Der Eintrag ist inzwischen abgelaufen. Deine Änderung ist nicht gespeichert.");
+      return;
+    }
     const wert = (id) => o.querySelector(id).value;
     const ort = eigenText(wert("#e-ort"), 60), notiz = eigenText(wert("#e-notiz"), 140), zeit = wert("#e-zeit");
     const probleme = [];
@@ -5418,7 +5560,9 @@ function eigenBlatt(art) {
     if (spontan) {
       if (!ort) probleme.push(["#e-ort", "Ort"]);
       let um = Date.now();
-      if (zeit) {
+      // Unveränderte Uhrzeit beim Ändern: der Beginn bleibt genau, wie er war.
+      if (alt && zeit && zeit === altZeit) um = Date.parse(alt.um);
+      else if (zeit) {
         const [h, mi] = zeit.split(":").map(Number);
         const d = new Date(); d.setHours(h, mi, 0, 0); um = d.getTime();
       }
@@ -5439,6 +5583,14 @@ function eigenBlatt(art) {
     }
     if (probleme.length) { fehlerZeigen(blatt, probleme); return; }
     const liste = eigeneEintraege(art);
+    if (alt) {
+      neu.id = alt.id;
+      S[EIGEN_KEY[art]] = liste.map((e) => (e.id === alt.id ? neu : e));
+      sichern(); zu(); zeigeCommunity();
+      // Sichtbar und angesagt zugleich: das Band hat role="status", darum ohne zweite Ansage über fokusNach.
+      fokusNach(`[data-eintragen="${art}"]`); statusBand("Geändert. Der Eintrag liegt nur auf diesem Gerät.");
+      return;
+    }
     if (liste.length >= EIGEN_MAX) { zu(); statusBand(`Mehr als ${EIGEN_MAX} Einträge gehen nicht. Lösch zuerst einen.`); return; }
     neu.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     S[EIGEN_KEY[art]] = [...liste, neu];
@@ -6044,6 +6196,128 @@ function karteMessen(nachgeholt) {
   svg.dataset.vermessen = "1";
 }
 
+// ---------- Deine Hunde (Vorgang „Hundeprofil bearbeiten und ergänzen“, 14.11.2026) ----------
+// Der erste Hund steht wie immer in S.profil und wird über „Profil bearbeiten“ geändert; er lässt sich hier nicht entfernen, damit
+// immer ein Hund bleibt. Weitere Hunde liegen in S.weitereHunde (dasselbe Format wie der Abgleich mit dem Konto aus schema-011:
+// id, hund, rasse, alter, groesse, energie, hundGeschlecht, kastriert, spiel, vertraeglich, hundBio, spielFrei; dazu hundFoto, das
+// auf dem Gerät bleibt). Höchstens HUNDE_GESAMT Hunde. Alles liegt auf diesem Gerät, darum braucht keine Änderung eine Verbindung;
+// mit HUNDE_IM_KONTO und Anmeldung schreibt sichern() still ins Konto nach. Keine Zahl als Ziel, kein Zähler, kein Hinweis zum Ergänzen.
+const HUNDE_GESAMT = 5;
+const weitereHunde = () => (Array.isArray(S.weitereHunde) ? S.weitereHunde : []);
+const hundId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID()
+  : "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
+// Die Karte steht nur da, wenn es weitere Hunde gibt; „Weiteren Hund hinzufügen“ ist eine Zeile in der Liste darunter (das Profil
+// bleibt so kurz wie vorher, Prüfung „Profil aufgeräumt“).
+const hundePlatz = () => 1 + weitereHunde().length < HUNDE_GESAMT;
+function hundeKarte() {
+  const p = S.profil, weitere = weitereHunde();
+  const zeile = (h, erster) => `<div data-hund-zeile="${erster ? "erster" : esc(h.id)}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--edge)">
+      ${h.hundFoto ? `<img src="${esc(h.hundFoto)}" alt="" style="width:40px;height:40px;border-radius:12px;object-fit:cover;flex:none">` : ""}
+      <span style="flex:1 1 90px;min-width:0;overflow-wrap:anywhere"><b>${esc(h.hund)}</b>${h.rasse ? ` <span class="klein">${esc(h.rasse)}</span>` : ""}</span>
+      <span style="display:flex;gap:8px;margin-left:auto"><button type="button" class="chip" ${erster ? "data-hund-erster" : `data-hund-aendern="${esc(h.id)}"`} style="min-height:44px;margin:0"
+        aria-label="${esc(h.hund)} bearbeiten">Bearbeiten</button>
+      ${erster ? "" : `<button type="button" class="chip" data-hund-entfernen="${esc(h.id)}" style="min-height:44px;margin:0" aria-label="${esc(h.hund)} entfernen">Entfernen</button>`}</span>
+    </div>`;
+  const k = el(`<section class="card" id="hunde-karte" aria-label="Deine Hunde" style="padding:12px 16px;margin-bottom:13px">
+    <p class="caps" style="margin-bottom:2px">Deine Hunde</p>
+    ${zeile(p, true)}${weitere.map((h) => zeile(h, false)).join("")}
+    <p class="klein" style="margin:8px 0 0">Die Karte oben zeigt ${esc(p.hund)}. ${hundePlatz() ? `Bis zu ${HUNDE_GESAMT} Hunde. ` : `Mehr als ${HUNDE_GESAMT} Hunde gehen nicht. `}Alles bleibt auf diesem Gerät.</p></section>`);
+  k.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.hasAttribute("data-hund-erster")) return zeigeOnboarding(1, { ...S.profil, stadt: S.stadt, _bearbeiten: true });
+    const id = b.dataset.hundAendern || b.dataset.hundEntfernen;
+    const h = weitereHunde().find((x) => x.id === id);
+    if (!h) { statusBand("Diesen Hund gibt es auf diesem Gerät nicht mehr."); zeigeProfil(); return; }
+    if (b.dataset.hundAendern) hundBlatt(h); else hundEntfernenBlatt(h);
+  });
+  return k;
+}
+// Ein Hund anlegen (h = null) oder ändern. Dieselben Pflichtfelder wie im Profil: Name, Rüde oder Hündin, kastriert, Größe, Energie, Foto.
+function hundBlatt(h) {
+  const neu = !h, w = h || {};
+  const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="${neu ? "Weiteren Hund hinzufügen" : `${esc(w.hund)} bearbeiten`}" data-hund-blatt>
+    <p class="disp" style="font-size:1.1875rem;margin:0 0 6px">${neu ? "Weiteren Hund hinzufügen" : `${esc(w.hund)} bearbeiten`}</p>
+    <div class="feld"><label for="h-name">Wie heißt dein Hund? ${PFLICHT}</label><input id="h-name" aria-required="true" maxlength="40" value="${esc(w.hund || "")}"></div>
+    <div class="feld"><label for="h-rasse">Rasse <span class="optional">(freiwillig)</span></label><input id="h-rasse" maxlength="60" value="${esc(w.rasse || "")}"></div>
+    <div class="feld"><label for="h-alter">Alter in Jahren <span class="optional">(freiwillig)</span></label><input id="h-alter" type="number" inputmode="numeric" min="0" max="25" value="${Number.isFinite(Number(w.alter)) && w.alter !== null && w.alter !== "" ? esc(w.alter) : ""}"></div>
+    <div class="feld"><label>Rüde oder Hündin? ${PFLICHT}</label>${chipGruppe("hundgeschlecht", HUND_GESCHLECHT, w.hundGeschlecht ? [w.hundGeschlecht] : [])}</div>
+    <div class="feld"><label>Kastriert? ${PFLICHT}</label>${chipGruppe("kastriert", KASTRIERT, w.kastriert ? [w.kastriert] : [])}</div>
+    <div class="feld"><label>Größenklasse ${PFLICHT}</label>${chipGruppe("groesse", GROESSEN, w.groesse ? [w.groesse] : [])}</div>
+    <div class="feld"><label>Wie viel Dampf? ${PFLICHT}</label>${chipGruppe("energie", ENERGIEN, w.energie ? [w.energie] : [])}</div>
+    <div class="feld"><label for="h-bio">Eigenheiten <span class="optional">(freiwillig)</span></label><input id="h-bio" maxlength="200" value="${esc(w.hundBio || "")}" placeholder="z. B. mag keine Fahrräder"></div>
+    <div class="feld"><label for="h-foto">Foto ${PFLICHT}</label>
+      <input type="file" id="h-foto" accept="image/*" class="datei-echt" aria-required="true">
+      <label for="h-foto" class="datei-knopf">${w.hundFoto ? "Anderes Foto wählen" : "Foto auswählen"}</label>
+      <div data-h-vorschau style="margin-top:6px">${w.hundFoto ? `<img src="${esc(w.hundFoto)}" alt="Foto von ${esc(w.hund)}" style="width:72px;height:72px;border-radius:14px;object-fit:cover">` : ""}</div></div>
+    <p class="fehler" id="f-fehler" role="alert" style="display:none"></p>
+    <div class="aktionen"><button type="button" class="btn btn-ghost" data-h-nein>Abbrechen</button><button type="button" class="btn btn-sun" data-h-ja>Speichern</button></div>
+  </div></div>`);
+  document.body.appendChild(o); dialogFokus(o);
+  const blatt = o.querySelector(".sheet");
+  const zu = () => o.remove();
+  o.querySelector("[data-h-nein]").onclick = zu;
+  o.addEventListener("click", (e) => { if (e.target === o) zu(); });
+  escFalle(o, zu);
+  chipsVerdrahten(blatt, []);
+  blatt.addEventListener("input", (e) => fehlerRaeumen(e.target));
+  let foto = w.hundFoto || null;
+  const fotoFeldEl = o.querySelector("#h-foto");
+  fotoFeldEl.addEventListener("change", async () => {
+    const d = fotoFeldEl.files[0]; fotoFeldEl.value = "";
+    if (!d) return;
+    const f = await fotoLesen(d);
+    if (!f) { statusBand("Dieses Bild konnten wir nicht öffnen. Probier ein anderes (JPG oder PNG)."); return; }
+    foto = f; fehlerRaeumen(fotoFeldEl);
+    o.querySelector("[data-h-vorschau]").innerHTML = `<img src="${esc(f)}" alt="Neues Foto" style="width:72px;height:72px;border-radius:14px;object-fit:cover">`;
+    o.querySelector('label[for="h-foto"]').textContent = "Anderes Foto wählen";
+  });
+  o.querySelector("[data-h-ja]").onclick = () => {
+    const name = eigenText(o.querySelector("#h-name").value, 40), rasse = eigenText(o.querySelector("#h-rasse").value, 60);
+    const alterRoh = o.querySelector("#h-alter").value.trim(), alter = alterRoh === "" ? null : Number(alterRoh);
+    const g = chipsLesen(blatt, "hundgeschlecht")[0], ka = chipsLesen(blatt, "kastriert")[0];
+    const gr = chipsLesen(blatt, "groesse")[0], en = chipsLesen(blatt, "energie")[0];
+    const probleme = [];
+    if (!name) probleme.push(["#h-name", "der Name"]);
+    if (alter !== null && !(Number.isInteger(alter) && alter >= 0 && alter <= 25)) probleme.push(["#h-alter", "Das Alter geht von 0 bis 25 Jahre.", "passt"]);
+    if (!g) probleme.push(['[data-hund-blatt] [data-chips="hundgeschlecht"]', "Rüde oder Hündin"]);
+    if (!ka) probleme.push(['[data-hund-blatt] [data-chips="kastriert"]', "kastriert ja oder nein"]);
+    if (!gr) probleme.push(['[data-hund-blatt] [data-chips="groesse"]', "die Größe"]);
+    if (!en) probleme.push(['[data-hund-blatt] [data-chips="energie"]', "die Energie"]);
+    if (!foto) probleme.push(["#h-foto", "ein Foto"]);
+    if (probleme.length) { fehlerZeigen(blatt, probleme); return; }
+    const liste = weitereHunde();
+    if (neu && 1 + liste.length >= HUNDE_GESAMT) { zu(); statusBand(`Mehr als ${HUNDE_GESAMT} Hunde gehen nicht.`); zeigeProfil(); return; }
+    if (!neu && !liste.some((x) => x.id === h.id)) { zu(); statusBand("Diesen Hund gibt es auf diesem Gerät nicht mehr."); zeigeProfil(); return; }
+    const daten = { hund: name, rasse, alter, hundGeschlecht: g, kastriert: ka, groesse: gr, energie: en, hundBio: eigenText(o.querySelector("#h-bio").value, 200), hundFoto: foto };
+    S.weitereHunde = neu ? [...liste, { id: hundId(), spiel: [], vertraeglich: [], spielFrei: "", ...daten }]
+      : liste.map((x) => (x.id === h.id ? { ...x, ...daten } : x));
+    sichern(); zu(); zeigeProfil();
+    fokusNach(weitereHunde().length ? "#hunde-karte [data-hund-erster]" : "#main", neu ? `${name} ist dazugekommen.` : `${name} ist gespeichert.`);
+    statusBand(neu ? `${name} ist dazugekommen.` : `${name} ist gespeichert.`);
+  };
+}
+function hundEntfernenBlatt(h) {
+  const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(h.hund)} entfernen" data-hund-weg-blatt>
+    <p class="disp" style="font-size:1.1875rem;margin:0 0 6px">${esc(h.hund)} entfernen?</p>
+    <p class="klein" style="margin:0 0 12px">Die Angaben zu ${esc(h.hund)} werden von diesem Gerät gelöscht.</p>
+    <div class="aktionen"><button type="button" class="btn btn-ghost" data-weg-nein>Behalten</button><button type="button" class="btn btn-sun" data-weg-ja>Entfernen</button></div></div></div>`);
+  document.body.appendChild(o); dialogFokus(o);
+  const zu = () => o.remove();
+  escFalle(o, zu);
+  o.addEventListener("click", (e) => { if (e.target === o || e.target.closest("[data-weg-nein]")) zu(); });
+  const ja = o.querySelector("[data-weg-ja]");
+  ja.onclick = () => {
+    if (ja.disabled) return;
+    ja.disabled = true;
+    const rest = weitereHunde().filter((x) => x.id !== h.id);
+    if (rest.length) S.weitereHunde = rest; else delete S.weitereHunde;
+    if (S.aktiverHund === h.id) delete S.aktiverHund;
+    sichern(); zu(); zeigeProfil();
+    fokusNach(weitereHunde().length ? "#hunde-karte [data-hund-erster]" : "#main", `${h.hund} ist entfernt.`);
+    statusBand(`${h.hund} ist entfernt.`);
+  };
+}
+
 // ---------- Profil ----------
 function zeigeProfil() {
   if (nurDogwalker()) return zeigeDogwalkerProfil();
@@ -6072,7 +6346,7 @@ function zeigeProfil() {
         return namen.length ? `<div id="profil-lieblingsrouten"><h3 class="disp" style="font-size:1.0625rem;margin:12px 0 4px">Unsere Lieblingsrouten</h3><ul style="margin:0;padding-left:18px">${namen.map((r) => `<li>${esc(r.name)}</li>`).join("")}</ul></div>` : "";
       })()}
       ${(p.spiel && p.spiel.length) || p.spielFrei ? `<p><b>Spielt gern:</b> ${esc((p.spiel || []).map((x) => L(SPIEL, x)).join(", "))}${(p.spiel || []).length && p.spielFrei ? ", " : ""}${p.spielFrei ? `<span translate="no">${esc(p.spielFrei)}</span>` : ""}</p>` : ""}
-      ${gassiRouten().length ? `<p style="margin:6px 0 0"><button type="button" class="chip" id="lieblingsrouten-waehlen">${(p.lieblingsrouten || []).length ? "Lieblingsrouten ändern" : "Lieblingsrouten wählen"}</button></p>` : ""}${(() => {
+      ${gassiRouten().length || hundePlatz() ? `<p style="margin:6px 0 0;display:flex;flex-wrap:wrap;gap:6px">${gassiRouten().length ? `<button type="button" class="chip" id="lieblingsrouten-waehlen" style="margin:0">${(p.lieblingsrouten || []).length ? "Lieblingsrouten ändern" : "Lieblingsrouten wählen"}</button>` : ""}${hundePlatz() ? `<button type="button" class="chip" id="hund-hinzufuegen" style="margin:0" aria-label="Weiteren Hund hinzufügen">Hund hinzufügen</button>` : ""}</p>` : ""}${(() => {
       // Ehrlich statt anspornend: EINE Zeile, die benennt was fehlt - kein
       // Prozentbalken, kein „Profil zu 60 % vollständig", keine Belohnung wenn
       // es voll ist (dann steht hier nichts). Wer nichts ergänzen will, wird
@@ -6136,6 +6410,9 @@ function zeigeProfil() {
       sichern(); o.remove(); zeigeProfil();
     };
   };
+  if (weitereHunde().length) m.appendChild(hundeKarte());
+  const hundNeuKnopf = $("#hund-hinzufuegen");
+  if (hundNeuKnopf) hundNeuKnopf.onclick = () => hundBlatt(null);
   const liste = el(`<section class="card" style="padding:4px 16px"></section>`);
   m.appendChild(liste);
   const zeilen = [
@@ -6245,8 +6522,9 @@ function zeigeProfil() {
 // Felix, 16.10.2026: Die Stadt lässt sich im Profil direkt ändern, nicht nur versteckt in „Profil bearbeiten“.
 // Erst die Stadt, dann ihr Viertel (die Viertel gehören zur Stadt). Gewechselt wird über stadtWechseln():
 // Matches, Chats und Runden der alten Stadt bleiben beiseitegelegt und kommen beim Zurückwechseln wieder.
-function stadtAendernDialog() {
-  let wahl = S.stadt, viertel = S.profil.viertel, suche = "";
+// `vorwahl`: eine Stadt, die schon gewählt dasteht (aus der leeren Stadt). Gewechselt wird erst mit „Wechseln“.
+function stadtAendernDialog(vorwahl) {
+  let wahl = vorwahl && STAEDTE[vorwahl] ? vorwahl : S.stadt, viertel = S.profil.viertel, suche = "";
   const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="Stadt ändern">
     <p class="disp" style="font-size:1.1875rem;margin:0 0 4px">Stadt ändern</p>
     <p class="klein" style="margin:0 0 10px">Deine ${GEGENUEBER ? "Matches und Runden" : "Runden und deine Rückschau"} aus ${esc(stadtName())} bleiben gespeichert.</p>
@@ -6394,9 +6672,12 @@ window.addEventListener("storage", (e) => {
 });
 
 // Die System-Textgröße kommt über `font: -apple-system-body` an der Wurzel an
-// (style.css). Ohne Deckel bricht das Wisch-Deck ab etwa 130 % auf dem SE - wer
-// so groß liest, ist mit dem iOS-Zoom besser bedient als mit einer Karte, auf der
-// nichts mehr zusammenpasst. Gemessen wird die ECHTE Wurzelgröße, nicht geraten.
+// (style.css). Der Deckel steht seit 14.11.2026 bei 200 % (Vorgang „Große Systemschrift
+// sauber tragen“, vorher 130 %): Reiterleiste, Karten, Felder und Knöpfe der Seiten von 1.0
+// sind bei 200 % auf 390 px vermessen (Prüfung „Die System-Textgröße kommt an“). Darüber
+// (die Bedienungshilfen-Stufen von iOS reichen bis über 300 %) bleibt es bei 200 %, wer
+// noch größer liest, nimmt den Zoom von iOS. Das Wisch-Deck (nur mit Konto) ist bei 200 %
+// nicht vermessen. Gemessen wird die ECHTE Wurzelgröße, nicht geraten.
 function textgroesseDeckeln() {
   const html = document.documentElement;
   // Erst den eigenen Deckel WEGNEHMEN, dann messen. Sonst misst der zweite
@@ -6407,7 +6688,7 @@ function textgroesseDeckeln() {
   html.style.fontSize = "";
   const px = parseFloat(getComputedStyle(html).fontSize);
   if (!Number.isFinite(px) || px <= 0) return;
-  const max = 16 * 1.3;
+  const max = 16 * 2;
   if (px > max) html.style.fontSize = max + "px";
   html.dataset.textgroesse = Math.round(Math.min(px, max) / 16 * 100);
   // Ab 120 % System-Schrift werden die Feldränder kräftiger (nur mit SICHT_NEU, sonst bleibt die Klasse weg).
