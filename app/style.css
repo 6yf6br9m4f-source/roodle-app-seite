@@ -159,6 +159,12 @@ main{ flex:1; padding:4px 16px max(calc(92px + env(safe-area-inset-bottom)), cal
   font-size:1rem; font-family:inherit; background:var(--surface); color:var(--ink);
   transition:border-color .15s, box-shadow .15s; }
 .feld textarea{ resize:vertical; min-height:64px; line-height:1.4; }
+/* Datumsfelder am iPhone: WebKit gibt input[type=date] eine eigene Mindestbreite und Höhe, das Feld ragte über den
+   Rand und war leer (Simulator iPhone 17, 14.11.2026). Ohne Eigenform trägt es dieselbe Breite und Höhe wie die Textfelder;
+   ist es leer, sagt der Satz darunter, was hinein gehört (Datum-Hinweis in app.js). */
+.feld input[type="date"]{ -webkit-appearance:none; appearance:none; display:block; min-width:0; max-width:100%;
+  min-height:50px; line-height:1.3; text-align:left; }
+.feld input[type="date"]::-webkit-date-and-time-value{ text-align:left; margin:0; }
 #ko-mail, #ko-code{ box-sizing:border-box; min-height:46px; } /* so hoch wie die Knöpfe (.btn), Tester 31.10.2026 */
 .feld input::placeholder, .feld textarea::placeholder{ color:#58554B; opacity:1; } /* dunkler als --ink2, auf Weiß etwa 7:1, heller als --ink */
 .chip.foto-weg::after{ content:""; position:absolute; inset:-8px; } /* Tipp-Fläche 44 px, Kreuz bleibt 28 px */
@@ -284,6 +290,9 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
    angeschnitten und die Seite scrollte seitlich (Flotten-Fund). */
 .aktionen{ display:flex; flex-wrap:wrap; gap:9px; margin-top:14px; }
 .aktionen .btn{ flex:1 1 140px; min-width:0; }
+/* Kurzstart (Fertig-Bild 14.11.2026, Simulator): In München stand „Runden zeigen“ unter 18 Viertel-Chips außerhalb des Bildes. Die Knopfleiste
+   bleibt unten im Bild, solange man durch Städte und Viertel scrollt; darunter steht nichts, was sie verdeckt. */
+[data-kurzstart] .aktionen{ position:sticky; bottom:0; z-index:2; background:var(--cream); margin:14px -16px 0; padding:10px 16px calc(10px + env(safe-area-inset-bottom)); }
 
 /* Kleine Geräte (iPhone SE & Co.): jede Zeile unter der Karte kostet dort Foto.
    Die zwei Aktionsknöpfe untereinander kosteten allein 101 px Höhe. Nebeneinander
