@@ -71,12 +71,6 @@ const REITER_LEER = true;
 // Ratgeber (Felix, 18.10.2026 abends: „das ratgeber kategorie in community raus nehmen - aber behalten, nur nicht in live app - hier soll ein
 // KI-Hunde-Chat eingefügt werden perspektivisch“). Der Code und assets/ratgeber.js bleiben vollständig; mit true kehrt der Reiter zurück.
 const RATGEBER_SICHTBAR = false;
-// Der Hunde-Chat im Ratgeber (Felix, 21.10.2026: „chatbot“; backend/HUNDE-CHAT.md). Aus, bis Felix und Laura die Texte freigegeben haben,
-// der Schlüssel in Supabase steht und die Datenschutzseite ihn nennt. Er braucht den Ratgeber und ein Konto.
-const HUNDE_CHAT_SICHTBAR = false;
-// roodle plus (Felix, 21.10.2026: „mit premium möglichkeit“; backend/PREMIUM.md). Kauf über Apple, nur in der iPhone-App (www/premium.js,
-// ios/App/App/RoodleKauf.swift). Aus, bis die Produkte in App Store Connect angelegt sind und plus mindestens einen gebauten Vorteil hat.
-const PREMIUM_SICHTBAR = false;
 // Weitere Hunde eines Profils auch im Konto (Roadmap roodle, Felix und Laura; backend/schema-011-weitere-hunde.sql, www/konto.js `hunde`).
 // Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt und der Absatz zu gespeicherten Hunden in der Datenschutzseite ergänzt
 // sein. Aus verhält sich alles wie vorher, im Speicher des Geräts entsteht nichts Neues. Der erste Hund bleibt im Profil.
@@ -84,6 +78,10 @@ const HUNDE_IM_KONTO = false;
 // Klar umrandete Felder und Dunkelmodus nach der Systemeinstellung (Roadmap roodle, Funde 6 und 26 der Zugänglichkeit; style.css, Block „Sicht neu“).
 // Aus, bis Felix und Laura ihn umlegen: Dann setzt init() die Klasse sicht-neu an <html>, und nur dann gilt eine Regel des Blocks. Ein Schalter für beides.
 const SICHT_NEU = false;
+// Markenschrift League Spartan fett (Laura, 14.11.2026; Felix, 15.11.2026: kommt mit dem ersten Update, nicht in 1.0). Lizenz: SCHRIFT-LIZENZ.md.
+// Aus, bis das Paket der 1.0 geschnitten ist und assets/fonts/league-spartan-700.woff2 im Bundle liegt: Dann setzt init() die Klasse
+// markenschrift an <html>, und nur dann tragen Wortmarke, Überschriften und Knöpfe die Schrift (style.css, Block „Markenschrift“).
+const MARKENSCHRIFT = false;
 // Ruhigere Wuff-Kachel bei den Matches (Roadmap roodle, Fund 2.1 und 2.2 der Humane-Technik-Prüfung): ohne Zahl, ohne „offen“, ohne Teaser,
 // nur der Hinweis, dass Wuffs im Entdecken-Reiter zu sehen sind. Aus, bis Felix und Laura entscheiden: Aus bleibt die Kachel wie bisher.
 const WUFF_KACHEL_RUHIG = false;
@@ -101,25 +99,10 @@ const MITTEILUNG_TEXTE = { "chat-antwort": "Neue Antwort in einem deiner Chats."
 function mitteilungsText(anlass) { return typeof anlass === "string" && Object.hasOwn(MITTEILUNG_TEXTE, anlass) ? MITTEILUNG_TEXTE[anlass] : null; }
 /** Die eine Entscheidungsstelle vor jedem späteren Versand: Text nur mit Schalter UND ausdrücklicher Zustimmung, sonst null (nichts senden). */
 function mitteilungFuer(anlass) { return MITTEILUNGEN_ERLAUBT && S.mitteilungen === true ? mitteilungsText(anlass) : null; }
-// Eigene Gassirunden speichern, dritter roodle-plus-Vorteil (Roadmap roodle; backend/schema-013-eigene-runden.sql, www/konto.js `runden`).
+// Eigene Gassirunden speichern (Roadmap roodle; backend/schema-013-eigene-runden.sql, www/konto.js `runden`).
 // Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt und die Datenschutzseite um Name und Strecke gespeicherter Runden
 // ergänzt sein. Aus ist weder „Meine Runden“ im Profil noch „Runde speichern“ an der Karte zu sehen, und nichts wird geschrieben.
 const EIGENE_RUNDEN_SICHTBAR = false;
-// Gassirunden aufzeichnen, freigeben und bewerten, dazu Einkehrorte (Felix und Laura, Vorgang vom 22.10.2026; backend/schema-014-geteilte-runden.sql,
-// www/konto.js `aufzeichnen`). Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt, der Erlaubnistext für den Standort in der
-// Info.plist stehen und die Datenschutzseite um Standort, Strecken, Bewertungen und Einkehrorte ergänzt sein. Aus fragt die App nie nach dem
-// Standort, zeigt weder Aufzeichnen noch geteilte Runden noch Bewertungen und schreibt nichts, auch nichts auf dem Gerät.
-const AUFZEICHNEN_SICHTBAR = false;
-// Spontan und Treffs über das Konto (Roadmap roodle, Entscheidung Felix und Laura; backend/schema-015-spontan-treffs.sql, www/konto.js `spontan`).
-// Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt sein. Ein Eintrag nennt eine Gassirunde der eigenen Stadt und ein Zeitfenster
-// heute, ist nur für Matches sichtbar, gilt höchstens bis Mitternacht und lässt sich zurücknehmen. Kein Standort, keine Live-Anwesenheit, keine Zähler.
-// Aus ist nichts davon zu sehen, und nichts wird gelesen oder geschrieben; der Weg ohne Konto (eigene Einträge auf dem Gerät) bleibt unverändert.
-const SPONTAN_KONTO_SICHTBAR = false;
-// Dogwalker mit Konto (Roadmap roodle, Entscheidung Felix und Laura; backend/schema-016-dogwalker.sql, www/konto.js `dogwalker`). Aus, bis Felix und
-// Laura ihn umlegen: Die Datei muss eingespielt sein, und die Datenschutzseite braucht einen Absatz zu gespeicherten Dogwalker-Profilen und Gesprächen.
-// Gilt nur für Konten und nur dort, wo der Dogwalker-Bereich (DOGWALKER) ohnehin da ist; der Weg ohne Konto bleibt, wie er ist. Aus ist nichts davon
-// zu sehen, und nichts wird gelesen oder geschrieben. Keine Beispielprofile: die Liste kommt nur vom Server.
-const DOGWALKER_KONTO_SICHTBAR = false;
 // Match beenden im Konto-Chat (Roadmap roodle; backend/schema-018-match-beenden.sql, www/konto.js `matchBeendenDialog`). Aus, bis Felix die Datei
 // eingespielt hat. Dann steht im Chatmenü „Match beenden“ mit Rückfrage: das Match verschwindet bei beiden, niemand wird blockiert. Aus ist der
 // Eintrag nicht da, und nichts wird gelesen oder geschrieben.
@@ -152,7 +135,7 @@ const START_TAB = TABS[0];
 // Support-Kontakt (§7 der Investoren-Vorgabe): Adresse hängt an der Rechtsträger-
 // Entscheidung (#12). Leer = die Über-Zeile sagt ehrlich, dass sie zum Release kommt.
 const SUPPORT_KONTAKT = "hello@roodle-app.de";
-// Der eine Satz, der in jedem Fehlertext den Ausweg nennt (Rückweg-Vorgang 25.10.2026). konto.js und premium.js rufen ihn auf.
+// Der eine Satz, der in jedem Fehlertext den Ausweg nennt (Rückweg-Vorgang 25.10.2026). konto.js ruft ihn auf.
 function kontaktSatz() { return SUPPORT_KONTAKT ? `Hilft das nicht, schreib an ${SUPPORT_KONTAKT}.` : ""; }
 // Datenschutz-Seite (Pflichtlink, Guideline 5.1.1). Leer = die Über-Zeile sagt ehrlich, dass sie
 // zum Release kommt. scripts/release-check.mjs ist rot, solange eine der beiden Konstanten leer ist.
@@ -360,6 +343,32 @@ function stadtAuswahl(gewaehlt, suche) {
   for (const k of alle) { if (raus.length >= STADT_CHIPS) break; if (!raus.includes(k)) raus.push(k); }
   return raus;
 }
+// Die EINE Stadtsuche (Fertig-Bild 14.11., Autobau: Stadtsuche im Kurzstart vereinheitlichen). Der Stadt-Schritt des alten
+// Formulars, der Kurzstart und „Stadt ändern“ fragen alle diese Funktion. Vorher kannten Kurzstart und Dialog nur den Stadtnamen
+// und sagten zu „Giesing“ oder „Birlenbach“ „Keine Stadt gefunden“, obwohl das alte Formular beide längst richtig zuordnete.
+// Erst der Stadtname; findet er nichts, Stadtteil UND Ort zugleich (Begründung bei stadtChipsNeu in zeigeOnboarding), die Städte
+// dazu als antippbare Chips (`keys`), darunter der Satz (`satz`, leer heißt: nichts zu sagen). Die Orts-Tabelle holt orteLaden();
+// solange sie fehlt, nennt nachbarStadt nichts, und die App sagt nur, was sie weiß.
+function stadtSuche(gewaehlt, suche) {
+  const q = String(suche || "");
+  const alleTreffer = stadtAuswahl(gewaehlt, q);
+  const liste = alleTreffer.slice(0, 24);
+  if (!q.trim()) {
+    const rest = stadtKeys().length - liste.length;
+    return { keys: liste, satz: rest > 0 ? `Und ${rest} weitere. Tipp oben den Namen ein.` : "" };
+  }
+  if (liste.length) {
+    const gekappt = alleTreffer.length - liste.length;
+    return { keys: liste, satz: gekappt > 0 ? `Und ${gekappt} weitere. Tipp mehr vom Namen.` : "" };
+  }
+  const nachbar = nachbarStadt(q);
+  const ausViertel = stadtteilTreffer(q);
+  const keys = [...new Set([...ausViertel.map((x) => x.stadt),
+    ...(nachbar ? (nachbar.stadt ? [nachbar.stadt] : nachbar.staedte) : [])])].slice(0, 6);
+  return { keys, satz: stadtAntwortSatz(q, ausViertel, nachbar) };
+}
+// Der Text eines Stadt-Chips mit der Zahl ihrer Runden (Kurzstart und „Stadt ändern“), damit man vorher weiß, was man bekommt.
+const stadtChipMitRunden = (k) => `${STAEDTE[k].name} · ${rundenZahlText(k)}`;
 const SIZE_RANK = { klein:0, mittel:1, gross:2, sehr_gross:3 };
 const ENERGY_RANK = { niedrig:0, mittel:1, hoch:2 };
 const L = (liste, wert) => { const t = liste.find((x) => x[0] === wert); return t ? t[1] : wert; };
@@ -943,16 +952,10 @@ if ("weitereHunde" in S) {
 }
 if ("aktiverHund" in S && !(typeof S.aktiverHund === "string" && (S.weitereHunde || []).some((h) => h.id === S.aktiverHund))) delete S.aktiverHund;
 if ("weitereHunde" in S && !S.weitereHunde.length) delete S.weitereHunde;
-// Aufgezeichnete Runden auf dem Gerät (S.aufnahmen, nur mit AUFZEICHNEN_SICHTBAR in konto.js angelegt): { id, name, am (ISO), minuten, punkte [[Breite, Länge]],
-// geteilt (Kennung auf dem Server oder fehlt) }. Es entsteht nie ein Schlüssel, der nicht schon da ist; Kaputtes fliegt raus, höchstens 30.
 // Zustimmung zu Mitteilungen: gilt nur als ausdrückliches true, alles andere (auch ein fremder Wert) heißt keine Zustimmung und den Schlüssel gibt es dann nicht.
 if ("mitteilungen" in S && S.mitteilungen !== true) delete S.mitteilungen;
-if ("aufnahmen" in S) {
-  S.aufnahmen = Array.isArray(S.aufnahmen)
-    ? S.aufnahmen.filter((r) => r && typeof r === "object" && typeof r.id === "string" && typeof r.name === "string" && Array.isArray(r.punkte) && r.punkte.length >= 2
-      && r.punkte.every((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))).slice(0, 30) : [];
-  if (!S.aufnahmen.length) delete S.aufnahmen;
-}
+// Aufgezeichnete Strecken gibt es nicht mehr (entfernt 15.11.2026, E3): Ein alter Stand mit solchen Strecken verliert sie beim Laden.
+delete S.aufnahmen;
 // Vorgemerkte Runde („abends für morgen früh planen"). Sie wählt beim nächsten
 // Öffnen die Runde vor - mehr nicht: kein Wecker, keine Erinnerung (HUMANE-TECH).
 // Auch hier NICHT nach der Route filtern: Der Merker läuft beim START, und da sind
@@ -2132,10 +2135,8 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
   const stadtChipsNeu = () => {
     if (!stadtListe) return;
     const suche = suchfeld ? suchfeld.value : "";
-    const alleTreffer = stadtAuswahl(stadtWahl, suche);
-    const gekappt = Math.max(0, alleTreffer.length - 24);
-    const liste = alleTreffer.slice(0, 24);
-    // Findet die Suche nichts, ist der nächstgelegene Nachbar besser als eine
+    // Seit 14.11.2026 rechnet stadtSuche(), was hier stand; Kurzstart und „Stadt ändern“ fragen dieselbe Funktion.
+    // Die Begründungen bleiben hier stehen, weil sie hier gefunden wurden. Findet die Suche nichts, ist der nächstgelegene Nachbar besser als eine
     // leere Fläche - als ANTIPPBARER Chip, nicht nur als Satz. Ein Hinweis, den
     // man nicht anfassen kann, ist auch nur eine Sackgasse mit mehr Worten.
     // BEIDE Wege fragen, nicht einen VOR dem anderen. Der erste Entwurf ließ die
@@ -2146,13 +2147,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     // 100 km von zu Hause an (Zielnutzer-Fund Anke, 30.08.). Andersherum hätte
     // Hamburgs Stadtteil „Neustadt" die zwölf gleichnamigen Orte verdrängt. Also
     // sagt die App jetzt, was sie WEISS - notfalls beides.
-    const sucheDa = !!suche.trim() && !liste.length;
-    const nachbar = sucheDa ? nachbarStadt(suche) : null;
-    const ausViertel = sucheDa ? stadtteilTreffer(suche) : [];
-    const zeigen = (ausViertel.length || nachbar)
-      ? [...new Set([...ausViertel.map((x) => x.stadt),
-                     ...(nachbar ? (nachbar.stadt ? [nachbar.stadt] : nachbar.staedte) : [])])].slice(0, 6)
-      : liste;
+    const { keys: zeigen, satz } = stadtSuche(stadtWahl, suche);
     stadtListe.innerHTML = chipGruppe("stadt", zeigen.map((k) => [k, STAEDTE[k].name]), [stadtWahl]);
     // NUR die neue Gruppe verdrahten: chipsVerdrahten(m, …) haengt an JEDE
     // Chip-Gruppe unter m einen weiteren Zuhoerer - nach dreimal Tippen im
@@ -2160,13 +2155,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     chipsVerdrahten(stadtListe, []);
     // Ehrlich sagen, wie viele nicht zu sehen sind - statt eine vollständige
     // Liste vorzutäuschen.
-    if (stadtRest) {
-      const rest = stadtKeys().length - liste.length;
-      stadtRest.textContent = !suche.trim()
-        ? (rest > 0 ? `Und ${rest} weitere. Tipp oben den Namen ein.` : "")
-        : liste.length ? (gekappt ? `Und ${gekappt} weitere. Tipp mehr vom Namen.` : "")
-        : stadtAntwortSatz(suche, ausViertel, nachbar);
-    }
+    if (stadtRest) stadtRest.textContent = satz;
   };
   if (suchfeld) suchfeld.addEventListener("input", () => { stadtChipsNeu(); entwurfSichern(sammel2()); });
   stadtChipsNeu();
@@ -2306,13 +2295,10 @@ function zeigeKurzstart() {
     <p class="klein" style="text-align:center;margin-top:12px">Alles bleibt auf diesem Gerät: kein Konto, kein Standort. ${MARKE} ist ab 18.</p>
   </div>`;
   const zeichne = () => {
-    const treffer = stadtAuswahl(stadtWahl, suche);
-    const liste = treffer.slice(0, 24);
-    $("#k-staedte").innerHTML = liste.length
-      ? chipGruppe("kstadt", liste.map((k) => [k, `${STAEDTE[k].name} · ${rundenZahlText(k)}`]), [stadtWahl])
-      : `<p class="klein" style="margin:0">Keine Stadt gefunden. ${MARKE} gibt es in ${stadtKeys().length} deutschen Städten.</p>`;
-    const rest = (suche.trim() ? treffer.length : stadtKeys().length) - liste.length;
-    $("#k-rest").textContent = rest > 0 ? `Und ${rest} weitere. Tipp oben den Namen ein.` : "";
+    // Dieselbe Suche wie das alte Formular (stadtSuche): Stadtteil und nächste Stadt als Chip, darunter ihr Satz.
+    const { keys, satz } = stadtSuche(stadtWahl, suche);
+    $("#k-staedte").innerHTML = keys.length ? chipGruppe("kstadt", keys.map((k) => [k, stadtChipMitRunden(k)]), [stadtWahl]) : "";
+    $("#k-rest").textContent = satz;
     const vs = VIERTEL_VON(stadtWahl);
     if (!vs.includes(viertel)) viertel = null;
     $("#k-viertel").innerHTML = chipGruppe("kviertel", vs.map((v) => [v, v]), viertel ? [viertel] : []);
@@ -2326,6 +2312,8 @@ function zeigeKurzstart() {
     if (gruppe.dataset.chips === "kviertel") { viertel = viertel === wert ? null : wert; zeichne(); }
   }, { signal: obListener.signal });
   $("#k-suche").addEventListener("input", (e) => { suche = e.target.value; zeichne(); }, { signal: obListener.signal });
+  // Die Orts-Tabelle nachladen und danach einmal neu zeichnen, wie im alten Formular; nur solange der Kurzstart noch dasteht.
+  orteLaden().then((ok) => { if (ok && $("#k-staedte")) zeichne(); });
   $("#k-zurueck").onclick = () => zeigeOnboarding(0);
   $("#k-los").onclick = () => {
     S.profil = { ...kurzProfilLeer(), viertel: viertel || "" };
@@ -2867,32 +2855,60 @@ function passtGruende(k) {
   return z;
 }
 function passtKastenHtml(k) {
-  const z = passtGruende(k), hinweise = (k.gruende || []).filter((g) => g.startsWith("Hinweis"));
-  return (z.length ? `<div class="grund" data-passt><p class="caps" style="margin:0 0 4px">Warum ihr passt</p><ul style="margin:0;padding-left:16px">${z.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div>` : "")
-    + hinweise.map((h) => `<p class="klein" style="margin:8px 0 0;color:var(--alert)">${esc(h)}</p>`).join("");
+  const z = passtGruende(k);
+  return z.length ? `<div class="grund" data-passt><p class="caps" style="margin:0 0 4px">Warum ihr passt</p><ul style="margin:0;padding-left:16px">${z.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div>` : "";
 }
+// Der Sicherheitshinweis (Größe, Rüde und nicht kastriert) bleibt im Match-Fenster sichtbar, er wandert nicht unter „Mehr zu …“.
+const passtHinweiseHtml = (k) => (k.gruende || []).filter((g) => g.startsWith("Hinweis"))
+  .map((h) => `<p class="klein" data-match-hinweis style="margin:8px 0 0;color:var(--alert)">${esc(h)}</p>`).join("");
 function paarFotosHtml(k) {
   const leer = `<span class="fotoleer">${PFOTE_SVG}</span>`;
   const eigen = S.profil.hundFoto || S.profil.foto;
   return `<div class="paarfotos">${eigen ? `<img src="${esc(eigen)}" alt="">` : leer}${k.foto ? `<img src="${esc(k.foto)}" alt="">` : leer}</div>`;
 }
 function matchKopfHtml(k) {
-  // Ohne Logo und ohne „Gemeinsam“-Zeile (Laura, 12.11.2026): die Fotos tragen den Kopf, die Gründe stehen im Kasten darunter.
+  // Ohne Logo und ohne „Gemeinsam“-Zeile (Laura, 12.11.2026): die Fotos tragen den Kopf, die Gründe stehen unter „Mehr zu …“.
   return `${paarFotosHtml(k)}
     <p class="caps" style="margin:0 0 2px">Doppel-Wuff</p>
-    <p class="disp" style="font-size:1.6875rem;margin:0">${esc(S.profil.hund)} und ${esc(k.hund)} wollen zusammen los!</p>
-    <p style="margin:4px 0 0;font-size:0.875rem">Lust auf eine Runde?</p>`;
+    <p class="disp" style="font-size:1.375rem;margin:0">${esc(S.profil.hund)} und ${esc(k.hund)} wollen zusammen los!</p>`;
 }
-
-function zeigeMatch(k) {
-  const o = el(`<div class="ovl mitte"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neues Match" style="text-align:center">
+// Match-Fenster auf das Nötige (Laura, 14.11.2026: „zu überladen“): Im Kopf stehen neben dem Namen nur Größe, Energie,
+// Spielweise und Verträglichkeit des anderen Hundes. Fehlt eine Angabe, fehlt ihre Zeile; ein leeres Feld steht nie da.
+const MATCH_FAKTEN = [["groesse", "Größe"], ["energie", "Energie"], ["spiel", "Spielt gern"], ["vertraeglich", "Verträglich"]];
+function matchFaktenHtml(k) {
+  const liste = (werte, tabelle) => (werte || []).map((x) => L(tabelle, x)).filter(Boolean).join(", ");
+  const wert = { groesse: k.groesse ? L(GROESSEN, k.groesse) : "", energie: k.energie ? L(ENERGIEN, k.energie) : "",
+    spiel: liste(k.spiel, SPIEL), vertraeglich: liste(k.vertraeglich, VERTRAEGLICH) };
+  const zeilen = MATCH_FAKTEN.filter(([s]) => wert[s]).map(([s, t]) => `<div data-match-fakt="${s}"><dt>${t}</dt><dd>${esc(wert[s])}</dd></div>`).join("");
+  return zeilen ? `<dl class="match-fakten">${zeilen}</dl>` : "";
+}
+// Alles Weitere steht zugeklappt unter „Mehr zu <Name>“: Rasse, Alter, Viertel, der Satz zum Fenster und „Warum ihr passt“.
+function matchMehrHtml(k, satz) {
+  const a = Number(k.alter);
+  const alter = !Number.isFinite(a) || k.alter == null || k.alter === "" ? "" : a >= 2 ? `${Math.floor(a)} Jahre` : a >= 1 ? "1 Jahr" : "unter einem Jahr";
+  const zeile = [k.rasse, alter, k.viertel].filter(Boolean).map((x) => esc(x)).join(" · ");
+  return `<details class="match-mehr" data-match-mehr><summary>Mehr zu ${esc(k.hund)}</summary>
+    ${zeile ? `<p class="klein" style="margin:6px 0 0">${zeile}</p>` : ""}
+    ${satz ? `<p class="klein" style="margin:6px 0 0">${satz}</p>` : ""}
+    ${passtKastenHtml(k)}</details>`;
+}
+// Das ganze Fenster für beide Wege (Beispiel-Runde in app.js, Konto in konto.js). Beide Sätze sind schon maskiert:
+// „sichtbar“ steht im Kopf (das „Beispiel“ der Beispiel-Runde darf nie zugeklappt sein), „mehr“ unter „Mehr zu …“.
+function matchFensterHtml(k, { sichtbar = "", mehr = "" } = {}) {
+  return `<div class="ovl mitte"><div class="sheet match" role="dialog" aria-modal="true" aria-label="Neues Match" style="text-align:center">
     ${matchKopfHtml(k)}
-    <p class="klein" style="margin:4px 0 0">${esc(k.hund)} ist ein Beispiel-Profil und antwortet automatisch, damit du den Weg bis zum Spieltreff siehst.</p>
-    ${passtKastenHtml(k)}
+    ${sichtbar ? `<p class="klein" style="margin:4px 0 0">${sichtbar}</p>` : ""}
+    ${matchFaktenHtml(k)}
+    ${passtHinweiseHtml(k)}
+    ${matchMehrHtml(k, mehr)}
     <div class="aktionen">
       <button class="btn btn-sun" id="m-chat">Nachricht schreiben</button>
       <button class="btn btn-ghost" id="m-weiter">Später</button>
-    </div></div></div>`);
+    </div></div></div>`;
+}
+
+function zeigeMatch(k) {
+  const o = el(matchFensterHtml(k, { sichtbar: `${esc(k.hund)} ist ein Beispiel-Profil und antwortet automatisch, damit du den Weg bis zum Spieltreff siehst.` }));
   // „Heute empfohlen“ steht hier nicht mehr (Laura, 12.11.2026). Die Gassirunden bleiben erreichbar: Reiter Community, Runden,
   // und die Karte am Ende der 25 Wischer (zeigeDeck).
   document.body.appendChild(o); dialogFokus(o);
@@ -3181,10 +3197,6 @@ function zeigeChats() {
   });
 }
 function zeigeDwChats(m) {
-  // Mit Konto (und DOGWALKER_KONTO_SICHTBAR) liegen die Gespräche auf dem Server; sonst die Liste auf dem Gerät.
-  // Die Gespräche füllen sich nachträglich in einen eigenen Kasten, damit die Leiste der Chat-Arten stehen bleibt.
-  const dk = dogwalkerAusKonto();
-  if (dk) { m.innerHTML = ""; const kasten = el(`<div data-dwk-chats></div>`); m.appendChild(kasten); return dk.chats(kasten); }
   const ids = dwChatIds();
   if (dwChatOffen !== null && !S.dwChats[dwChatOffen]) dwChatOffen = null;
   if (dwChatOffen !== null) return zeigeDwEinzel(m, dwChatOffen);
@@ -5219,7 +5231,6 @@ function zeigeCommunity() {
       karteLaden().then(() => { if (S.tab === "community") zeigeCommunity(); });
     m.appendChild(gassiSektion());
     const parks10 = parksSektion(); if (parks10) m.appendChild(parks10);
-    { const au = aufzAusKonto(); if (au) m.appendChild(au.sektion(S.stadt, stadtName())); }
     if (SCHLANK_OHNE_KONTO()) schlankUmhuellen(m);
     else if (REITER_LEER) reiterLeerUmhuellen(m);
     karteMessen();
@@ -5239,7 +5250,7 @@ function zeigeCommunity() {
   // Felder stehen im Dokument, nur das gewählte ist sichtbar: so geht keine Information
   // verloren, und jeder Knopf (#spontan, Treff-Karten, Karte) existiert unverändert.
   const REITER_NAMEN = { runden: "Runden", spontan: "Spontan", treffs: "Treffs", dogwalker: "Dogwalker", schulen: "Anlaufstellen", ratgeber: "Ratgeber" };
-  const leiste = el(`<div class="reiter"${DOGWALKER ? " data-viele" : ""} role="tablist" aria-label="Community-Bereiche">` +
+  const leiste = el(`<div class="reiter" data-fest${DOGWALKER ? " data-viele" : ""} role="tablist" aria-label="Community-Bereiche">` +
     C_REITER.map((r) => {
       const an = S.cReiter === r;
       // Der Punkt sagt „läuft", ohne zu blinken oder zu zählen. Der Name beginnt mit dem
@@ -5334,8 +5345,7 @@ function zeigeCommunity() {
     karteLaden().then(() => { if (S.tab === "community") zeigeCommunity(); });
   felder.runden.appendChild(gassiSektion());
   const parksMit = parksSektion(); if (parksMit) felder.runden.appendChild(parksMit);
-  { const au = aufzAusKonto(); if (au) felder.runden.appendChild(au.sektion(S.stadt, stadtName())); }
-  if (DOGWALKER) { felder.dogwalker.appendChild(dogwalkerSektion()); felder.dogwalker.appendChild(dogwalkerKontoSektion()); }
+  if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());
   felder.schulen.appendChild(schulenSektion());
   felder.schulen.appendChild(tierheimeSektion());
   felder.schulen.appendChild(tieraerzteSektion());
@@ -5461,7 +5471,7 @@ const ERKLAER_ZEILEN = {
   treffs: "Treffs: verabredete Hundetreffen in deiner Stadt. Starten, sobald genug Nachbarn dabei sind.",
 };
 const COMMUNITY_ZEILE = "Community: Gassirunden findest du schon jetzt. Spontan und Treffs starten in deiner Stadt, sobald genug Nachbarn dabei sind.";
-// Browser oder iPhone-App? Dieselbe Kleinstprüfung wie in premium.js: nur die native Hülle von Capacitor ist die App.
+// Browser oder iPhone-App? Nur die native Hülle von Capacitor ist die App.
 function imBrowser() {
   const C = window.Capacitor;
   return !(C && typeof C.isNativePlatform === "function" && C.isNativePlatform());
@@ -5699,29 +5709,6 @@ function eigenBlatt(art, alt) {
     fokusNach(`[data-eintragen="${art}"]`, "Eingetragen. Der Eintrag liegt nur auf diesem Gerät.");
   };
 }
-// Spontan und Treffs über das Konto (nur mit SPONTAN_KONTO_SICHTBAR und Anmeldung): über dem Gerät-Eintrag steht eine Fläche aus konto.js.
-// Aus oder ohne Konto entsteht hier nichts, nicht einmal ein leeres Element.
-const spontanAusKonto = () => (SPONTAN_KONTO_SICHTBAR && window.ROODLE_KONTO && window.ROODLE_KONTO.spontan && window.ROODLE_KONTO.spontan.aktiv() ? window.ROODLE_KONTO.spontan : null);
-function spontanKontoSektion(art) {
-  const sp = spontanAusKonto();
-  const sek = document.createDocumentFragment();
-  if (!sp) return sek;
-  const k = el(`<section data-spontan-platz="${art}" style="margin-bottom:13px"></section>`);
-  sp.einsetzen(k, art);
-  sek.appendChild(k);
-  return sek;
-}
-// Dogwalker mit Konto (nur mit DOGWALKER_KONTO_SICHTBAR und Anmeldung): eine Fläche aus konto.js unter dem Gesuch. Aus oder ohne Konto entsteht nichts.
-const dogwalkerAusKonto = () => (DOGWALKER_KONTO_SICHTBAR && DOGWALKER && window.ROODLE_KONTO && window.ROODLE_KONTO.dogwalker && window.ROODLE_KONTO.dogwalker.aktiv() ? window.ROODLE_KONTO.dogwalker : null);
-function dogwalkerKontoSektion() {
-  const dk = dogwalkerAusKonto();
-  const sek = document.createDocumentFragment();
-  if (!dk) return sek;
-  const k = el(`<section data-dogwalker-konto style="margin-top:13px"></section>`);
-  dk.einsetzen(k);
-  sek.appendChild(k);
-  return sek;
-}
 // Packt die fertige Rundenseite in das Feld „Runden“ und stellt Spontan und Treffs daneben.
 // SCHLANK (Fertig-Bild 14.11.2026): Die Runden stehen allein, ohne Reiterleiste. Nur wo die Stadt geprüfte Anlaufstellen hat (heute München),
 // kommt ein zweiter Reiter „Anlaufstellen“ dazu, und darin nur die Abschnitte mit Einträgen. Keine Leerkarte, kein Spontan, keine Treffs, keine
@@ -5771,21 +5758,21 @@ function reiterLeerUmhuellen(m) {
     treffs: el(`<div class="reiterfeld" role="tabpanel" id="feld-treffs" aria-labelledby="reiter-treffs"></div>`),
   };
   while (m.firstChild) felder.runden.appendChild(m.firstChild);
-  felder.spontan.appendChild(spontanKontoSektion("spontan"));
   felder.spontan.appendChild(eigeneSektion("spontan"));
   felder.spontan.appendChild(leererReiter("spontan"));
-  felder.treffs.appendChild(spontanKontoSektion("treff"));
   felder.treffs.appendChild(eigeneSektion("treffs"));
   felder.treffs.appendChild(leererReiter("treffs"));
-  if (DOGWALKER) { felder.dogwalker.appendChild(dogwalkerSektion()); felder.dogwalker.appendChild(dogwalkerKontoSektion()); }
+  if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());
   felder.schulen.appendChild(schulenSektion());
   felder.schulen.appendChild(tierheimeSektion());
   felder.schulen.appendChild(tieraerzteSektion());
   felder.ratgeber.appendChild(ratgeberSektion());
-  const leiste = el(`<div class="reiter"${DOGWALKER ? " data-viele" : ""} role="tablist" aria-label="Community-Bereiche">` +
+  const leiste = el(`<div class="reiter" data-fest${DOGWALKER ? " data-viele" : ""} role="tablist" aria-label="Community-Bereiche">` +
     C_REITER.map((r) => `<button type="button" role="tab" id="reiter-${r}" data-reiter="${r}" aria-controls="feld-${r}"
       aria-selected="${S.cReiter === r}" tabindex="${S.cReiter === r ? 0 : -1}">${NAMEN[r]}</button>`).join("") + `</div>`);
   m.appendChild(el(`<p class="klein" data-erklaer="community" style="margin:0 0 10px;font-size:.875rem;color:var(--text,#2F2F2F)">${COMMUNITY_ZEILE}</p>`));
+  // data-fest an der Leiste oben: Die Kategorien bleiben beim Scrollen oben stehen (Laura, 14.11.2026; Regel in style.css).
+  // Nur diese volle Leiste (mit Konto in 1.1, in der Altfassung) und die mit Gegenüber; die schlanke Leiste ohne Konto bleibt im Fluss.
   m.appendChild(leiste);
   for (const r of C_REITER) { felder[r].hidden = S.cReiter !== r; m.appendChild(felder[r]); }
   leiste.addEventListener("click", (ev) => {
@@ -6208,9 +6195,6 @@ function rundenSlotsEinsetzen(wurzel) {
     if (r) o.knopf(s, { name: r.name, punkte: r.punkte });
   });
 }
-// Aufzeichnen, geteilte Runden, Bewertungen und Einkehrorte (nur mit AUFZEICHNEN_SICHTBAR und Konto): die Oberfläche kommt aus konto.js.
-// Aus oder ohne Konto liefert das null, und app.js zeigt, liest und schreibt nichts davon.
-const aufzAusKonto = () => (AUFZEICHNEN_SICHTBAR && window.ROODLE_KONTO && window.ROODLE_KONTO.aufzeichnen && window.ROODLE_KONTO.aufzeichnen.aktiv() ? window.ROODLE_KONTO.aufzeichnen : null);
 function parksSektion() {
   const liste = parksListe();
   if (!liste.length) return null;
@@ -6260,17 +6244,8 @@ function ratgeberSektion() {
     if (!a) {
       sek.innerHTML = `<h2 class="caps">Ratgeber</h2>
         <p class="klein" style="margin:3px 0 0">Kurze Texte rund ums Futter. Jeder nennt seine Quelle und ersetzt den Tierarzt nicht.</p>
-        ${HUNDE_CHAT_SICHTBAR ? `<div class="card" data-hunde-chat style="padding:14px;margin-top:9px"></div>` : ""}
         <div style="margin-top:9px" data-ratgeber-liste></div>`;
       const box = sek.querySelector("[data-ratgeber-liste]");
-      const chatOrt = sek.querySelector("[data-hunde-chat]");
-      if (chatOrt) {
-        if (window.ROODLE_KONTO && window.ROODLE_KONTO.hundeChat) window.ROODLE_KONTO.hundeChat.einsetzen(chatOrt, { oeffneText: (id) => {
-          if (!liste.some((x) => x.id === id)) return;
-          ratgeberOffen = id; zeichnen(); window.scrollTo(0, 0); fokusNach("[data-artikel-titel]", "Text geöffnet.");
-        } });
-        else chatOrt.innerHTML = `<p class="klein" style="margin:0">Fragen zu den Texten stellen kommt mit dem Konto.</p>`;
-      }
       if (!liste.length) box.appendChild(el(`<div class="card" data-ratgeber-leer style="padding:14px">
         <p class="disp" style="margin:0;font-size:1rem">Noch keine Texte im Ratgeber.</p>
         <p class="klein" style="margin:5px 0 0">${MARKE} zeigt hier nur Texte mit Quelle und erfindet nichts.</p></div>`));
@@ -6324,6 +6299,13 @@ function setzeCReiter(r) {
   for (const x of C_REITER) { const f = document.getElementById("feld-" + x); if (f) f.hidden = x !== r; }
   if (r === "runden") karteMessen(true);
 }
+// Die volle Community-Leiste (data-fest) bekommt ihren feinen Rand erst, wenn sie oben klebt und darunter Inhalt liegt.
+function reiterKlebtNachziehen() {
+  const l = document.querySelector(".reiter[data-fest]"); if (!l) return;
+  const oben = parseFloat(getComputedStyle(l).top) || 0;
+  l.toggleAttribute("data-klebt", window.scrollY > 0 && l.getBoundingClientRect().top <= oben + 0.5);
+}
+window.addEventListener("scroll", reiterKlebtNachziehen, { passive: true });
 function karteMessen(nachgeholt) {
   const svg = document.getElementById("gassi-svg");
   if (!svg || !svg.getClientRects().length || svg.dataset.vermessen === "1") return;
@@ -6653,12 +6635,9 @@ function zeigeProfil() {
   </section>`));
   // Version 1.1: die Konto-Karte kommt aus konto.js (Anmelden, Profil ins Konto, Konto löschen). Version 1.0 lädt die Datei
   // nicht, dann ist window.ROODLE_KONTO leer und hier steht nichts.
-  // roodle plus: nur in der iPhone-App, nur mit Schalter, nur mit gebautem Vorteil (premium.js liefert sonst null).
-  if (PREMIUM_SICHTBAR && window.ROODLE_PREMIUM) { const plus = window.ROODLE_PREMIUM.karte(); if (plus) m.appendChild(plus); }
   // Ins Konto geht nur ein Hundeprofil; aus dem Kurzstart kommt die Konto-Karte erst, wenn der Hund angelegt ist.
   if (window.ROODLE_KONTO && !kurzProfil()) m.appendChild(window.ROODLE_KONTO.karte());
   { const ru = rundenAusKonto(); if (ru) m.appendChild(ru.karte()); }
-  { const au = aufzAusKonto(); if (au) m.appendChild(au.karte()); }
   // Zurücksetzen steht ganz unten und für sich: es zerstört, also teilt es sich keine Liste mit
   // Bearbeiten und Export. Der Weg über die Bestätigung bleibt derselbe.
   const ende = el(`<section class="card" style="padding:4px 16px;margin-top:26px"><button type="button" class="zeile" style="width:100%;background:none;border:0;font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>Alles zurücksetzen</b><span>${GEGENUEBER ? "Wischer, Chats und Profil" : "Profil und Rückschau"} löschen · nur auf diesem Gerät</span></div><span aria-hidden="true">›</span></button></section>`);
@@ -6680,6 +6659,7 @@ function stadtAendernDialog(vorwahl) {
     <p class="klein" style="margin:0 0 10px">Deine ${GEGENUEBER ? "Matches und Runden" : "Runden und deine Rückschau"} aus ${esc(stadtName())} bleiben gespeichert.</p>
     <input id="sw-suche" placeholder="Stadt suchen" autocomplete="off" autocapitalize="words" aria-label="Stadt suchen" style="width:100%;margin-bottom:8px">
     <div id="sw-staedte"></div>
+    <p class="klein" id="sw-rest" style="margin:5px 0 0"></p>
     <p class="caps" style="margin:12px 0 6px">Dein Viertel${kurzProfil() ? ' <span class="optional" style="text-transform:none">(freiwillig)</span>' : ""}</p>
     <div id="sw-viertel"></div>
     <p class="fehler" id="sw-fehler" role="alert" style="display:none"></p>
@@ -6688,10 +6668,10 @@ function stadtAendernDialog(vorwahl) {
       <button class="btn btn-sun" id="sw-ok">Wechseln</button>
     </div></div></div>`);
   const zeichne = () => {
-    const keys = stadtAuswahl(wahl, suche).slice(0, 24);
-    o.querySelector("#sw-staedte").innerHTML = keys.length
-      ? chipGruppe("swstadt", keys.map((k) => [k, STAEDTE[k].name]), [wahl])
-      : `<p class="klein">Keine Stadt gefunden. ${MARKE} gibt es in ${stadtKeys().length} deutschen Städten.</p>`;
+    // Dieselbe Suche wie Kurzstart und altes Formular (stadtSuche), mit der Zahl der Runden neben jeder Stadt.
+    const { keys, satz } = stadtSuche(wahl, suche);
+    o.querySelector("#sw-staedte").innerHTML = keys.length ? chipGruppe("swstadt", keys.map((k) => [k, stadtChipMitRunden(k)]), [wahl]) : "";
+    o.querySelector("#sw-rest").textContent = satz;
     const vs = VIERTEL_VON(wahl);
     if (!vs.includes(viertel)) viertel = null;
     o.querySelector("#sw-viertel").innerHTML = chipGruppe("swviertel", vs.map((v) => [v, v]), viertel ? [viertel] : []);
@@ -6709,6 +6689,7 @@ function stadtAendernDialog(vorwahl) {
   });
   escFalle(o, zu);
   o.querySelector("#sw-suche").addEventListener("input", (e) => { suche = e.target.value; zeichne(); });
+  orteLaden().then((ok) => { if (ok && o.isConnected) zeichne(); });
   o.querySelector("#sw-zu").onclick = zu;
   o.querySelector("#sw-ok").onclick = () => {
     if (!viertel && !kurzProfil()) { const f = o.querySelector("#sw-fehler"); f.style.display = ""; f.textContent = "Wähl noch dein Viertel."; return; }
@@ -6847,6 +6828,7 @@ function textgroesseDeckeln() {
 
 (async function init() {
   if (SICHT_NEU) document.documentElement.classList.add("sicht-neu");
+  if (MARKENSCHRIFT) document.documentElement.classList.add("markenschrift");
   textgroesseDeckeln();
   // iOS ändert die Textgröße zur Laufzeit, wenn man in den Einstellungen dreht
   // und zurückkommt - dann neu messen, nicht beim Start einfrieren.

@@ -19,7 +19,11 @@
   let api;
   // Fotoprüfung (schema-019): nur mit FOTO_PRUEFUNG in app.js. Aus lädt backend.js Fotos wie bisher hoch und fragt nie nach dem Stand.
   const fotoPruefungAn = () => typeof FOTO_PRUEFUNG !== "undefined" && FOTO_PRUEFUNG === true;
-  try { api = B.erzeuge({ url: K.url, anonKey: K.anonKey, pruefAdresse: K.pruefAdresse, fotoPruefung: fotoPruefungAn }); } catch (e) { return; }
+  // Gefahrenmeldungen und Einchecken an Runden und Parks (schema-012). Aus (Fertig-Bild 14.11.2026): Ohne Stadtschwelle und ohne Moderation
+  // erscheint davon nichts, und backend.js liest und schreibt nichts davon. Der Code bleibt; ob er gelöscht wird, entscheidet Felix (E3).
+  const GEFAHR_UND_EINCHECKEN = false;
+  const orteAn = () => GEFAHR_UND_EINCHECKEN === true;
+  try { api = B.erzeuge({ url: K.url, anonKey: K.anonKey, pruefAdresse: K.pruefAdresse, orte: orteAn, fotoPruefung: fotoPruefungAn }); } catch (e) { return; }
 
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const el = (h) => { const d = document.createElement("div"); d.innerHTML = h.trim(); return d.firstElementChild; };
@@ -76,6 +80,9 @@
         : `${api.abgelaufen() ? `<p class="klein" role="status" data-ko-abgelaufen style="margin:0 0 8px">Deine Anmeldung ist abgelaufen. Melde dich neu an, dann geht es weiter, wo du warst.</p>` : ""}
            <p class="klein" style="margin:0 0 8px">Mit einem Konto bleibt dein Profil erhalten, und du holst es auf ein anderes Gerät. Dazu laufen Entdecken, Matches und Chats über das Konto: Sind genug Nachbarn aus deiner Stadt dabei, kannst du anderen Hunden einen Wuff schicken und schreibst nach einem Match. Mit Konto liegen dein Profil, die Daten deines Hundes, Matches und Chats auf dem Server, damit ihr euch finden und schreiben könnt. Deine Gassirunden bleiben auf deinem Gerät. Ohne Passwort: roodle schickt dir eine Mail mit Link und Code.</p>
            <button type="button" class="btn btn-sun" data-ko="anmelden">Anmelden</button>`}`;
+    // „Zugang“ (Passwort und Adresse ändern) nur für eine Sitzung, die sich mit Passwort angemeldet hat (heute nur das Prüfkonto).
+    // Wer sich per Code aus der Mail anmeldet, hat kein Passwort; ein Knopf dafür würde etwas versprechen, das nicht geht.
+    if (nutzer && !api.mitPasswort()) { const z = k.querySelector('[data-ko="zugang"]'); if (z) z.remove(); }
     if (nutzer && !offline) veraltetZeigen(k);
     if (nutzer && !offline && fotoPruefungAn()) fotoPruefungZeigen(k);
     if (nutzer) pauseZeigen(k, offline);
@@ -176,11 +183,12 @@
       </div>
       ${FEHLERZEILE}
       <p class="klein" id="ko-vergessen-satz" role="status" style="display:none;margin:8px 0 0"></p>
-      <p class="klein" style="margin:10px 0 0"><button type="button" id="ko-vergessen" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer">Passwort vergessen</button></p>
+      <p class="klein" id="ko-vergessen-zeile" hidden style="margin:10px 0 0"><button type="button" id="ko-vergessen" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer">Passwort vergessen</button></p>
       <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-weiter">Link senden</button></div>`);
     const weiter = o.querySelector("#ko-weiter");
     o.querySelector("#ko-zu").onclick = () => o.remove();
     // Passwort vergessen: immer derselbe Satz, ob die Adresse ein Konto hat oder nicht. Nur ohne Verbindung steht etwas anderes.
+    // Sichtbar nur im Passwort-Schritt (heute nur das Prüfkonto); wer sich per Code anmeldet, hat kein Passwort, das er vergessen könnte.
     const vergessen = o.querySelector("#ko-vergessen"), satz = o.querySelector("#ko-vergessen-satz");
     vergessen.onclick = async () => {
       vergessen.disabled = true; meldung(o, ""); satz.style.display = "none";
@@ -254,6 +262,7 @@
             const feld = o.querySelector("#ko-code");
             feld.type = "password"; feld.inputMode = "text"; feld.autocomplete = "current-password";
             feld.placeholder = ""; o.querySelector("#ko-code-label").textContent = "Passwort";
+            o.querySelector("#ko-vergessen-zeile").hidden = false;
             weiter.textContent = "Anmelden"; feld.focus();
             weiter.disabled = false; return;
           }
@@ -362,6 +371,7 @@
   // Zwei getrennte Formulare mit je dem aktuellen Passwort. Fehler und Erfolg stehen am Formular, nicht als Popup. Nach jedem
   // Versuch sind die Passwortfelder leer; die Adresse bleibt stehen. Die neue Adresse gilt erst nach dem Klick auf den Link in der Mail.
   function zugangDialog() {
+    if (!api.mitPasswort()) return;
     const feld = (id, label, art, auto) => `<div class="feld" style="margin-bottom:8px"><label for="${id}">${label}</label>
       <input id="${id}" type="${art}" autocomplete="${auto}"${art === "email" ? ' inputmode="email" autocapitalize="none"' : ""}></div>`;
     const o = blatt("Zugang", `
@@ -484,8 +494,7 @@
     ja.onclick = async () => {
       ja.disabled = true; meldung(o, "");
       try {
-        // person.dw: ein Dogwalker-Gespräch (schema-016) hat eigene Tabellen; sonst der Weg der Playmatches.
-        await (person.dw ? api.dogwalkerMelden : api.melden)(person.id, o.querySelector('input[name="ko-grund"]:checked').value, o.querySelector("#ko-text").value);
+        await api.melden(person.id,o.querySelector('input[name="ko-grund"]:checked').value, o.querySelector("#ko-text").value);
         o.remove();
         const o2 = blatt("Danke", `<p class="klein" style="margin:0 0 10px">Die Meldung ist beim roodle-Team angekommen. Willst du ${name} auch blockieren?</p>
           <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-fertig">Nur melden</button><button type="button" class="btn btn-sun" id="ko-block">Auch blockieren</button></div>`);
@@ -530,14 +539,14 @@
   function blockierenDialog(person, danach) {
     const name = esc(person.name || "diese Person");
     const o = blatt("Blockieren", `
-      <p class="klein" style="margin:0 0 10px">${name} sieht dich dann nicht mehr, ihr könnt euch nicht schreiben, und ein Match mit ${name} verschwindet bei euch beiden. ${person.dw ? "Aufheben lässt sich das in dieser Version noch nicht." : "Aufheben kannst du das im Profil unter Konto, Blockiert."}</p>
+      <p class="klein" style="margin:0 0 10px">${name} sieht dich dann nicht mehr, ihr könnt euch nicht schreiben, und ein Match mit ${name} verschwindet bei euch beiden. Aufheben kannst du das im Profil unter Konto, Blockiert.</p>
       ${FEHLERZEILE}
       <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja">Blockieren</button></div>`);
     o.querySelector("#ko-zu").onclick = () => o.remove();
     const ja = o.querySelector("#ko-ja");
     ja.onclick = async () => {
       ja.disabled = true; meldung(o, "");
-      try { await (person.dw ? api.dogwalkerBlockieren(person.id) : api.blockieren(person.id, person.name)); o.remove(); hinweis(`${person.name || "Die Person"} ist blockiert.`); if (danach) danach("blockiert"); }
+      try { await api.blockieren(person.id, person.name); o.remove(); hinweis(`${person.name || "Die Person"} ist blockiert.`); if (danach) danach("blockiert"); }
       catch (e) { meldung(o, "Nicht blockiert. " + fehlerText(e)); ja.disabled = false; }
     };
   }
@@ -873,11 +882,8 @@
       o.querySelector("#ko-zu").onclick = () => o.remove();
     }
     function matchFenster(k, matchId) {
-      const o = el(`<div class="ovl mitte"><div class="sheet" role="dialog" aria-modal="true" aria-label="Neues Match" style="text-align:center">
-        ${matchKopfHtml(k)}
-        <p class="klein" style="margin:4px 0 0">${esc(k.halter)} hat auch gewufft. Ab jetzt könnt ihr euch schreiben. Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine.</p>
-        ${passtKastenHtml(k)}
-        <div class="aktionen"><button class="btn btn-sun" id="m-chat">Nachricht schreiben</button><button class="btn btn-ghost" id="m-weiter">Später</button></div></div></div>`);
+      // Auf das Nötige (Laura, 14.11.2026): Kopf mit Name, Größe, Energie, Spielweise, Verträglichkeit und zwei Knöpfen; der Rest unter „Mehr zu …“.
+      const o = el(matchFensterHtml(k, { mehr: `${esc(k.halter)} hat auch gewufft. Ab jetzt könnt ihr euch schreiben. Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine.` }));
       document.body.appendChild(o); if (typeof dialogFokus === "function") dialogFokus(o);
       const weiterwischen = () => { o.remove(); deck(); };
       o.querySelector("#m-chat").onclick = () => { o.remove(); z.chat = matchId; wechsle("chats"); };
@@ -1349,56 +1355,6 @@
     api.sitzungAusAdresse(adresse).then((ok) => { if (ok) { hinweis("Angemeldet."); neuzeichnen(); NB.start(); vormerkNeuZeigen(); profilAnbieten(); HUNDE.abgleichen(); } }, (e) => hinweis(fehlerText(e)));
   }
 
-  // ---------- Hunde-Chat (Felix, 21.10.2026: „chatbot“) ----------
-  // Im Ratgeber, nur mit Konto. app.js setzt den Platz (data-hunde-chat), hier kommt das Feld hinein. Die letzte Frage und Antwort
-  // liegen nur im Speicher dieser Seite: nach Neustart ist das Feld leer. Kein Verlauf, kein Zähler, keine Erinnerung.
-  const CHAT = (function () {
-    let letzte = null;
-    const aktiv = () => api.angemeldet();
-    function einsetzen(ort, optionen) {
-      const oeffne = optionen && optionen.oeffneText;
-      let laeuft = false, fehler = "";
-      const zeichnen = () => {
-        if (!api.angemeldet()) {
-          ort.innerHTML = `<p class="klein" data-chat-anmelden style="margin:0">Fragen zu den Texten stellen geht mit Konto. Anmelden kannst du im Profil.</p>`;
-          return;
-        }
-        const e = letzte && letzte.ergebnis;
-        ort.innerHTML = `<form data-chat-form style="margin:0">
-            <label for="chat-frage" class="klein" style="display:block;margin-bottom:5px">Frag ${esc(typeof MARKE !== "undefined" ? MARKE : "roodle")} zu Futter und Alltag</label>
-            <textarea id="chat-frage" data-chat-frage maxlength="300" rows="2" style="width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge)">${esc(letzte ? letzte.frage : "")}</textarea>
-            <button type="submit" class="btn btn-sun" data-chat-senden ${laeuft ? "disabled" : ""} style="width:100%;margin-top:8px">${laeuft ? "Fragt …" : "Fragen"}</button>
-          </form>`
-          + (fehler ? `<p class="fehler" role="alert" data-chat-fehler style="margin:8px 0 0">${esc(fehler)}</p>` : "")
-          + (e ? `<div class="card" data-chat-antwort data-chat-art="${esc(e.art)}" role="status" style="padding:14px;margin-top:10px">
-              <p style="margin:0;line-height:1.5">${esc(e.antwort)}</p>
-              ${e.quellen.length ? `<p class="klein" style="margin:8px 0 0">Aus den Texten: ${e.quellen.map((q) => `<button type="button" class="chip" data-chat-text="${esc(q.id)}" style="min-height:44px">${esc(q.titel)}</button>`).join(" ")}</p>
-              <p class="klein" style="margin:6px 0 0">Quelle: ${e.quellen.map((q) => `<a href="${esc(q.web)}" target="_blank" rel="noopener" data-chat-quelle style="color:var(--ink)">${esc(q.quelle)}</a>`).join(", ")}</p>` : ""}
-              <p class="klein" style="margin:8px 0 0">${e.art === "antwort" ? "Formuliert von einer KI, nur aus den geprüften Texten. " : ""}Das ersetzt den Tierarzt nicht.</p>
-            </div>` : "")
-          + `<p class="klein" style="margin:8px 0 0">Deine Frage geht ohne Angaben zu dir an Anthropic, damit die Antwort entsteht, und wird nicht gespeichert. ${typeof PREMIUM_SICHTBAR !== "undefined" && PREMIUM_SICHTBAR ? "Fünf Fragen am Tag, mit roodle plus zwanzig." : "Höchstens fünf Fragen am Tag."}</p>`;
-      };
-      zeichnen();
-      ort.onclick = (ev) => {
-        const t = ev.target.closest("[data-chat-text]");
-        if (t && typeof oeffne === "function") oeffne(t.getAttribute("data-chat-text"));
-      };
-      ort.onsubmit = async (ev) => {
-        ev.preventDefault();
-        if (laeuft) return;
-        const feld = ort.querySelector("[data-chat-frage]");
-        const frage = feld ? feld.value : "";
-        laeuft = true; fehler = ""; letzte = { frage, ergebnis: null }; zeichnen();
-        try { letzte.ergebnis = await api.hundeChat(frage); }
-        catch (err) { fehler = err && err.art === "ungueltig" ? err.message : "Keine Antwort. " + fehlerText(err); }
-        laeuft = false; zeichnen();
-        const ziel = ort.querySelector(fehler ? "[data-chat-fehler]" : "[data-chat-antwort]");
-        if (ziel) { ziel.setAttribute("tabindex", "-1"); ziel.focus({ preventScroll: true }); }
-      };
-    }
-    return { aktiv, einsetzen };
-  })();
-
   // ---------- Weitere Hunde im Konto (schema-011) ----------
   // Nur mit HUNDE_IM_KONTO in app.js (heute aus) und einer Anmeldung. Beim Anmelden und beim Start gleicht abgleichen() die Hunde auf
   // dem Gerät (S.weitereHunde, S.aktiverHund) mit dem Konto ab: Bei Streit gilt das Konto, nichts wird gelöscht, nichts entsteht
@@ -1447,8 +1403,9 @@
   // (3 Stunden, unterwegs 60 Minuten) und hat keine Erinnerung, keine Serie, keine Liste der Stammgäste. Warnungen stammen von
   // Nutzern, sind als nicht geprüft gekennzeichnet, tragen ihr Datum und laufen nach 14 Tagen ab; andere tippen "nicht mehr da"
   // oder "stimmt nicht". Fehlen die Funktionen auf dem Server (schema-012 nicht eingespielt), verschwindet der Platz ganz.
+  // Seit 14.11.2026 hinter GEFAHR_UND_EINCHECKEN (oben, aus): aus liefert aktiv() false, app.js setzt dann keinen Platz, und nichts wird gelesen.
   const ORTE = (() => {
-    const aktiv = () => api.angemeldet();
+    const aktiv = () => orteAn() && api.angemeldet();
     const marke = typeof MARKE !== "undefined" ? MARKE : "roodle";
     const ARTEN = [["giftkoeder", "Giftköder"], ["scherben", "Scherben oder Glas"], ["weidetiere_wild", "Weidetiere oder Wild"], ["blaualgen", "Blaualgen im Gewässer"], ["sonstiges", "Sonstiges"]];
     const artName = (k) => (ARTEN.find((x) => x[0] === k) || [k, "Gefahr"])[1];
@@ -1560,298 +1517,14 @@
     return { aktiv, einsetzen };
   })();
 
-  // ---------- Dogwalker mit Konto (schema-016) ----------
-  // Nur mit DOGWALKER_KONTO_SICHTBAR in app.js (heute aus), einer Anmeldung und dem Dogwalker-Bereich der Community. Das Profil kommt von diesem
-  // Gerät (Name, Alter, Stadt, ein Satz, Tage, Zeiten, Foto) und geht erst mit einem Tipp ins Konto. Menschen mit Hundeprofil sehen Dogwalker aus
-  // ihrer Stadt und wuffen; ein Gespräch entsteht erst, wenn der Dogwalker zurückwufft. Keine Beispielprofile, keine Bewertung, kein Zähler.
-  // Fehlt die Datei auf dem Server (404), sagt die Fläche ruhig, dass es noch nicht geht, und der lokale Weg bleibt, wie er ist.
-  const DWK = (() => {
-    const aktiv = () => typeof DOGWALKER_KONTO_SICHTBAR !== "undefined" && DOGWALKER_KONTO_SICHTBAR === true && api.angemeldet();
-    const marke = typeof MARKE !== "undefined" ? MARKE : "roodle";
-    const namenZu = (liste, schluessel) => schluessel.map((k) => (liste.find((x) => x[0] === k) || [k, k])[1]).join(", ");
-    const stadt = () => (typeof stadtName === "function" ? stadtName() : "deiner Stadt");
-    const zeigeFoto = (wurzel) => wurzel.querySelectorAll("[data-dwk-foto]").forEach((ort) => {
-      const pfad = ort.dataset.dwkFoto; if (!pfad) return;
-      api.fotoLaden(pfad).then((d) => { if (ort.isConnected) ort.innerHTML = `<img src="${esc(d)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`; }).catch(() => {});
-    });
-    const rund = (pfad) => `<span data-dwk-foto="${esc(pfad || "")}" style="flex:none;width:44px;height:44px;border-radius:50%;background:var(--edge);display:inline-block"></span>`;
-
-    function einsetzen(slot) {
-      const hatHund = typeof S !== "undefined" && !!S.profil;
-      const lokal = typeof S !== "undefined" ? S.dogwalker : null;
-      const lauf = { funktion: null, mein: null, liste: [], anfragen: [], fehler: "", status: "", laeuft: false };
-      slot.setAttribute("data-dwk", "");
-      const zeichnen = () => {
-        let h = `<h2 class="caps" style="margin:0 0 4px">Dogwalker, mit Konto</h2>`;
-        if (lauf.funktion === false) {
-          h += `<p class="klein" data-dwk-nicht style="margin:0">Das geht noch nicht. Es schaltet sich frei, sobald die Datenbank dafür vorbereitet ist.</p>`;
-        } else if (lauf.funktion === null) {
-          h += `<p class="klein" style="margin:0">Wird geladen …</p>`;
-        } else {
-          if (lokal) {
-            h += `<div class="card" data-dwk-profil style="padding:12px;margin:0 0 8px"><p style="margin:0;font-size:0.9375rem"><b>Dein Dogwalker-Profil im Konto</b></p>
-              <p class="klein" style="margin:3px 0 0">${lauf.mein
-                ? `Gespeichert: ${esc(lauf.mein.name)}, ${esc(lauf.mein.bio)}. Menschen mit Hund aus ${esc(stadt())} sehen Name, Foto, Satz und Zeiten, nie deine Adresse.`
-                : `Noch nicht im Konto. Mit dem Tipp unten sehen Menschen mit Hund aus ${esc(stadt())} Name, Foto, Satz und Zeiten.`}</p>
-              <button type="button" class="btn btn-sun" data-dwk-speichern style="width:100%;margin-top:8px;min-height:44px" ${lauf.laeuft ? "disabled" : ""}>${lauf.mein ? "Mit dem Gerät abgleichen" : "Ins Konto übernehmen"}</button>
-              ${lauf.mein ? `<button type="button" class="btn btn-ghost" data-dwk-loeschen style="width:100%;margin-top:8px;min-height:44px" ${lauf.laeuft ? "disabled" : ""}>Aus dem Konto entfernen</button>` : ""}</div>`;
-          } else if (!hatHund) {
-            h += `<p class="klein" style="margin:0 0 8px">Leg unter Profil ein Dogwalker-Profil an, dann kannst du es ins Konto übernehmen.</p>`;
-          }
-          if (lauf.mein && lauf.anfragen.length) {
-            h += `<p class="caps" style="margin:10px 0 3px">Diese Menschen möchten dich kennenlernen</p>`;
-            for (const a of lauf.anfragen) {
-              h += `<div class="card" data-dwk-anfrage style="padding:12px;margin:0 0 8px;display:flex;gap:10px;align-items:center">${rund(a.foto)}
-                <span style="flex:1;min-width:0"><b>${esc(a.name)}</b>${a.hund ? ` mit ${esc(a.hund)}` : ""}</span>
-                <button type="button" class="btn btn-sun" data-dwk-zurueck="${esc(a.von)}" style="min-height:44px" ${lauf.laeuft ? "disabled" : ""}>Zurückwuffen</button></div>`;
-            }
-          }
-          if (hatHund) {
-            h += `<p class="caps" style="margin:10px 0 3px">Dogwalker in ${esc(stadt())}</p>`;
-            if (!lauf.liste.length) h += `<p class="klein" data-dwk-leer style="margin:0">In ${esc(stadt())} hat sich noch niemand als Dogwalker eingetragen. ${esc(marke)} zeigt nur Menschen, die es gibt, und erfindet keine.</p>`;
-            for (const d of lauf.liste) {
-              h += `<article class="card" data-dwk-treffer style="padding:12px;margin:0 0 8px"><div style="display:flex;gap:10px;align-items:center">${rund(d.foto)}
-                <span style="flex:1;min-width:0"><b>${esc(d.name)}</b></span></div>
-                <p style="margin:6px 0 0">${esc(d.bio)}</p>
-                <p class="klein" style="margin:5px 0 0">${esc(namenZu(TAGE, d.tage))}${d.tage.length && d.zeiten.length ? " · " : ""}${esc(namenZu(ZEITEN, d.zeiten))}</p>
-                ${d.gewufft ? `<p class="klein" style="margin:6px 0 0">Gewufft. Ein Gespräch entsteht, wenn ${esc(d.name)} zurückwufft.</p>`
-                  : `<button type="button" class="btn btn-sun" data-dwk-wuff="${esc(d.id)}" style="width:100%;margin-top:8px;min-height:44px" ${lauf.laeuft ? "disabled" : ""}>Wuff</button>`}</article>`;
-            }
-          }
-          h += `<p class="klein" style="margin:9px 0 0">${esc(typeof DW_HINWEIS === "string" ? DW_HINWEIS : `${marke} vermittelt nur den Kontakt.`)}</p>`;
-        }
-        if (lauf.fehler) h += `<p class="fehler" role="alert" data-dwk-fehler style="margin:8px 0 0">${esc(lauf.fehler)}</p>`;
-        if (lauf.status) h += `<p class="klein" role="status" data-dwk-status style="margin:8px 0 0">${esc(lauf.status)}</p>`;
-        slot.innerHTML = h;
-        zeigeFoto(slot);
-      };
-      async function laden() {
-        try {
-          const m = await api.dogwalkerMein();
-          if (!m.funktion) { lauf.funktion = false; zeichnen(); return; }
-          lauf.funktion = true; lauf.mein = m.profil;
-          const [l, a] = await Promise.all([hatHund ? api.dogwalkerListe() : { liste: [] }, m.profil ? api.dogwalkerAnfragen() : { liste: [] }]);
-          lauf.liste = l.liste; lauf.anfragen = a.liste;
-        } catch (e) { lauf.fehler = fehlerText(e); if (lauf.funktion === null) lauf.funktion = true; }
-        zeichnen();
-      }
-      const ausfuehren = async (f, text) => {
-        if (lauf.laeuft) return;
-        lauf.laeuft = true; lauf.fehler = ""; lauf.status = ""; zeichnen();
-        try { await f(); lauf.status = text; } catch (e) { lauf.fehler = fehlerText(e); }
-        lauf.laeuft = false;
-        await laden();
-        if (lauf.status && !lauf.fehler) hinweis(lauf.status);
-      };
-      slot.addEventListener("click", (ev) => {
-        const t = ev.target.closest("button"); if (!t || t.disabled) return;
-        if (t.hasAttribute("data-dwk-speichern") && lokal) {
-          ausfuehren(() => api.dogwalkerSpeichern({ name: lokal.name, alter: lokal.halterAlter, stadt: S.stadt, bio: lokal.bio, tage: lokal.tage, zeiten: lokal.zeiten, foto: lokal.foto }),
-            "Im Konto gespeichert. Menschen mit Hund aus deiner Stadt sehen dein Profil.");
-        } else if (t.hasAttribute("data-dwk-loeschen")) {
-          ausfuehren(() => api.dogwalkerLoeschen(), "Aus dem Konto entfernt. Auf diesem Gerät bleibt dein Profil.");
-        } else if (t.hasAttribute("data-dwk-wuff")) {
-          ausfuehren(() => api.dogwalkerWuffen(t.getAttribute("data-dwk-wuff")), "Gewufft.");
-        } else if (t.hasAttribute("data-dwk-zurueck")) {
-          ausfuehren(() => api.dogwalkerWuffen(t.getAttribute("data-dwk-zurueck")), "Zurückgewufft. Ihr könnt euch jetzt unter Chats schreiben.");
-        }
-      });
-      zeichnen(); laden();
-    }
-
-    // Die Gespräche unter Chats, Reiter Dogwalker: eine Liste, dann das einzelne Gespräch mit Senden, Melden und Blockieren.
-    // Eigener Zähler für Ungelesenes gibt es hier nicht; das Gespräch wird beim Öffnen und nach dem Senden neu gelesen.
-    let offen = null;
-    function chats(m) {
-      m.innerHTML = `<p class="klein" style="margin:0">Wird geladen …</p>`;
-      const nochDa = () => m.isConnected;
-      const liste = async () => {
-        offen = null;
-        let r;
-        try { r = await api.dogwalkerMatches(); } catch (e) { if (nochDa()) { m.innerHTML = ruhig("data-dwk-ladefehler"); ruhigNochmal(m, () => { m.innerHTML = `<p class="klein" style="margin:0">Wird geladen …</p>`; liste(); }); } return; }
-        if (!nochDa()) return;
-        if (!r.funktion) { m.innerHTML = `<div class="card" data-dwk-chat-nicht style="padding:14px"><p class="klein" style="margin:0">Das geht noch nicht. Es schaltet sich frei, sobald die Datenbank dafür vorbereitet ist.</p></div>`; return; }
-        if (!r.liste.length) { m.innerHTML = `<div class="card" data-dwk-chat-leer style="padding:14px"><p class="disp" style="margin:0;font-size:1rem">Noch kein Gespräch.</p><p class="klein" style="margin:5px 0 0">Ein Gespräch entsteht, wenn sich ein Mensch mit Hund und ein Dogwalker gegenseitig gewufft haben.</p></div>`; return; }
-        m.innerHTML = `<ul class="chatliste" data-dwk-chatliste>${r.liste.map((c) => `<li><button type="button" class="chatzeile" data-dwk-auf="${esc(c.id)}" aria-label="Chat mit ${esc(c.name)}">
-          ${rund(c.foto)}<span class="ztext"><span class="zname">${esc(c.name)}</span><span class="zvorschau">${c.rolle === "dogwalker" && c.hund ? `mit ${esc(c.hund)}` : c.rolle === "halter" ? "Dogwalker" : ""}</span></span></button></li>`).join("")}</ul>`;
-        zeigeFoto(m);
-        m.querySelectorAll("[data-dwk-auf]").forEach((b) => { b.onclick = () => einzel(r.liste.find((c) => c.id === b.dataset.dwkAuf)); });
-      };
-      async function einzel(c) {
-        if (!c) return;
-        offen = c.id;
-        const zeichneNachrichten = async () => {
-          let n = [];
-          try { n = await api.dogwalkerNachrichten(c.id); } catch (e) { hinweis(fehlerText(e)); }
-          const ort = m.querySelector("[data-dwk-lauf]"); if (!ort) return;
-          ort.innerHTML = n.length ? n.map((x) => `<p class="${x.von === "ich" ? "ich" : "er"}" style="margin:0 0 7px">${esc(x.text)}</p>`).join("") : `<p class="klein" style="margin:0">Noch keine Nachricht. Schreib gern zuerst.</p>`;
-        };
-        m.innerHTML = `<div class="chatleiste"><button type="button" class="chat-zurueck" data-chats-zurueck aria-label="Zurück zur Chat-Liste"><span aria-hidden="true">‹</span> Chats</button></div>
-          <section class="card chatkarte" data-dwk-chat style="padding:14px;margin-bottom:12px">
-            <h2 class="disp" id="chat-titel" tabindex="-1" style="margin:0 0 8px;font-size:1.1875rem">${esc(c.name)}</h2>
-            <div data-dwk-lauf class="chatlauf"></div>
-            <form data-dwk-form style="margin-top:10px"><label class="klein" for="dwk-text" style="display:block;margin:0 0 3px">Nachricht</label>
-              <textarea id="dwk-text" maxlength="2000" style="width:100%;height:70px;font-size:1rem;box-sizing:border-box"></textarea>
-              <button type="submit" class="btn btn-sun" style="width:100%;margin-top:8px;min-height:44px">Senden</button></form>
-            <div class="aktionen" style="margin-top:10px"><button type="button" class="btn btn-ghost" data-dwk-melden>Melden</button><button type="button" class="btn btn-ghost" data-dwk-blockieren>Blockieren</button></div>
-            <p class="klein" style="margin:10px 0 0">${esc(typeof DW_HINWEIS === "string" ? DW_HINWEIS : `${marke} vermittelt nur den Kontakt.`)}</p>
-          </section>`;
-        const person = { id: c.partner, name: c.name, dw: true };
-        m.querySelector("[data-chats-zurueck]").onclick = () => liste();
-        const danach = () => liste();
-        m.querySelector("[data-dwk-melden]").onclick = () => meldenDialog(person, danach);
-        m.querySelector("[data-dwk-blockieren]").onclick = () => blockierenDialog(person, danach);
-        m.querySelector("[data-dwk-form]").addEventListener("submit", async (ev) => {
-          ev.preventDefault();
-          const feld = m.querySelector("#dwk-text"), knopf = ev.target.querySelector("button");
-          const t = feld.value.trim(); if (!t) return;
-          knopf.disabled = true;
-          try { await api.dogwalkerSenden(c.id, t); feld.value = ""; } catch (e) { hinweis("Nicht gesendet. " + fehlerText(e)); }
-          knopf.disabled = false;
-          await zeichneNachrichten();
-        });
-        await zeichneNachrichten();
-      }
-      liste();
-    }
-    return { aktiv, einsetzen, chats };
-  })();
-
-  // ---------- Spontan und Treffs über das Konto (schema-015) ----------
-  // Nur mit SPONTAN_KONTO_SICHTBAR in app.js (heute aus) und einer Anmeldung. Ein Eintrag ist eine Gassirunde der eigenen Stadt und ein Zeitfenster
-  // heute: kein Standort, kein Freitext, keine Live-Anwesenheit. Sichtbar nur für Matches, gültig höchstens bis Mitternacht, jederzeit zurückzunehmen.
-  // Kein Zähler, keine Hinweise an andere, kein Aufruf zum Mitmachen. Fehlt die Datei auf dem Server (404), sagt die Fläche ruhig, dass es noch nicht geht.
-  const SPONTAN = (() => {
-    const aktiv = () => typeof SPONTAN_KONTO_SICHTBAR !== "undefined" && SPONTAN_KONTO_SICHTBAR === true && api.angemeldet();
-    const zwei = (n) => String(n).padStart(2, "0");
-    const uhr = (min) => `${zwei(Math.floor(min / 60))}:${zwei(min % 60)}`;
-    // Die Gassirunden der eigenen Stadt mit dem Schlüssel, den der Server kennt (wie ortSchluessel in app.js).
-    function runden() {
-      const liste = typeof gassiRouten === "function" ? gassiRouten() : [];
-      const aus = [];
-      for (const r of liste) {
-        const k = typeof ortSchluessel === "function" ? ortSchluessel("runde", r.key) : null;
-        if (k && !aus.some((x) => x.schluessel === k)) aus.push({ schluessel: k, name: String((typeof ortsName === "function" ? ortsName(r) : r.name) || "").trim() || r.name });
-      }
-      return aus.sort((x, y) => x.name.localeCompare(y.name, "de"));
-    }
-    function einsetzen(slot, art) {
-      if (art !== "spontan" && art !== "treff") return;
-      const spontan = art === "spontan";
-      const lauf = { mein: null, andere: [], namen: new Map(), funktion: null, fehler: "", status: "", laeuft: false };
-      const orte = runden();
-      const nameZu = (schluessel) => (orte.find((o) => o.schluessel === schluessel) || {}).name || "";
-      slot.setAttribute("data-spontan-konto", art);
-      const zeichnen = () => {
-        let h = `<h2 class="caps" style="margin:0 0 4px">${spontan ? "Spontan, mit Konto" : "Treffs, mit Konto"}</h2>`;
-        if (lauf.funktion === false) {
-          h += `<p class="klein" data-spontan-nicht style="margin:0">Das geht noch nicht. Es schaltet sich frei, sobald die Datenbank dafür vorbereitet ist.</p>`;
-        } else {
-          h += `<p class="klein" style="margin:0 0 8px">${spontan ? "Sag deinen Matches, wo ihr euch gleich treffen könnt." : "Sag deinen Matches, wo ihr euch heute treffen könnt."} Nur deine Matches sehen den Eintrag. Er nennt eine Gassirunde und ein Zeitfenster, keinen Standort, und gilt höchstens bis Mitternacht. Du kannst ihn jederzeit zurücknehmen.</p>`;
-          if (lauf.funktion === null) h += `<p class="klein" style="margin:0">Wird geladen …</p>`;
-          else {
-            if (lauf.mein) {
-              h += `<div class="card" data-spontan-mein style="padding:12px;margin:0 0 8px"><p style="margin:0;font-size:0.9375rem"><b>${esc(nameZu(lauf.mein.ort) || "Eine Runde in deiner Stadt")}</b></p>
-                <p class="klein" style="margin:3px 0 0">Von ${uhr(lauf.mein.beginn)} bis ${uhr(lauf.mein.ende)} Uhr. Nur deine Matches sehen das.</p>
-                <button type="button" class="btn btn-ghost" data-spontan-zurueck style="width:100%;margin-top:8px;min-height:44px" ${lauf.laeuft ? "disabled" : ""}>Zurücknehmen</button></div>`;
-            } else if (!orte.length) {
-              h += `<p class="klein" data-spontan-keine-runde style="margin:0 0 8px">Für deine Stadt gibt es noch keine Gassirunden, die du eintragen kannst.</p>`;
-            } else {
-              h += `<form data-spontan-form style="margin:0 0 8px">
-                <label class="klein" for="sp-ort-${art}" style="display:block;margin:0 0 3px">Gassirunde</label>
-                <select id="sp-ort-${art}" data-spontan-ort style="width:100%;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge);box-sizing:border-box">${orte.map((o) => `<option value="${esc(o.schluessel)}">${esc(o.name)}</option>`).join("")}</select>
-                <label class="klein" for="sp-von-${art}" style="display:block;margin:8px 0 3px">Von</label>
-                <select id="sp-von-${art}" data-spontan-von style="width:100%;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge);box-sizing:border-box"></select>
-                <label class="klein" for="sp-bis-${art}" style="display:block;margin:8px 0 3px">Bis</label>
-                <select id="sp-bis-${art}" data-spontan-bis style="width:100%;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge);box-sizing:border-box"></select>
-                <button type="submit" class="btn btn-sun" data-spontan-senden style="width:100%;margin-top:10px;min-height:44px" ${lauf.laeuft ? "disabled" : ""}>Eintragen</button></form>`;
-            }
-            h += `<p class="caps" style="margin:10px 0 3px">Von deinen Matches</p>`;
-            const sicht = lauf.andere.filter((e) => e.art === art && nameZu(e.ort));
-            if (!sicht.length) h += `<p class="klein" data-spontan-leer style="margin:0">Heute hat niemand aus deinen Matches etwas eingetragen.</p>`;
-            for (const e of sicht) {
-              h += `<div class="card" data-spontan-eintrag style="padding:12px;margin:0 0 8px"><p style="margin:0;font-size:0.9375rem"><b>${esc(lauf.namen.get(e.von) || "Ein Match")}</b>: ${esc(nameZu(e.ort))}</p>
-                <p class="klein" style="margin:3px 0 0">Von ${uhr(e.beginn)} bis ${uhr(e.ende)} Uhr. Zusagen oder absagen musst du nicht. Magst du hin, schlag im Chat einen Treff vor.</p></div>`;
-            }
-          }
-        }
-        if (lauf.ladefehler) h += ruhig("data-spontan-ladefehler");
-        if (lauf.fehler) h += `<p class="fehler" role="alert" data-spontan-fehler style="margin:8px 0 0">${esc(lauf.fehler)}</p>`;
-        if (lauf.status) h += `<p class="klein" role="status" data-spontan-status style="margin:8px 0 0">${esc(lauf.status)}</p>`;
-        slot.innerHTML = h;
-        ruhigNochmal(slot, () => laden());
-        zeitenFuellen();
-      };
-      // Beginn: jetzt und die folgenden Viertelstunden; Ende: nach dem Beginn, bis 23:59 Uhr.
-      function zeitenFuellen() {
-        const von = slot.querySelector("[data-spontan-von]"), bis = slot.querySelector("[data-spontan-bis]");
-        if (!von || !bis) return;
-        const jetzt = B.berlinJetzt(Date.now()).minute;
-        const viertel = [];
-        for (let m = Math.ceil((jetzt + 1) / 15) * 15; m <= 23 * 60 + 30; m += 15) viertel.push(m);
-        const beginne = [jetzt, ...viertel.filter((m) => m > jetzt)];
-        von.innerHTML = beginne.map((m, i) => `<option value="${m}">${i === 0 ? `Jetzt (${uhr(m)})` : uhr(m)}</option>`).join("");
-        if (!spontan && beginne.length > 1) von.value = String(beginne[1]);
-        const endenFuellen = () => {
-          const b = Number(von.value);
-          const enden = [];
-          for (let m = Math.floor(b / 15) * 15 + 15; m <= 23 * 60 + 45; m += 15) if (m > b) enden.push(m);
-          enden.push(1439);
-          const unter = enden.find((m) => m >= b + 60) || enden[enden.length - 1];
-          bis.innerHTML = enden.map((m) => `<option value="${m}">${m === 1439 ? "23:59" : uhr(m)}</option>`).join("");
-          bis.value = String(unter);
-        };
-        von.onchange = endenFuellen; endenFuellen();
-      }
-      async function laden() {
-        try {
-          const [m, a, ms] = await Promise.all([api.spontanMeine(), api.spontanLesen(), api.matches().catch(() => ({ daten: [] }))]);
-          if (!m.funktion || !a.funktion) { lauf.funktion = false; lauf.mein = null; lauf.andere = []; }
-          else {
-            lauf.funktion = true; lauf.mein = m.liste.find((e) => e.art === art) || null; lauf.andere = a.liste;
-            lauf.namen = new Map(((ms && ms.daten) || []).filter((x) => x.partner).map((x) => [x.partner.id, [x.partner.name, x.partner.hund].filter(Boolean).join(" & ")]));
-          }
-          lauf.ladefehler = false;
-        } catch (e) { lauf.ladefehler = true; if (lauf.funktion === null) lauf.funktion = true; }
-        zeichnen();
-      }
-      const ausfuehren = async (f, text) => {
-        if (lauf.laeuft) return;
-        lauf.laeuft = true; lauf.fehler = ""; lauf.status = ""; zeichnen();
-        try { await f(); lauf.status = text; } catch (e) { lauf.fehler = fehlerText(e); }
-        lauf.laeuft = false;
-        await laden();
-        if (lauf.status && !lauf.fehler) hinweis(lauf.status);
-      };
-      slot.addEventListener("submit", (ev) => {
-        const f = ev.target.closest("[data-spontan-form]"); if (!f) return;
-        ev.preventDefault();
-        const ort = f.querySelector("[data-spontan-ort]").value, von = Number(f.querySelector("[data-spontan-von]").value), bis = Number(f.querySelector("[data-spontan-bis]").value);
-        ausfuehren(() => api.spontanSetzen(art, ort, von, bis), "Eingetragen. Nur deine Matches sehen das.");
-      });
-      slot.addEventListener("click", (ev) => {
-        const t = ev.target.closest("[data-spontan-zurueck]"); if (!t || t.disabled) return;
-        ausfuehren(() => api.spontanZurueck(art), "Zurückgenommen.");
-      });
-      zeichnen(); laden();
-    }
-    return { aktiv, einsetzen };
-  })();
-
-  // ---------- Eigene Gassirunden (schema-013, dritter roodle-plus-Vorteil) ----------
+  // ---------- Eigene Gassirunden (schema-013) ----------
   // Nur mit EIGENE_RUNDEN_SICHTBAR in app.js (heute aus) und einer Anmeldung. Gespeichert werden Name und Strecke einer Runde, die die Karte
-  // schon kennt: kein Standort, kein Verlauf, kein Zähler, keine Erinnerung, kein Teilen. Speichern darf nur, wer roodle plus hat (der Server
-  // prüft es mit hat_plus()); Ansehen und Löschen bleiben immer möglich. Fehlt die Tabelle, verschwindet beides still.
+  // schon kennt: kein Standort, kein Verlauf, kein Zähler, keine Erinnerung, kein Teilen. Ob ein Konto speichern darf, entscheidet allein der
+  // Server (schema-013); lehnt er ab, sagt das Blatt es. Ansehen und Löschen bleiben immer möglich. Fehlt die Tabelle, verschwindet beides still.
+  // Seit 15.11.2026 (E3) gibt es in der App keinen Kauf mehr: Die frühere Kopplung an den Kauf ist aus dem Client entfernt.
   const RUNDEN = (() => {
     const aktiv = () => typeof EIGENE_RUNDEN_SICHTBAR !== "undefined" && EIGENE_RUNDEN_SICHTBAR === true && api.angemeldet();
     const marke = typeof MARKE !== "undefined" ? MARKE : "roodle";
-    const plusAktiv = async () => {
-      const P = window.ROODLE_PREMIUM;
-      if (!P || typeof P.status !== "function") return false;
-      try { if (typeof P.aktualisieren === "function") await P.aktualisieren(); } catch (e) { /* bleibt beim letzten Stand */ }
-      return !!P.status().aktiv;
-    };
-    const EINLADUNG = `Eigene Runden zu speichern gehört zu ${marke} plus. Mehr dazu findest du im Profil.`;
     // Länge nach Haversine, nur zur Anzeige im Blatt.
     const km = (p) => {
       let s = 0; const R = 6371, rad = Math.PI / 180;
@@ -1884,14 +1557,14 @@
     // Die Karte „Meine Runden“ im Profil.
     function karte() {
       const k = el(`<section class="card" id="runden-karte" data-runden style="padding:12px 16px;margin-top:13px" aria-label="Meine Runden"></section>`);
-      let stand = null, plus = false, fehler = "", ladefehler = false;
+      let stand = null, fehler = "", ladefehler = false;
       const zeichnen = () => {
         let h = `<p class="caps" style="margin-bottom:2px">Meine Runden</p>`;
         if (!stand && ladefehler) h += ruhig("data-runden-ladefehler");
         else if (!stand) h += `<p class="klein" style="margin:0">Wird geladen …</p>`;
         else {
           h += `<p class="klein" style="margin:0 0 6px">Runden, die du selbst gespeichert hast: nur Name und Strecke, nur für dich sichtbar. ${esc(marke)} speichert keinen Standort und keinen Verlauf.</p>`;
-          if (!stand.liste.length) h += `<p class="klein" data-runden-leer style="margin:0">${plus ? "Noch keine Runde gespeichert. In der Community findest du an jeder Gassirunde den Knopf „Runde speichern“." : esc(EINLADUNG)}</p>`;
+          if (!stand.liste.length) h += `<p class="klein" data-runden-leer style="margin:0">Noch keine Runde gespeichert. In der Community findest du an jeder Gassirunde den Knopf „Runde speichern“.</p>`;
           for (const r of stand.liste) {
             h += `<div data-runde="${esc(r.id)}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--edge)">
               <b style="flex:1 1 140px;min-width:0;overflow-wrap:anywhere">${esc(r.name)}</b>
@@ -1905,9 +1578,9 @@
       };
       async function laden() {
         try {
-          const [r, p] = await Promise.all([api.runden(), plusAktiv()]);
+          const r = await api.runden();
           if (!r.tabelle) { k.hidden = true; k.innerHTML = ""; return; }
-          stand = r; plus = p; fehler = ""; ladefehler = false;
+          stand = r; fehler = ""; ladefehler = false;
         } catch (e) { if (!stand) ladefehler = true; else fehler = fehlerText(e); }
         zeichnen();
       }
@@ -1931,11 +1604,8 @@
         <p class="klein" role="status" data-runde-status style="margin:6px 0 0" hidden></p></div>`;
       const status = slot.querySelector("[data-runde-status]");
       const sagen = (t) => { status.textContent = t; status.hidden = !t; };
-      slot.querySelector("[data-runde-speichern]").onclick = async (ev) => {
-        const b = ev.currentTarget; b.disabled = true; sagen("");
-        const hat = await plusAktiv();
-        b.disabled = false;
-        if (!hat) { sagen(EINLADUNG); return; }
+      slot.querySelector("[data-runde-speichern]").onclick = () => {
+        sagen("");
         const o = blatt("Runde speichern", `<div class="feld" style="margin-bottom:0"><label for="ru-name">Name der Runde</label>
           <input id="ru-name" type="text" maxlength="${B.RUNDE_NAME_MAX}" value="${esc(String(runde.name || "").slice(0, B.RUNDE_NAME_MAX))}"></div>
           <p class="klein" style="margin:8px 0 0">Gespeichert werden nur der Name und die Strecke dieser Runde, nur für dich sichtbar.</p>
@@ -1954,405 +1624,7 @@
     return { aktiv, karte, knopf };
   })();
 
-  // ---------- Runden aufzeichnen, freigeben, bewerten; Einkehrorte (schema-014, Felix und Laura, Vorgang vom 22.10.2026) ----------
-  // Nur mit AUFZEICHNEN_SICHTBAR in app.js (heute aus) und einer Anmeldung. Aufzeichnen heißt: Start, Pause, Beenden bei geöffneter App.
-  // Der Standort wird an genau einer Stelle gelesen (STANDORT), nur während die Aufzeichnung läuft, nie im Hintergrund; verlässt die App den
-  // Vordergrund, pausiert sie. Die Aufnahme liegt in S.aufnahmen auf dem Gerät. Zum Server geht sie nur über "Freigeben" (api.rundeTeilen,
-  // genau ein Aufruf in dieser Datei), und dort fallen die ersten und letzten 200 Meter weg. Bewerten: Sterne und ein Satz, ein Durchschnitt
-  // erst ab drei Bewertungen. Einkehrorte: Name, Art, Hinweis und ein Punkt der Strecke. Alles Fremde lässt sich melden, der Urheber sperren.
-  // Kein Zähler, keine Serie, keine Rangliste, keine Erinnerung. Fehlt schema-014 auf dem Server, verschwindet der Abschnitt.
-  const AUFZ = (() => {
-    const aktiv = () => typeof AUFZEICHNEN_SICHTBAR !== "undefined" && AUFZEICHNEN_SICHTBAR === true && api.angemeldet();
-    const marke = typeof MARKE !== "undefined" ? MARKE : "roodle";
-    const ARTEN = { biergarten: "Biergarten", cafe: "Café", hundewasser: "Hundewasser", kiosk: "Kiosk", restaurant: "Restaurant", sonstiges: "Sonstiges" };
-    const p2 = (n) => String(n).padStart(2, "0");
-    const kmText = (m) => `${(Math.round(m / 100) / 10).toLocaleString("de-DE")} km`;
-    const tagKurz = (iso) => { const d = new Date(iso); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)}.`; };
-    const stadtAnzeige = (k) => (typeof STAEDTE !== "undefined" && STAEDTE[k] && STAEDTE[k].name) || "deiner Stadt";
-    const neueKennung = () => "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-
-    // Der einzige Ort in der App, an dem der Standort gelesen wird. An ist er nur zwischen an() und aus().
-    const STANDORT = (() => {
-      let wid = null, an = false;
-      return {
-        an(bei, fehl) {
-          if (an) return true;
-          const g = typeof navigator !== "undefined" && navigator.geolocation;
-          if (!g) return false;
-          wid = g.watchPosition(bei, fehl, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
-          an = true; return true;
-        },
-        aus() { if (!an) return; try { navigator.geolocation.clearWatch(wid); } catch (e) { /* schon weg */ } wid = null; an = false; },
-        laeuft: () => an,
-      };
-    })();
-
-    // ----- Die laufende Aufnahme (nur im Arbeitsspeicher, bis sie gespeichert wird) -----
-    let lauf = null, uhr = null;
-    const sekunden = () => (lauf ? Math.floor((lauf.ms + (lauf.seit ? Date.now() - lauf.seit : 0)) / 1000) : 0);
-    const lageText = () => `${Math.floor(sekunden() / 60)}:${p2(sekunden() % 60)} Min · ${kmText(lauf ? B.laengeM(B.aufnahmeBereinigen(lauf.roh)) : 0)}${lauf && lauf.seit && lauf.fehlt ? " · noch kein Standort" : ""}`;
-    function uhrStellen() {
-      const soll = !!lauf && !!lauf.seit;
-      if (soll && !uhr) uhr = setInterval(() => { const z = document.querySelector("[data-aufz-zeit]"); if (z) z.textContent = lageText(); }, 1000);
-      if (!soll && uhr) { clearInterval(uhr); uhr = null; }
-    }
-    function kartenNeu() { const k = document.getElementById("aufz-karte"); if (k) zeichneKarte(k); }
-    function position(pos) {
-      if (!lauf || !lauf.seit || !pos || !pos.coords) return;
-      lauf.roh.push({ lat: pos.coords.latitude, lon: pos.coords.longitude, genau: pos.coords.accuracy, t: pos.timestamp });
-      lauf.fehlt = false;
-      if (lauf.roh.length >= 4000) lauf.roh = B.aufnahmeBereinigen(lauf.roh).map(([lat, lon]) => ({ lat, lon }));
-    }
-    function anhalten() {
-      STANDORT.aus();
-      if (lauf && lauf.seit) { lauf.ms += Date.now() - lauf.seit; lauf.seit = null; }
-    }
-    function standortFehler(e) {
-      if (!lauf) return;
-      if (e && e.code === 1) {
-        anhalten(); uhrStellen();
-        lauf.hinweis = "Der Standort ist für die App nicht erlaubt. Das änderst du in den iPhone-Einstellungen unter Datenschutz, Ortungsdienste.";
-        kartenNeu();
-      } else lauf.fehlt = true;
-    }
-    function los() {
-      if (lauf && lauf.fertig) return;
-      const neu = !lauf;
-      if (neu) lauf = { roh: [], ms: 0, seit: null, hinweis: "", fehlt: false, fertig: null, start: new Date().toISOString() };
-      if (!STANDORT.an(position, standortFehler)) {
-        if (neu) lauf = null;
-        hinweis("Dieses Gerät kann den Standort nicht lesen."); kartenNeu(); return;
-      }
-      lauf.seit = Date.now(); lauf.hinweis = ""; uhrStellen(); kartenNeu();
-    }
-    function pausieren(grund) {
-      if (!lauf || !lauf.seit) return;
-      anhalten(); lauf.hinweis = grund || ""; uhrStellen(); kartenNeu();
-    }
-    // Läuft die App nicht mehr im Vordergrund, endet das Lesen des Standorts sofort.
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") pausieren("Pausiert, weil die App im Hintergrund war. Tippe auf Weiter, wenn es weitergeht."); });
-    function beenden() {
-      if (!lauf) return;
-      anhalten(); uhrStellen();
-      const punkte = B.vereinfachen(B.aufnahmeBereinigen(lauf.roh), 4);
-      if (punkte.length < 2 || B.laengeM(punkte) < 100) { lauf = null; hinweis("Zu wenig Strecke aufgezeichnet. Nichts wurde gespeichert."); kartenNeu(); return; }
-      lauf.fertig = { punkte, minuten: Math.max(1, Math.round(lauf.ms / 60000)) };
-      lauf.roh = [];
-      kartenNeu(); speichernBlatt();
-    }
-    function speichernBlatt() {
-      if (!lauf || !lauf.fertig) return;
-      const d = new Date(lauf.start);
-      const o = blatt("Runde speichern", `<div class="feld" style="margin-bottom:0"><label for="au-name">Name der Runde</label>
-        <input id="au-name" type="text" maxlength="${B.RUNDE_NAME_MAX}" value="Runde vom ${p2(d.getDate())}.${p2(d.getMonth() + 1)}."></div>
-        <p class="klein" style="margin:8px 0 0">${esc(kmText(B.laengeM(lauf.fertig.punkte)))} in ${lauf.fertig.minuten} Min. Die Runde bleibt auf diesem Gerät, bis du sie freigibst.</p>
-        ${FEHLERZEILE}
-        <div class="aktionen"><button type="button" class="btn btn-ghost" data-au-weg>Verwerfen</button><button type="button" class="btn btn-sun" data-au-ok>Speichern</button></div>`);
-      o.querySelector("[data-au-weg]").onclick = () => { lauf = null; o.remove(); kartenNeu(); };
-      o.querySelector("[data-au-ok]").onclick = () => {
-        const name = o.querySelector("#au-name").value.replace(/\s+/g, " ").trim().slice(0, B.RUNDE_NAME_MAX);
-        if (!name) { meldung(o, "Bitte gib der Runde einen Namen."); return; }
-        const liste = Array.isArray(S.aufnahmen) ? S.aufnahmen : [];
-        if (liste.length >= 30) { meldung(o, "Auf diesem Gerät liegen schon 30 Aufnahmen. Lösche erst eine."); return; }
-        S.aufnahmen = [{ id: neueKennung(), name, am: lauf.start, minuten: lauf.fertig.minuten, punkte: lauf.fertig.punkte, stadt: S.stadt }, ...liste];
-        sichern(); lauf = null; o.remove(); hinweis("Runde gespeichert. Sie liegt nur auf diesem Gerät."); kartenNeu();
-      };
-    }
-
-    // ----- Die Karte als einfache Zeichnung der Strecke, mit Einkehrorten -----
-    function abbilder(punkte, extra) {
-      const W = 300, H = 220, rand = 16, alle = punkte.concat(extra);
-      const la = alle.map((p) => p[0]), lo = alle.map((p) => p[1]);
-      const minLa = Math.min(...la), maxLa = Math.max(...la), minLo = Math.min(...lo), maxLo = Math.max(...lo);
-      const f = Math.cos(((minLa + maxLa) / 2) * Math.PI / 180);
-      const bx = Math.max((maxLo - minLo) * f, 1e-9), by = Math.max(maxLa - minLa, 1e-9);
-      const s = Math.min((W - 2 * rand) / bx, (H - 2 * rand) / by);
-      const ox = (W - bx * s) / 2, oy = (H - by * s) / 2;
-      return { W, H, xy: (p) => [Math.round((ox + (p[1] - minLo) * f * s) * 10) / 10, Math.round((oy + (maxLa - p[0]) * s) * 10) / 10] };
-    }
-    // marken: [{ id, name, lat, lon }], wahl: [Breite, Länge] oder null (die gewählte Stelle für einen neuen Einkehrort)
-    function kartenSvg(punkte, marken, wahl) {
-      const abb = abbilder(punkte, marken.map((m) => [m.lat, m.lon]));
-      const xy = punkte.map(abb.xy);
-      const m = marken.map((k) => { const q = abb.xy([k.lat, k.lon]); return `<rect data-einkehr-marke="${esc(k.id)}" x="${q[0] - 5}" y="${q[1] - 5}" width="10" height="10" rx="2" fill="#231F77"><title>${esc(k.name)}</title></rect>`; }).join("");
-      const w = wahl ? (() => { const q = abb.xy(wahl); return `<circle data-einkehr-wahl cx="${q[0]}" cy="${q[1]}" r="9" fill="none" stroke="#231F77" stroke-width="3"/>`; })() : "";
-      const html = `<svg data-aufz-svg viewBox="0 0 ${abb.W} ${abb.H}" role="img" aria-label="Strecke der Runde" style="width:100%;height:auto;background:var(--cream,#FFF6E1);border-radius:12px;touch-action:manipulation">
-        <polyline points="${xy.map((q) => q.join(",")).join(" ")}" fill="none" stroke="#1B8D5E" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="${xy[0][0]}" cy="${xy[0][1]}" r="5" fill="#1B8D5E"/>${m}${w}</svg>`;
-      return { html, abb };
-    }
-    function naechsterPunkt(abb, punkte, svgEl, cx, cy) {
-      const rc = svgEl.getBoundingClientRect(), x = (cx - rc.left) / (rc.width || 1) * abb.W, y = (cy - rc.top) / (rc.height || 1) * abb.H;
-      let best = 0, bd = Infinity;
-      punkte.forEach((p, i) => { const q = abb.xy(p), d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < bd) { bd = d; best = i; } });
-      return best;
-    }
-
-    // ----- Die Karte im Profil: aufzeichnen und die eigenen Aufnahmen -----
-    function zeichneKarte(k) {
-      const liste = typeof S !== "undefined" && Array.isArray(S.aufnahmen) ? S.aufnahmen : [];
-      let h = `<p class="caps" style="margin-bottom:2px">Runden aufzeichnen</p>`;
-      if (!lauf) {
-        h += `<p class="klein" style="margin:0 0 8px">Zeichne eine Gassirunde auf, während du sie gehst. ${esc(marke)} liest den Standort nur, solange die Aufzeichnung läuft und die App offen ist, nie im Hintergrund. Die Aufnahme bleibt auf diesem Gerät, bis du sie freigibst. Beim Freigeben fehlen die ersten und letzten ${B.KUERZEN_M} Meter.</p>
-          <button type="button" class="btn btn-sun" data-aufz-start style="width:100%;min-height:44px">Aufzeichnung starten</button>`;
-      } else if (lauf.fertig) {
-        h += `<p class="klein" style="margin:0 0 8px">Die Aufnahme ist beendet (${esc(kmText(B.laengeM(lauf.fertig.punkte)))}). Speichere sie oder verwirf sie.</p>
-          <div class="aktionen"><button type="button" class="btn btn-ghost" data-aufz-verwerfen>Verwerfen</button><button type="button" class="btn btn-sun" data-aufz-speichern>Speichern</button></div>`;
-      } else {
-        h += `<p style="margin:0;font-size:0.9375rem"><b>${lauf.seit ? "Aufzeichnung läuft" : "Pausiert"}</b></p>
-          <p class="klein" data-aufz-zeit style="margin:2px 0 8px">${esc(lageText())}</p>
-          ${lauf.hinweis ? `<p class="klein" role="status" data-aufz-hinweis style="margin:0 0 8px">${esc(lauf.hinweis)}</p>` : ""}
-          <div class="aktionen">${lauf.seit
-            ? `<button type="button" class="btn btn-ghost" data-aufz-pause>Pause</button>`
-            : `<button type="button" class="btn btn-ghost" data-aufz-weiter>Weiter</button>`}
-            <button type="button" class="btn btn-sun" data-aufz-ende>Beenden</button></div>`;
-      }
-      if (liste.length) {
-        h += `<div data-aufz-liste style="margin-top:12px"><p class="caps" style="margin-bottom:2px">Meine Aufnahmen</p>`;
-        for (const r of liste) {
-          h += `<div data-aufnahme="${esc(r.id)}" style="padding:8px 0;border-top:1px solid var(--edge)">
-            <b style="overflow-wrap:anywhere">${esc(r.name)}</b>
-            <p class="klein" style="margin:2px 0 6px">${esc(kmText(B.laengeM(r.punkte)))} · ${Number(r.minuten) || 1} Min · ${esc(tagKurz(r.am))} · ${r.geteilt ? "freigegeben" : "nur auf diesem Gerät"}</p>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="chip" data-aufnahme-ansehen="${esc(r.id)}" style="min-height:44px;margin:0">Ansehen</button>
-              ${r.geteilt
-                ? `<button type="button" class="chip" data-aufnahme-zurueck="${esc(r.id)}" style="min-height:44px;margin:0">Freigabe zurückziehen</button>`
-                : `<button type="button" class="chip" data-aufnahme-freigeben="${esc(r.id)}" style="min-height:44px;margin:0">Freigeben</button>`}
-              <button type="button" class="chip" data-aufnahme-loeschen="${esc(r.id)}" style="min-height:44px;margin:0">Löschen</button></div></div>`;
-        }
-        h += `</div>`;
-      }
-      k.innerHTML = h;
-    }
-    function ansehenBlatt(r) {
-      const o = blatt(r.name, `<div data-aufnahme-blatt>${kartenSvg(r.punkte, [], null).html}
-        <p class="klein" style="margin:8px 0 0">${esc(kmText(B.laengeM(r.punkte)))}. Der Punkt ist der Start. Das ist deine Aufnahme mit echtem Start und Ende, sie liegt nur auf diesem Gerät.</p>
-        <div class="aktionen"><button type="button" class="btn btn-ghost" data-au-zu>Schließen</button></div></div>`);
-      o.querySelector("[data-au-zu]").onclick = () => o.remove();
-    }
-    function freigebenBlatt(r) {
-      const kurz = B.freigabeKuerzen(r.punkte);
-      const stadt = r.stadt || S.stadt;
-      const innen = kurz.punkte
-        ? `<div class="feld" style="margin-bottom:0"><label for="au-fname">Name der Runde</label>
-            <input id="au-fname" type="text" maxlength="${B.RUNDE_NAME_MAX}" value="${esc(String(r.name).slice(0, B.RUNDE_NAME_MAX))}"></div>
-          <div style="margin-top:8px">${kartenSvg(kurz.punkte, [], null).html}</div>
-          <p class="klein" style="margin:8px 0 0">So sehen andere in ${esc(stadtAnzeige(stadt))} die Strecke. Die ersten und letzten ${B.KUERZEN_M} Meter fehlen: Dein echter Start und dein echtes Ende verlassen dein iPhone nicht. Dazu gehören nur der Name und diese Strecke, ohne dich, ohne Hund, ohne Uhrzeit. Andere können die Runde bewerten und Einkehrorte eintragen. Du kannst die Freigabe jederzeit zurückziehen.</p>
-          ${FEHLERZEILE}
-          <div class="aktionen"><button type="button" class="btn btn-ghost" data-au-zu>Abbrechen</button><button type="button" class="btn btn-sun" data-au-ok>Freigeben</button></div>`
-        : `<p class="klein" style="margin:0 0 8px">Diese Runde ist zu kurz zum Teilen: Nach dem Kürzen von je ${B.KUERZEN_M} Metern an Anfang und Ende bleiben weniger als ${B.TEILEN_MIN_M} Meter übrig.</p>
-          <div class="aktionen"><button type="button" class="btn btn-sun" data-au-zu>Schließen</button></div>`;
-      const o = blatt("Runde freigeben", innen);
-      o.querySelector("[data-au-zu]").onclick = () => o.remove();
-      const ok = o.querySelector("[data-au-ok]");
-      if (!ok) return;
-      ok.onclick = async () => {
-        ok.disabled = true; meldung(o, "");
-        try {
-          const kennung = await api.rundeTeilen(stadt, o.querySelector("#au-fname").value, r.punkte);
-          r.geteilt = kennung; sichern();
-          o.remove(); hinweis("Runde freigegeben."); kartenNeu();
-        } catch (e) { meldung(o, "Nicht freigegeben. " + fehlerText(e)); ok.disabled = false; }
-      };
-    }
-    async function zurueckziehen(r) {
-      try { await api.rundeZurueckziehen(r.geteilt); delete r.geteilt; sichern(); hinweis("Freigabe zurückgezogen. Die Runde liegt nur noch auf diesem Gerät."); }
-      catch (e) { hinweis("Nicht zurückgezogen. " + fehlerText(e)); return false; }
-      kartenNeu(); return true;
-    }
-    function karte() {
-      const k = el(`<section class="card" id="aufz-karte" data-aufz-karte style="padding:12px 16px;margin-top:13px" aria-label="Runden aufzeichnen"></section>`);
-      zeichneKarte(k); uhrStellen();
-      k.addEventListener("click", async (ev) => {
-        const t = ev.target.closest("button"); if (!t || t.disabled) return;
-        if (t.hasAttribute("data-aufz-start") || t.hasAttribute("data-aufz-weiter")) return los();
-        if (t.hasAttribute("data-aufz-pause")) return pausieren("");
-        if (t.hasAttribute("data-aufz-ende")) return beenden();
-        if (t.hasAttribute("data-aufz-speichern")) return speichernBlatt();
-        if (t.hasAttribute("data-aufz-verwerfen")) { lauf = null; return kartenNeu(); }
-        const id = t.getAttribute("data-aufnahme-ansehen") || t.getAttribute("data-aufnahme-freigeben") || t.getAttribute("data-aufnahme-zurueck") || t.getAttribute("data-aufnahme-loeschen");
-        const r = id && Array.isArray(S.aufnahmen) && S.aufnahmen.find((x) => x.id === id);
-        if (!r) return;
-        if (t.hasAttribute("data-aufnahme-ansehen")) return ansehenBlatt(r);
-        if (t.hasAttribute("data-aufnahme-freigeben")) return freigebenBlatt(r);
-        if (t.hasAttribute("data-aufnahme-zurueck")) { t.disabled = true; await zurueckziehen(r); return; }
-        if (typeof confirm === "function" && !confirm(`Die Aufnahme „${r.name}“ von diesem Gerät löschen?${r.geteilt ? " Die Freigabe wird dabei zurückgezogen." : ""}`)) return;
-        t.disabled = true;
-        if (r.geteilt && !(await zurueckziehen(r))) return;
-        S.aufnahmen = S.aufnahmen.filter((x) => x.id !== r.id);
-        if (!S.aufnahmen.length) delete S.aufnahmen;
-        sichern(); hinweis("Aufnahme gelöscht."); kartenNeu();
-      });
-      return k;
-    }
-
-    // ----- Melden und Sperren fremder Beiträge -----
-    function meldenBlatt(art, iid, wasIstDas, danach) {
-      const o = blatt("Melden", `
-        <p class="klein" style="margin:0 0 8px">Was ist mit ${esc(wasIstDas)}? Die Meldung sieht nur das ${esc(marke)}-Team, die Person erfährt nichts davon. Der Beitrag ist für dich sofort weg.</p>
-        <div role="radiogroup" aria-label="Grund der Meldung">${GRUENDE.map(([w, t], i) =>
-          `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="au-grund" value="${w}"${i === 0 ? " checked" : ""}><span>${esc(t)}</span></label>`).join("")}</div>
-        <textarea id="au-mtext" maxlength="1000" placeholder="Was ist passiert? (freiwillig)" aria-label="Was ist passiert, freiwillig" style="width:100%;height:80px;margin-top:6px;font-size:1rem"></textarea>
-        <label class="klein" style="display:flex;gap:9px;align-items:flex-start;margin:10px 0 0;cursor:pointer"><input type="checkbox" id="au-sperren" style="margin-top:3px;flex:none"><span>Auch die Person sperren, die das eingetragen hat. Ihr seht dann nichts mehr voneinander: keine Runden, Bewertungen, Einkehrorte und keine Chats.</span></label>
-        ${FEHLERZEILE}
-        <div class="aktionen"><button type="button" class="btn btn-ghost" data-au-zu>Abbrechen</button><button type="button" class="btn btn-sun" data-au-ok>Melden</button></div>`);
-      o.querySelector("[data-au-zu]").onclick = () => o.remove();
-      const ok = o.querySelector("[data-au-ok]");
-      ok.onclick = async () => {
-        ok.disabled = true; meldung(o, "");
-        try {
-          await api.inhaltMelden(art, iid, o.querySelector('input[name="au-grund"]:checked').value, o.querySelector("#au-mtext").value);
-        } catch (e) { meldung(o, "Nicht gemeldet. " + fehlerText(e)); ok.disabled = false; return; }
-        let satz = "Gemeldet. Der Beitrag ist für dich weg.";
-        if (o.querySelector("#au-sperren").checked) {
-          try { satz = (await api.autorSperren(art, iid)) ? "Gemeldet und gesperrt. Aufheben kannst du das im Profil unter Konto, Blockiert." : "Gemeldet. Die Person ließ sich nicht sperren."; }
-          catch (e) { satz = "Gemeldet, aber nicht gesperrt. " + fehlerText(e); }
-        }
-        o.remove(); hinweis(satz); if (danach) danach();
-      };
-    }
-
-    // ----- Der Abschnitt in der Community, unter Runden -----
-    const bewertungsText = (r) => (r.durchschnitt !== null
-      ? `${r.durchschnitt.toFixed(1).replace(".", ",")} von 5 Sternen · ${r.anzahl} Bewertungen`
-      : r.anzahl ? "Noch wenig bewertet" : "Noch nicht bewertet");
-    function sektion(stadt, anzeige) {
-      const sek = el(`<section data-geteilte style="margin-bottom:13px" hidden><h2 class="caps">Runden von Nachbarn in ${esc(anzeige)}</h2>
-        <p class="klein" style="margin:3px 0 0">Von Nutzern aufgezeichnet und freigegeben, von ${esc(marke)} nicht geprüft. Schilder vor Ort gelten. Ein Durchschnitt der Sterne erscheint erst ab ${B.BEWERTUNG_MIN} Bewertungen.</p>
-        <div data-geteilte-liste style="margin-top:9px"><p class="klein">Wird geladen …</p></div></section>`);
-      const box = sek.querySelector("[data-geteilte-liste]");
-      const offen = new Set();
-      async function laden() {
-        let r;
-        try { r = await api.geteilteRunden(stadt); }
-        catch (e) { sek.hidden = false; box.innerHTML = ruhig("data-geteilte-fehler"); ruhigNochmal(box, () => { box.innerHTML = `<p class="klein">Wird geladen …</p>`; laden(); }); return; }
-        if (!r.funktion) { sek.hidden = true; box.innerHTML = ""; return; }
-        sek.hidden = false;
-        box.innerHTML = "";
-        if (!r.liste.length) { box.appendChild(el(`<div class="card" data-geteilte-leer style="padding:14px"><p class="disp" style="margin:0;font-size:1rem">Noch keine Runden von Nachbarn.</p>
-          <p class="klein" style="margin:5px 0 0">Wer eine Runde aufzeichnet und freigibt, erscheint hier. ${esc(marke)} erfindet keine.</p></div>`)); return; }
-        for (const x of r.liste) box.appendChild(rundenKarte(x, offen, laden));
-      }
-      laden();
-      return sek;
-    }
-    function rundenKarte(r, offen, neuLaden) {
-      const c = el(`<article class="card" data-geteilte-runde="${esc(r.id)}" style="padding:14px;margin-bottom:9px">
-        <p class="disp" style="margin:0;font-size:1rem">${esc(r.name)}</p>
-        <p class="klein" style="margin:2px 0 0;font-size:0.75rem">${esc(kmText(B.laengeM(r.punkte)))} · freigegeben am ${esc(tagKurz(r.angelegt))}${r.meine ? " · deine Runde" : ""}</p>
-        <p class="klein" data-bewertung style="margin:4px 0 0">${esc(bewertungsText(r))}</p>
-        <details class="auf" data-geteilte-mehr ${offen.has(r.id) ? "open" : ""} style="margin-top:8px"><summary>Strecke, Bewertungen und Einkehr</summary><div data-geteilte-inhalt style="padding:6px 0 4px"></div></details>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">${r.meine
-          ? `<button type="button" class="chip" data-geteilte-zurueck style="min-height:44px;margin:0">Freigabe zurückziehen</button>`
-          : `<button type="button" class="chip" data-geteilte-melden style="min-height:44px;margin:0">Runde melden</button>`}</div>
-      </article>`);
-      const mehr = c.querySelector("[data-geteilte-mehr]"), inh = c.querySelector("[data-geteilte-inhalt]");
-      let eink = null, bew = null, fehler = "", formular = false, wahl = null, sterne = r.meineSterne || 0, laeuft = false, abb = null;
-      const entwurf = { name: "", art: "biergarten", hinweis: "", satz: "" };
-      const zeichnen = () => {
-        const marken = (eink || []).map((k) => ({ id: k.id, name: k.name, lat: k.lat, lon: k.lon }));
-        const kt = kartenSvg(r.punkte, marken, formular && wahl !== null ? r.punkte[wahl] : null);
-        abb = kt.abb;
-        let h = kt.html + `<p class="caps" style="margin:12px 0 3px">Einkehr an der Strecke</p>
-          <p class="klein" style="margin:0 0 6px">Von Nutzern eingetragen, nicht geprüft. Ob Hunde willkommen sind, steht im Hinweis des Nutzers.</p>`;
-        if (!eink) h += `<p class="klein">Wird geladen …</p>`;
-        else if (!eink.length) h += `<p class="klein" data-einkehr-leer>Noch kein Einkehrort eingetragen.</p>`;
-        else for (const k of eink) {
-          h += `<div data-einkehr="${esc(k.id)}" style="padding:6px 0;border-top:1px solid var(--edge)">
-            <b>${esc(k.name)}</b> · ${esc(ARTEN[k.art] || "Sonstiges")}${k.hinweis ? `<br><span class="klein">${esc(k.hinweis)}</span>` : ""}
-            <div style="margin-top:4px">${k.meine
-              ? `<button type="button" class="chip" data-einkehr-weg="${esc(k.id)}" style="min-height:44px;margin:0">Entfernen</button>`
-              : `<button type="button" class="chip" data-einkehr-melden="${esc(k.id)}" style="min-height:44px;margin:0">Melden</button>`}</div></div>`;
-        }
-        if (formular) {
-          h += `<form data-einkehr-form style="margin-top:8px">
-            <input data-einkehr-name type="text" maxlength="${B.EINKEHR_NAME_MAX}" placeholder="Name des Ortes" aria-label="Name des Ortes" value="${esc(entwurf.name)}"
-              style="width:100%;box-sizing:border-box;min-height:44px;font:inherit;border-radius:12px;border:1px solid var(--edge);padding:0 10px">
-            <select data-einkehr-art aria-label="Art des Ortes" style="width:100%;box-sizing:border-box;min-height:44px;font:inherit;border-radius:12px;border:1px solid var(--edge);padding:0 8px;margin-top:6px">
-              ${B.EINKEHR_ARTEN.map((a) => `<option value="${a}"${entwurf.art === a ? " selected" : ""}>${esc(ARTEN[a])}</option>`).join("")}</select>
-            <input data-einkehr-hinweis type="text" maxlength="${B.EINKEHR_HINWEIS_MAX}" placeholder="Hinweis, zum Beispiel: Hunde willkommen im Garten" aria-label="Hinweis" value="${esc(entwurf.hinweis)}"
-              style="width:100%;box-sizing:border-box;min-height:44px;font:inherit;border-radius:12px;border:1px solid var(--edge);padding:0 10px;margin-top:6px">
-            <p class="klein" data-einkehr-stelle style="margin:6px 0 0">${wahl === null ? "Tippe oben auf der Karte auf die Stelle der Strecke, an der der Ort liegt." : "Stelle gewählt. Tippe woanders hin, um sie zu ändern."}</p>
-            <div style="display:flex;gap:8px;margin-top:8px"><button type="submit" class="btn btn-sun" data-einkehr-senden style="min-height:44px" ${laeuft ? "disabled" : ""}>Eintragen</button>
-              <button type="button" class="btn btn-ghost" data-einkehr-abbrechen style="min-height:44px">Abbrechen</button></div></form>`;
-        } else if (eink && eink.filter((k) => k.meine).length < B.EINKEHR_MAX) h += `<button type="button" class="btn btn-ghost" data-einkehr-neu style="width:100%;margin-top:8px;min-height:44px">Einkehrort eintragen</button>`;
-        h += `<p class="caps" style="margin:14px 0 3px">Bewertungen</p>`;
-        if (r.meine) h += `<p class="klein" data-bewertung-eigene>Das ist deine Runde. Bewerten können sie nur andere.</p>`;
-        else {
-          h += `<div data-bewerten><div role="group" aria-label="Sterne" style="display:flex;gap:6px;flex-wrap:wrap">${[1, 2, 3, 4, 5].map((n) =>
-            `<button type="button" class="chip ${sterne === n ? "chip-on" : ""}" data-sterne="${n}" aria-pressed="${sterne === n}" aria-label="${n} ${n === 1 ? "Stern" : "Sterne"}" style="min-height:44px;margin:0">${n} ${n === 1 ? "Stern" : "Sterne"}</button>`).join("")}</div>
-            <textarea data-bewertung-satz maxlength="${B.SATZ_MAX}" rows="2" placeholder="Ein Satz dazu (freiwillig)" aria-label="Ein Satz zur Runde, freiwillig"
-              style="width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge);margin-top:6px">${esc(entwurf.satz)}</textarea>
-            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn btn-sun" data-bewertung-senden style="min-height:44px" ${laeuft ? "disabled" : ""}>${r.meineSterne ? "Bewertung ändern" : "Bewerten"}</button>
-              ${r.meineSterne ? `<button type="button" class="btn btn-ghost" data-bewertung-weg style="min-height:44px">Meine Bewertung zurückziehen</button>` : ""}</div></div>`;
-        }
-        if (bew && bew.length) {
-          for (const b of bew) h += `<div data-bew="${esc(b.id)}" style="padding:6px 0;border-top:1px solid var(--edge)"><b>${b.sterne} von 5 Sternen</b>${b.meine ? " · deine Bewertung" : ""}<br>${esc(b.satz)}
-            ${b.meine ? "" : `<div style="margin-top:4px"><button type="button" class="chip" data-bew-melden="${esc(b.id)}" style="min-height:44px;margin:0">Melden</button></div>`}</div>`;
-        }
-        if (fehler) h += `<p class="fehler" role="alert" data-geteilte-fehler style="margin:8px 0 0">${esc(fehler)}</p>`;
-        inh.innerHTML = h;
-      };
-      async function laden() {
-        try { [eink, bew] = await Promise.all([api.einkehrLesen(r.id), api.bewertungen(r.id)]); fehler = ""; }
-        catch (e) { eink = eink || []; bew = bew || []; fehler = fehlerText(e); }
-        zeichnen();
-      }
-      mehr.addEventListener("toggle", () => {
-        if (mehr.open) { offen.add(r.id); if (!eink) { zeichnen(); laden(); } } else offen.delete(r.id);
-      });
-      if (mehr.open) { zeichnen(); laden(); }
-      const tun = async (f, ok) => {
-        if (laeuft) return false;
-        laeuft = true; fehler = ""; zeichnen();
-        try { await f(); laeuft = false; if (ok) hinweis(ok); return true; }
-        catch (e) { laeuft = false; fehler = fehlerText(e); zeichnen(); return false; }
-      };
-      inh.addEventListener("input", (ev) => {
-        if (ev.target.closest("[data-einkehr-name]")) entwurf.name = ev.target.value;
-        else if (ev.target.closest("[data-einkehr-hinweis]")) entwurf.hinweis = ev.target.value;
-        else if (ev.target.closest("[data-bewertung-satz]")) entwurf.satz = ev.target.value;
-      });
-      inh.addEventListener("change", (ev) => { if (ev.target.closest("[data-einkehr-art]")) entwurf.art = ev.target.value; });
-      inh.addEventListener("click", async (ev) => {
-        const svgEl = ev.target.closest("[data-aufz-svg]");
-        if (svgEl) { if (formular && abb) { wahl = naechsterPunkt(abb, r.punkte, svgEl, ev.clientX, ev.clientY); zeichnen(); } return; }
-        const t = ev.target.closest("button"); if (!t || t.disabled) return;
-        if (t.hasAttribute("data-sterne")) { sterne = Number(t.getAttribute("data-sterne")); zeichnen(); }
-        else if (t.hasAttribute("data-bewertung-senden")) {
-          if (!sterne) { fehler = "Bitte wähl 1 bis 5 Sterne."; zeichnen(); return; }
-          if (await tun(() => api.bewerten(r.id, sterne, entwurf.satz), "Bewertung gespeichert.")) neuLaden();
-        } else if (t.hasAttribute("data-bewertung-weg")) {
-          if (await tun(() => api.bewertungZurueckziehen(r.id), "Bewertung zurückgezogen.")) neuLaden();
-        } else if (t.hasAttribute("data-einkehr-neu")) { formular = true; wahl = null; fehler = ""; zeichnen(); }
-        else if (t.hasAttribute("data-einkehr-abbrechen")) { formular = false; fehler = ""; zeichnen(); }
-        else if (t.hasAttribute("data-einkehr-weg")) { if (await tun(() => api.einkehrZurueckziehen(t.getAttribute("data-einkehr-weg")), "Einkehrort entfernt.")) laden(); }
-        else if (t.hasAttribute("data-einkehr-melden")) meldenBlatt("einkehr", t.getAttribute("data-einkehr-melden"), "diesem Einkehrort", laden);
-        else if (t.hasAttribute("data-bew-melden")) meldenBlatt("bewertung", t.getAttribute("data-bew-melden"), "dieser Bewertung", neuLaden);
-      });
-      inh.addEventListener("submit", async (ev) => {
-        const f = ev.target.closest("[data-einkehr-form]"); if (!f) return;
-        ev.preventDefault();
-        if (wahl === null) { fehler = "Bitte tippe auf der Karte auf die Stelle der Strecke."; zeichnen(); return; }
-        const p = r.punkte[wahl];
-        if (await tun(() => api.einkehrEintragen(r.id, entwurf.name, entwurf.art, entwurf.hinweis, p[0], p[1]), "Einkehrort eingetragen.")) {
-          formular = false; wahl = null; entwurf.name = ""; entwurf.hinweis = ""; laden();
-        }
-      });
-      c.querySelector("[data-geteilte-melden]")?.addEventListener("click", () => meldenBlatt("runde", r.id, "dieser Runde", neuLaden));
-      const zu = c.querySelector("[data-geteilte-zurueck]");
-      if (zu) zu.addEventListener("click", async () => {
-        if (typeof confirm === "function" && !confirm(`Die Freigabe von „${r.name}“ zurückziehen? Bewertungen und Einkehrorte dazu verschwinden.`)) return;
-        zu.disabled = true;
-        try { await api.rundeZurueckziehen(r.id); if (Array.isArray(S.aufnahmen)) { const a = S.aufnahmen.find((x) => x.geteilt === r.id); if (a) { delete a.geteilt; sichern(); } } hinweis("Freigabe zurückgezogen."); neuLaden(); }
-        catch (e) { zu.disabled = false; hinweis("Nicht zurückgezogen. " + fehlerText(e)); }
-      });
-      return c;
-    }
-    return { aktiv, karte, sektion };
-  })();
-
-  window.ROODLE_KONTO = { uhr: UHR, karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hundeChat: CHAT, hunde: HUNDE, orte: ORTE, spontan: SPONTAN, dogwalker: DWK, runden: RUNDEN, aufzeichnen: AUFZ };
+  window.ROODLE_KONTO = { uhr: UHR, karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hunde: HUNDE, orte: ORTE, runden: RUNDEN };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.

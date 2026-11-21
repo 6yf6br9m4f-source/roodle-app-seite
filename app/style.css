@@ -12,6 +12,15 @@
   font-weight: 700 800;
   font-display: swap;
 }
+/* Markenschrift League Spartan, nur fett (SIL OFL 1.1, SCHRIFT-LIZENZ.md). Eigene Datei, nie von einem Schriftdienst.
+   Der Browser holt die Datei erst, wenn ein Element die Familie trägt; das tun nur die Regeln unter html.markenschrift
+   (Schalter MARKENSCHRIFT in app.js). Fehlt die Datei, bleibt Nunito stehen. */
+@font-face {
+  font-family: "League Spartan";
+  src: url("assets/fonts/league-spartan-700.woff2") format("woff2");
+  font-weight: 700 800;
+  font-display: swap;
+}
 :root{
   /* Markenfarben seit 24.10.2026 (Felix: „roodle farben redesign … die main-farben ändern“, Icon Nr. 6, Farben vom Screenshot):
      Grün #1B8D5E und Blau-Violett #231F77. Grün trägt Text nur als --sun-strong (#167A51, mit Weiß 5,3:1), weil #1B8D5E mit
@@ -393,6 +402,17 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 .paarfotos > * + *{ margin-left:-16px; }
 .grund{ text-align:left; background:var(--meadow-tint); border-radius:14px; padding:10px 12px; margin:10px 0 0; }
 .grund li{ font-size:0.8125rem; margin:3px 0; }
+/* Match-Fenster auf das Nötige (Laura, 14.11.2026): vier Angaben als ruhige Liste, der Rest hinter „Mehr zu …“.
+   Bei Standard-Schrift passt es auf das kleinste iPhone ohne Scrollen; mit großer Schrift darf es scrollen. */
+.ovl.mitte .sheet.match{ padding:16px 16px 20px; }
+.sheet.match .paarfotos img, .sheet.match .paarfotos .fotoleer{ width:56px; height:56px; }
+.match-fakten{ text-align:left; margin:10px 0 0; padding:0; }
+.match-fakten > div{ display:flex; gap:10px; padding:5px 0; border-top:1px solid var(--edge); font-size:0.875rem; }
+.match-fakten > div:first-child{ border-top:0; }
+.match-fakten dt{ flex:none; width:6.5em; color:var(--ink2); }
+.match-fakten dd{ margin:0; min-width:0; color:var(--ink); }
+.match-mehr{ text-align:left; margin:8px 0 0; }
+.match-mehr > summary{ cursor:pointer; padding:12px 0; line-height:1.25; font-size:0.875rem; font-weight:600; color:var(--ink); }
 
 /* Chat */
 .blase{ max-width:78%; padding:9px 13px; border-radius:18px; font-size:0.875rem; margin:6px 0; word-break:break-word; }
@@ -457,8 +477,9 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 @media (prefers-reduced-motion: reduce){ .livepunkt{ animation:none } .swipe{ transition:none } }
 
 /* Community-Umschalter (16.10.2026, Felix: Umschalten statt Scrollen). Drei Reiter in einer
-   Leiste ganz oben auf der Seite, bewusst NICHT klebend: ein klebender Streifen deckte beim
-   Scrollen die Oberkante der Karte samt Knöpfen zu. Der gewählte trägt die Sonnenfarbe, die
+   Leiste ganz oben auf der Seite. Anfangs bewusst nicht klebend (ein klebender Streifen deckte die
+   Oberkante der Karte zu); seit 19.11.2026 klebt die volle Leiste doch (data-fest, unten, Laura 14.11.),
+   weil sie nur noch beim Scrollen über die Karte liegt, nie im Ruhezustand. Der gewählte trägt die Sonnenfarbe, die
    anderen bleiben still. Der Punkt am Reiter „Spontan" ist derselbe ruhige Punkt wie im Streifen. */
 .reiter{ display:flex; gap:4px; padding:6px 0 8px; margin:0 0 6px; }
 /* Die Breite richtet sich nach dem Wort (flex-basis auto, kein min-width:0): „Anlaufstellen" ist das längste und
@@ -512,6 +533,16 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
   border:1px solid rgba(47,47,47,.16); display:inline-grid; place-items:center; font-size:0.75rem;
   font-weight:800; line-height:1; }
 .reiter button[aria-selected="true"] .rzahl{ background:var(--surface); color:var(--sun-deep); }
+/* Community-Kategorien bleiben oben stehen (Laura, 14.11.2026). Nur die volle Leiste der Community trägt data-fest: die Fassung
+   mit Konto (1.1) und die mit Gegenüber. Die schlanke Fassung ohne Konto (Runden und Anlaufstellen) bleibt im Fluss wie bisher.
+   Die Seite scrollt im Fenster, darum haftet die Leiste am oberen Fensterrand unter der sicheren Zone des iPhones. Der Hintergrund
+   deckt bis an die Seitenränder (gleiche Breite des Innenraums wie vorher), damit nichts durchscheint; den feinen Rand gibt es erst,
+   wenn darunter Inhalt liegt (data-klebt, gesetzt in app.js). Unter der Navigation (40) und jedem Blatt (50). */
+.reiter[data-fest]{ position:sticky; top:env(safe-area-inset-top, 0px); z-index:30; background:var(--cream);
+  box-sizing:border-box; max-width:none; margin-left:-16px; margin-right:-16px; padding-left:16px; padding-right:16px; }
+.reiter[data-fest][data-klebt]{ box-shadow:0 1px 0 var(--edge); }
+/* Ein Feld, das per Tastatur den Fokus bekommt, landet nicht hinter der klebenden Leiste. */
+html:has(.reiter[data-fest]){ scroll-padding-top:calc(64px + env(safe-area-inset-top, 0px)); }
 
 /* Profil */
 /* Deck-Vorschau im Profil: dieselbe Foto-Karte wie im Deck, nur fest und nicht wischbar. */
@@ -757,7 +788,18 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
    bekommt über Innenabstand mit gleich großem negativem Rand ein Tippziel von etwa 44 px, ohne dass die Zeile wandert. */
 [data-highlights] .klein{ font-size:0.8125rem; line-height:1.5; color:#55524A; }
 [data-highlights] a[data-highlight-quelle]{ display:inline-block; text-decoration:underline;
-  padding:12px 4px; margin:-12px -4px; }
+  padding:12px 4px; margin:-12px -4px; max-width:100%; overflow-wrap:anywhere; }
+/* 15.11.2026: Als inline-block nahm der Link die Breite seines längsten Wortes an („Seenotrettungskreuzer“ am Isarufer-Weg),
+   break-word zählt dabei nicht mit. Bei 200 % Systemschrift ragte er aus der Rundenkarte. anywhere bricht auch dort um. */
+
+/* ===== Markenschrift (Laura, 14.11.2026; Schalter MARKENSCHRIFT in app.js, Lizenz in SCHRIFT-LIZENZ.md) =====
+   Jede Regel hängt an html.markenschrift. Ohne die Klasse (Schalter aus, Version 1.0) gilt nichts von hier, und der
+   Browser lädt die Datei nicht. Nur fett: Wortmarke, Überschriften, Namen in der Chatliste und Knöpfe. Fließtext bleibt
+   in der Systemschrift. Rückfall ist jeweils die bisherige Schrift, Größen und Abstände bleiben. */
+html.markenschrift .disp, html.markenschrift .claim, html.markenschrift .chatzeile .zname{
+  font-family:"League Spartan","Nunito","Trebuchet MS",Avenir,"Segoe UI",sans-serif; }
+html.markenschrift .btn{
+  font-family:"League Spartan",-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif; }
 
 /* ===== Sicht neu (Roadmap roodle, Funde 6 und 26 der Zugänglichkeit; Schalter SICHT_NEU in app.js) =====
    Jede Regel hängt an html.sicht-neu. Ohne die Klasse (Schalter aus, heute) gilt nichts von hier, die Ansicht bleibt wie bisher.

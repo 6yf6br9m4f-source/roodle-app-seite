@@ -1,23 +1,25 @@
-/* staedte.js - das Städte-Register.
+/* staedte.js: das Städte-Register.
  *
  * Synchron eingebunden (vor app.js), weil das Onboarding die Viertel-Liste beim
  * ERSTEN Render braucht. Deshalb steht hier nur, was klein ist: Name, Viertel,
- * Zonen und die Luftlinien-Tabelle. Alles Große - die Gassirunden mit ihrer
- * Geometrie, die Beispiel-Profile, die eingebackene Karte - liegt pro Stadt in
+ * Zonen und die Luftlinien-Tabelle. Alles Große (die Gassirunden mit ihrer
+ * Geometrie, die Beispiel-Profile, die eingebackene Karte) liegt pro Stadt in
  * eigenen Dateien und wird erst geholt, wenn die Stadt wirklich gewählt ist.
  *
  * viertelXY ist KEIN Koordinatensystem, sondern eine grobe Kilometer-Tabelle
  * relativ zum ersten Viertel der jeweiligen Stadt. Daraus entstehen die „ca. X km"
- * zwischen zwei Vierteln - Luftlinie, nie eine gemessene Strecke.
+ * zwischen zwei Vierteln: Luftlinie, nie eine gemessene Strecke.
  *
  * WOHER DIE DATEN KOMMEN:
  *   · München ist von Hand kuratiert (die Viertel, die Menschen hier sagen) und
- *     bleibt es - die generierte Liste kennt Glockenbach und Neuhausen nicht, und
+ *     bleibt es. Die generierte Liste kennt Glockenbach und Neuhausen nicht, und
  *     bestehende Profile dürfen ihr Viertel nicht verlieren.
  *   · Alle anderen Städte kommen aus OpenStreetMap (place=suburb), erzeugt von
  *     scripts/stadt-bauen.mjs: die zwölf dem Stadtmittelpunkt nächstgelegenen
- *     Stadtteile, Entfernungen aus den echten Koordinaten GERECHNET.
- *   Nicht generiert werden Ortshinweise zu Gassirunden - die sind recherchiertes
+ *     Stadtteile, Entfernungen aus den echten Koordinaten GERECHNET. Gewerbe- und
+ *     Industriegebiete, Häfen und Gewerbeparks zählen nicht als Viertel
+ *     (scripts/stadtdaten-saeubern.mjs, istWohnviertel).
+ *   Nicht generiert werden Ortshinweise zu Gassirunden. Die sind recherchiertes
  *   Ortswissen und lassen sich nicht ableiten. Wo keiner belegt ist, steht keiner.
  *
  * NICHT VON HAND ÄNDERN: neu erzeugen mit
@@ -3909,7 +3911,6 @@ window.STAEDTE = {
    "Westerberg",
    "Fledder",
    "Sonnenhügel",
-   "Hafen",
    "Nahne"
   ],
   "zone": {
@@ -3923,7 +3924,6 @@ window.STAEDTE = {
    "Westerberg": "west",
    "Fledder": "ost",
    "Sonnenhügel": "nord",
-   "Hafen": "nord",
    "Nahne": "sued"
   },
   "viertelXY": {
@@ -3966,10 +3966,6 @@ window.STAEDTE = {
    "Sonnenhügel": [
     0.3,
     2.2
-   ],
-   "Hafen": [
-    -1.5,
-    2.5
    ],
    "Nahne": [
     1.2,
@@ -4463,7 +4459,6 @@ window.STAEDTE = {
    "Dreikönigenviertel",
    "Hammfeld",
    "Furth-Süd",
-   "Hafen",
    "Stadionviertel",
    "Furth-Mitte",
    "Gnadental",
@@ -4477,7 +4472,6 @@ window.STAEDTE = {
    "Dreikönigenviertel": "zentrum",
    "Hammfeld": "zentrum",
    "Furth-Süd": "zentrum",
-   "Hafen": "nord",
    "Stadionviertel": "west",
    "Furth-Mitte": "west",
    "Gnadental": "ost",
@@ -4502,10 +4496,6 @@ window.STAEDTE = {
    "Furth-Süd": [
     -0.6,
     1
-   ],
-   "Hafen": [
-    1,
-    1.3
    ],
    "Stadionviertel": [
     -1.2,
@@ -5579,7 +5569,6 @@ window.STAEDTE = {
    "Lehe",
    "Geestemünde",
    "Schiffdorferdamm",
-   "Fischereihafen",
    "Surheide",
    "Leherheide",
    "Wulsdorf",
@@ -5590,7 +5579,6 @@ window.STAEDTE = {
    "Lehe": "zentrum",
    "Geestemünde": "zentrum",
    "Schiffdorferdamm": "ost",
-   "Fischereihafen": "sued",
    "Surheide": "ost",
    "Leherheide": "nord",
    "Wulsdorf": "sued",
@@ -5612,10 +5600,6 @@ window.STAEDTE = {
    "Schiffdorferdamm": [
     3.7,
     -1.9
-   ],
-   "Fischereihafen": [
-    0.4,
-    -3.5
    ],
    "Surheide": [
     3.9,
@@ -5826,14 +5810,12 @@ window.STAEDTE = {
    "Betzingen",
    "Sondelfingen",
    "Orschel-Hagen",
-   "Industriegebiet West",
    "Ohmenhausen"
   ],
   "zone": {
    "Betzingen": "west",
    "Sondelfingen": "nord",
    "Orschel-Hagen": "nord",
-   "Industriegebiet West": "west",
    "Ohmenhausen": "west"
   },
   "viertelXY": {
@@ -5848,10 +5830,6 @@ window.STAEDTE = {
    "Orschel-Hagen": [
     2.3,
     2.1
-   ],
-   "Industriegebiet West": [
-    -1.5,
-    -0.8
    ],
    "Ohmenhausen": [
     -2.9,
@@ -6790,10 +6768,8 @@ window.STAEDTE = {
    "Fischerrück",
    "Uni-Wohnstadt",
    "Morlautern",
-   "PRE-Park",
    "Bännjerrück",
    "Erzhütten",
-   "Gewerbegebiet West",
    "Vogelweh"
   ],
   "zone": {
@@ -6804,10 +6780,8 @@ window.STAEDTE = {
    "Fischerrück": "west",
    "Uni-Wohnstadt": "west",
    "Morlautern": "nord",
-   "PRE-Park": "ost",
    "Bännjerrück": "west",
    "Erzhütten": "west",
-   "Gewerbegebiet West": "west",
    "Vogelweh": "west"
   },
   "viertelXY": {
@@ -6839,10 +6813,6 @@ window.STAEDTE = {
     0.4,
     4.4
    ],
-   "PRE-Park": [
-    3.4,
-    2.8
-   ],
    "Bännjerrück": [
     -2.2,
     0.3
@@ -6850,10 +6820,6 @@ window.STAEDTE = {
    "Erzhütten": [
     -2,
     3.2
-   ],
-   "Gewerbegebiet West": [
-    -2.7,
-    1.5
    ],
    "Vogelweh": [
     -3.3,

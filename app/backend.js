@@ -34,19 +34,6 @@
   const CHECKIN_HUNDE_MAX = 5;
   const GEFAHR_ARTEN = ["giftkoeder", "scherben", "weidetiere_wild", "blaualgen", "sonstiges"];
   const GEFAHR_TAGE = 14, GEFAHR_STELLE_MAX = 60, GEFAHR_TEXT_MAX = 140;
-  // Spontan und Treffs (schema-015, hinter SPONTAN_KONTO_SICHTBAR in app.js): nur eine Gassirunde der eigenen Stadt und ein Zeitfenster heute.
-  const SPONTAN_ARTEN = ["spontan", "treff"];
-  const SPONTAN_ORT = /^runde:[a-z0-9-]{2,60}$/;
-  // Dogwalker mit Konto (schema-016, hinter DOGWALKER_KONTO_SICHTBAR in app.js): Grenzen wie in der Tabelle dw_profil.
-  const DW_NAME_MAX = 30, DW_BIO_MAX = 200;
-  const DW_TAGE = ["mo", "di", "mi", "do", "fr", "sa", "so"];
-  const DW_ZEITEN = ["frueh", "vormittag", "mittag", "nachmittag", "abend", "flexibel"];
-  // Heutiger Tag (JJJJ-MM-TT) und Minute seit Mitternacht in Deutschland, wie der Server sie rechnet.
-  function berlinJetzt(ms) {
-    const t = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-      .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-    return { tag: `${t.year}-${t.month}-${t.day}`, minute: Number(t.hour) * 60 + Number(t.minute) };
-  }
   // Eigene Gassirunden (schema-013, hinter EIGENE_RUNDEN_SICHTBAR in app.js): nur Name und Strecke, Grenzen wie in der Tabelle.
   const RUNDE_NAME_MAX = 60, RUNDE_PUNKTE_MAX = 400, RUNDEN_MAX = 30;
   // Die Strecke als Liste von [Breite, Länge]: nur endliche Zahlen im Erdbereich, auf fünf Nachkommastellen gerundet (etwa ein
@@ -61,86 +48,6 @@
     return l.map((p) => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]);
   }
 
-  // ---------- Gassirunden aufzeichnen, freigeben, bewerten; Einkehrorte (schema-014, hinter AUFZEICHNEN_SICHTBAR in app.js) ----------
-  // Grenzen wie in backend/schema-014-geteilte-runden.sql; eine Prüfung vergleicht sie.
-  const BEWERTUNG_MIN = 3, SATZ_MAX = 280, GETEILTE_MAX = 20, EINKEHR_NAME_MAX = 60, EINKEHR_HINWEIS_MAX = 140, EINKEHR_MAX = 5;
-  const EINKEHR_ARTEN = ["biergarten", "cafe", "hundewasser", "kiosk", "restaurant", "sonstiges"];
-  // Beim Freigeben fallen Anfang und Ende der Strecke weg: Alles, was weniger als 200 Meter (Luftlinie) vom echten Start oder vom echten Ende
-  // liegt. Der Puffer von 10 Metern deckt das Runden auf fünf Nachkommastellen ab. Bleibt weniger als 300 Meter übrig, wird nicht geteilt.
-  const KUERZEN_M = 200, KUERZEN_PUFFER_M = 10, TEILEN_MIN_M = 300;
-  // Aufnahme: Messpunkte mit Genauigkeit über 40 Meter und Sprünge über 12 Meter pro Sekunde (schneller läuft kein Hund mit) zählen nicht.
-  const AUFNAHME_GENAU_M = 40, AUFNAHME_TEMPO_MS = 12, AUFNAHME_SCHRITT_M = 5, AUFNAHME_ROH_MAX = 6000;
-  const abstandM = (p, q) => {
-    const rad = Math.PI / 180, dLa = (q[0] - p[0]) * rad, dLo = (q[1] - p[1]) * rad;
-    const x = Math.sin(dLa / 2) ** 2 + Math.cos(p[0] * rad) * Math.cos(q[0] * rad) * Math.sin(dLo / 2) ** 2;
-    return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(x)));
-  };
-  const laengeM = (p) => { let s = 0; for (let i = 1; i < p.length; i++) s += abstandM(p[i - 1], p[i]); return s; };
-  // Rohe Messpunkte { lat, lon, genau, t } zu einer Strecke [[Breite, Länge], …]. Unbrauchbares fällt weg, Anfang und Ende bleiben.
-  function aufnahmeBereinigen(roh) {
-    const aus = []; let letzteZeit = null;
-    for (const m of (Array.isArray(roh) ? roh : []).slice(-AUFNAHME_ROH_MAX)) {
-      if (!m || !Number.isFinite(m.lat) || !Number.isFinite(m.lon) || Math.abs(m.lat) > 90 || Math.abs(m.lon) > 180) continue;
-      if (Number.isFinite(m.genau) && m.genau > AUFNAHME_GENAU_M) continue;
-      const p = [m.lat, m.lon];
-      if (aus.length) {
-        const d = abstandM(aus[aus.length - 1], p), dt = Number.isFinite(m.t) && letzteZeit !== null ? (m.t - letzteZeit) / 1000 : null;
-        if (d < AUFNAHME_SCHRITT_M) continue;
-        if (dt !== null && (dt <= 0 || d / dt > AUFNAHME_TEMPO_MS)) continue;
-      }
-      aus.push(p); letzteZeit = Number.isFinite(m.t) ? m.t : null;
-    }
-    return aus;
-  }
-  // Douglas-Peucker ohne Rekursion: Punkte, die weniger als toleranzM von der Verbindung ihrer Nachbarn abweichen, fallen weg.
-  function vereinfachen(p, toleranzM = 4) {
-    if (!Array.isArray(p) || p.length < 3) return Array.isArray(p) ? p.slice() : [];
-    const f = Math.cos(p[0][0] * Math.PI / 180), m = 111320;
-    const xy = p.map((q) => [q[1] * f * m, q[0] * m]);
-    const behalten = new Uint8Array(p.length); behalten[0] = behalten[p.length - 1] = 1;
-    const stapel = [[0, p.length - 1]];
-    while (stapel.length) {
-      const [a, b] = stapel.pop();
-      let maxD = -1, maxI = -1;
-      const [ax, ay] = xy[a], [bx, by] = xy[b], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
-      for (let i = a + 1; i < b; i++) {
-        const t = l2 ? Math.max(0, Math.min(1, ((xy[i][0] - ax) * dx + (xy[i][1] - ay) * dy) / l2)) : 0;
-        const d = Math.hypot(xy[i][0] - (ax + t * dx), xy[i][1] - (ay + t * dy));
-        if (d > maxD) { maxD = d; maxI = i; }
-      }
-      if (maxI >= 0 && maxD > toleranzM) { behalten[maxI] = 1; stapel.push([a, maxI], [maxI, b]); }
-    }
-    return p.filter((_, i) => behalten[i]);
-  }
-  // Das Kürzen vor dem Freigeben. Gibt { punkte } oder { grund } zurück ("zu_kurz"), nie eine Strecke mit echtem Start oder Ende.
-  // Geschnitten wird genau auf der Strecke, bei KUERZEN_M plus Puffer Luftlinie vom echten Start und vom echten Ende, auch wenn dort kein
-  // Wegpunkt liegt (eine vereinfachte Gerade hat nur zwei Punkte).
-  function freigabeKuerzen(p) {
-    if (!Array.isArray(p) || p.length < 2) return { grund: "zu_kurz" };
-    const start = p[0], ende = p[p.length - 1], grenze = KUERZEN_M + KUERZEN_PUFFER_M;
-    let a = 0, b = p.length - 1;
-    while (a < p.length && abstandM(p[a], start) < grenze) a++;
-    while (b >= 0 && abstandM(p[b], ende) < grenze) b--;
-    if (a >= p.length || b < 0 || a > b + 1) return { grund: "zu_kurz" };
-    const punktAn = (von, nach, t) => [von[0] + (nach[0] - von[0]) * t, von[1] + (nach[1] - von[1]) * t];
-    // Der Bruchteil t auf von→nach, an dem der Abstand zu "mitte" die Grenze kreuzt (von und nach liegen auf verschiedenen Seiten).
-    const kreuz = (von, nach, mitte) => {
-      const innen = abstandM(von, mitte) < grenze;
-      let lo = 0, hi = 1;
-      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if ((abstandM(punktAn(von, nach, m), mitte) < grenze) === innen) lo = m; else hi = m; }
-      return (lo + hi) / 2;
-    };
-    let rest;
-    if (a <= b) rest = [punktAn(p[a - 1], p[a], kreuz(p[a - 1], p[a], start)), ...p.slice(a, b + 1), punktAn(p[b], p[b + 1], kreuz(p[b], p[b + 1], ende))];
-    else {
-      // Beide Schnitte liegen auf demselben Stück zwischen p[b] und p[b + 1].
-      const ts = kreuz(p[b], p[b + 1], start), te = kreuz(p[b], p[b + 1], ende);
-      if (!(ts < te)) return { grund: "zu_kurz" };
-      rest = [punktAn(p[b], p[b + 1], ts), punktAn(p[b], p[b + 1], te)];
-    }
-    if (rest.length < 2 || laengeM(rest) < TEILEN_MIN_M) return { grund: "zu_kurz" };
-    return { punkte: rest };
-  }
   const FOTO_PFAD =/^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
   // Dieselben Listen wie in app.js und im Schema (check-Bedingungen in backend/schema.sql).
   const ERLAUBT = {
@@ -162,7 +69,7 @@
     "bio", "spiel_frei", "aktiv", "geaendert"];
 
   class BackendFehler extends Error {
-    // art: offline, abgemeldet, abgelehnt, ungueltig, zu_oft, server, nicht_konfiguriert
+    // art: offline, abgemeldet, abgelehnt, ungueltig, zu_oft, server, nicht_konfiguriert, aus (Funktion in dieser Fassung ausgeschaltet)
     constructor(art, text, status) { super(text); this.name = "BackendFehler"; this.art = art; this.status = status || 0; }
   }
 
@@ -400,7 +307,7 @@
       try {
         const s = JSON.parse(speicher ? speicher.getItem(SITZUNG_KEY) : null);
         if (s && typeof s.access === "string" && typeof s.refresh === "string" && Number.isFinite(s.ablauf)
-          && s.nutzer && UUID.test(s.nutzer.id)) return { access: s.access, refresh: s.refresh, ablauf: s.ablauf, nutzer: { id: s.nutzer.id, email: String(s.nutzer.email || "") } };
+          && s.nutzer && UUID.test(s.nutzer.id)) return { access: s.access, refresh: s.refresh, ablauf: s.ablauf, nutzer: { id: s.nutzer.id, email: String(s.nutzer.email || "") }, art: s.art === "passwort" ? "passwort" : "code" };
       } catch { /* kaputter Eintrag zählt als keine Sitzung */ }
       return null;
     }
@@ -510,19 +417,23 @@
             if (r.status === 400 || r.status === 401) { ablaufen(); throw new BackendFehler("abgemeldet", "Bitte melde dich neu an.", 401); }
             throw fehlerAus(r);
           }
-          sitzungSetzen(sitzungAus(r.daten));
+          sitzungSetzen(sitzungAus(r.daten, sitzung.art));
           tokenHoerer.forEach((f) => { try { f(sitzung.access); } catch { /* egal */ } });
         } finally { erneuernLaeuft = null; }
       })();
       return erneuernLaeuft;
     }
     const tokenHoerer = new Set();
-    function sitzungAus(d) {
+    // art sagt, wie sich die Sitzung angemeldet hat: "passwort" (heute nur das Prüfkonto) oder "code" (Code oder Link aus der Mail).
+    // Sie bleibt beim Erneuern und beim Neuladen erhalten. Nur mit "passwort" zeigt die Oberfläche „Passwort vergessen“ und „Zugang“.
+    function sitzungAus(d, art) {
       const nutzer = d && d.user;
       if (!d || typeof d.access_token !== "string" || typeof d.refresh_token !== "string" || !nutzer || !UUID.test(nutzer.id))
         throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
-      return { access: d.access_token, refresh: d.refresh_token, ablauf: jetzt() + (Number(d.expires_in) || 3600) * 1000, nutzer: { id: nutzer.id, email: String(nutzer.email || "") } };
+      return { access: d.access_token, refresh: d.refresh_token, ablauf: jetzt() + (Number(d.expires_in) || 3600) * 1000, nutzer: { id: nutzer.id, email: String(nutzer.email || "") },
+        art: art === "passwort" ? "passwort" : "code" };
     }
+    const mitPasswort = () => !!sitzung && sitzung.art === "passwort";
     async function anfrage(methode, pfad, a) {
       const opt = a || {};
       if (sitzung && sitzung.ablauf - jetzt() < 60000) await erneuern();
@@ -555,7 +466,7 @@
       if (!EMAIL.test(adresse) || !/^\d{6,8}$/.test(ziffern)) throw new BackendFehler("ungueltig", "Der Code besteht aus den Ziffern aus der Mail.");
       const r = await roh("POST", "/auth/v1/verify", { body: { type: "email", email: adresse, token: ziffern }, token: anonKey });
       if (!r.ok) throw r.status === 429 ? fehlerAus(r) : new BackendFehler("ungueltig", "Der Code stimmt nicht oder ist abgelaufen. Fordere einen neuen an.", r.status);
-      sitzungSetzen(sitzungAus(r.daten));
+      sitzungSetzen(sitzungAus(r.daten, "code"));
       return sitzung.nutzer;
     }
     // Passwort vergessen: löst bei Supabase die Rücksetz-Mail aus. Die Antwort hängt nie davon ab, ob die Adresse ein Konto hat
@@ -575,7 +486,7 @@
       if (pw.length < 8 || pw.length > 200) throw new BackendFehler("ungueltig", "Das Passwort stimmt nicht.");
       const r = await roh("POST", "/auth/v1/token", { query: { grant_type: "password" }, body: { email: pruefAdresse, password: pw }, token: anonKey });
       if (!r.ok) throw r.status === 429 ? fehlerAus(r) : new BackendFehler("ungueltig", "Das Passwort stimmt nicht.", r.status);
-      sitzungSetzen(sitzungAus(r.daten));
+      sitzungSetzen(sitzungAus(r.daten, "passwort"));
       return sitzung.nutzer;
     }
     // ---------- Zugang pflegen: Passwort und E-Mail ändern (Konto pflegen) ----------
@@ -642,7 +553,7 @@
       if (!access || !refresh) return false;
       const r = await roh("GET", "/auth/v1/user", { token: access });
       if (!r.ok) throw new BackendFehler("ungueltig", `Der Link ist abgelaufen oder schon benutzt. Er gilt ${ANMELDE_GUELTIG} und nur einmal. Fordere einen neuen an.`, r.status);
-      sitzungSetzen(sitzungAus({ access_token: access, refresh_token: refresh, expires_in: p.get("expires_in"), user: r.daten }));
+      sitzungSetzen(sitzungAus({ access_token: access, refresh_token: refresh, expires_in: p.get("expires_in"), user: r.daten }, "code"));
       return true;
     }
     async function abmelden() {
@@ -1064,12 +975,17 @@
     // ---------- Orte: Einchecken und Gefahrenmeldungen (schema-012, 25.10.2026) ----------
     // Alles läuft über Funktionen des Servers. Die Zahl an einem Ort sind nur zwei Zahlen (Hunde da, Hunde unterwegs), nie ein Name.
     // Eine Antwort, die nicht nach Zahlen aussieht, wird nicht zu "0": die App zeigt dann keine Zahl, statt eine zu behaupten.
+    // Ausgeschaltet (Fertig-Bild 14.11.2026): Ohne Stadtschwelle und ohne Moderation gibt es keine Gefahrenmeldungen und kein Einchecken.
+    // Nur wer beim Erzeugen orte: true (oder eine Funktion, die true liefert) mitgibt, liest oder schreibt hier etwas; konto.js gibt dafür
+    // seinen Schalter GEFAHR_UND_EINCHECKEN weiter. Aus wirft jede Funktion, bevor eine Anfrage hinausgeht.
+    const orteAn = () => (typeof o.orte === "function" ? o.orte() === true : o.orte === true);
+    const orteOffen = () => { if (!orteAn()) throw new BackendFehler("aus", "Einchecken und Warnungen sind in dieser Fassung ausgeschaltet."); };
     const ortOk = (ort) => {
       if (!ORT_SCHLUESSEL.test(String(ort))) throw new BackendFehler("ungueltig", "Das ist kein Ort der App.");
       return String(ort);
     };
     async function ortZahl(ort) {
-      ich(); ortOk(ort);
+      orteOffen(); ich(); ortOk(ort);
       const r = await rpc("ort_zahl", { p_ort: ort });
       const z = Array.isArray(r) ? r[0] : r;
       const ok = (v) => Number.isInteger(v) && v >= 0 && v <= 100000;
@@ -1077,23 +993,23 @@
       return { da: z.da, unterwegs: z.unterwegs };
     }
     async function einchecken(ort, art, hunde) {
-      ich(); ortOk(ort);
+      orteOffen(); ich(); ortOk(ort);
       if (!CHECKIN_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Bitte wähl, ob du da bist oder unterwegs.");
       if (!Number.isInteger(hunde) || hunde < 1 || hunde > CHECKIN_HUNDE_MAX) throw new BackendFehler("ungueltig", `Bitte gib 1 bis ${CHECKIN_HUNDE_MAX} Hunde an.`);
       const bis = await rpc("ort_einchecken", { p_ort: ort, p_art: art, p_hunde: hunde });
       return { ort, art, hunde, bis: typeof bis === "string" && Number.isFinite(Date.parse(bis)) ? bis : null };
     }
-    async function auschecken() { ich(); await rpc("ort_auschecken"); return true; }
+    async function auschecken() { orteOffen(); ich(); await rpc("ort_auschecken"); return true; }
     // Der eigene, noch laufende Eintrag oder null.
     async function meinCheckin() {
-      ich();
+      orteOffen(); ich();
       const r = await rpc("ort_mein_checkin");
       const z = Array.isArray(r) ? r[0] : null;
       if (!z || !ORT_SCHLUESSEL.test(String(z.ort)) || !CHECKIN_ARTEN.includes(z.art) || !Number.isInteger(z.hunde) || !Number.isFinite(Date.parse(z.bis)) || Date.parse(z.bis) <= jetzt()) return null;
       return { ort: z.ort, art: z.art, hunde: z.hunde, bis: z.bis };
     }
     async function gefahren(ort) {
-      ich(); ortOk(ort);
+      orteOffen(); ich(); ortOk(ort);
       const r = await rpc("gefahren_lesen", { p_ort: ort });
       return (Array.isArray(r) ? r : []).filter((g) => gefahrGueltig(g, jetzt())).map((g) => ({
         id: g.id, art: g.art, stelle: text(g.stelle, GEFAHR_STELLE_MAX), text: text(g.text, GEFAHR_TEXT_MAX),
@@ -1102,7 +1018,7 @@
       }));
     }
     async function gefahrMelden(ort, art, stelle, freitext) {
-      ich(); ortOk(ort);
+      orteOffen(); ich(); ortOk(ort);
       if (!GEFAHR_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Bitte wähl eine Art.");
       const s = text(stelle, 1000).replace(/\s+/g, " "), t = text(freitext, 1000).replace(/\s+/g, " ");
       if (s.length > GEFAHR_STELLE_MAX) throw new BackendFehler("ungueltig", `Die Stelle darf höchstens ${GEFAHR_STELLE_MAX} Zeichen haben.`);
@@ -1112,16 +1028,16 @@
       return id;
     }
     async function gefahrHinweis(id, art) {
-      ich(); uuidOk(id);
+      orteOffen(); ich(); uuidOk(id);
       if (art !== "weg" && art !== "falsch") throw new BackendFehler("ungueltig", "Bitte wähl einen Hinweis.");
       await rpc("gefahr_hinweis_setzen", { p_id: id, p_art: art });
       return true;
     }
-    async function gefahrZurueckziehen(id) { ich(); uuidOk(id); await rpc("gefahr_zurueckziehen", { p_id: id }); return true; }
+    async function gefahrZurueckziehen(id) { orteOffen(); ich(); uuidOk(id); await rpc("gefahr_zurueckziehen", { p_id: id }); return true; }
 
     // ---------- Eigene Gassirunden (schema-013) ----------
     // Fehlt die Tabelle, antwortet die Datenbank beim Lesen mit 404 oder 400; dann ist tabelle false und die App zeigt nichts davon.
-    // Gespeichert wird nur Name und Strecke. Dass nur plus anlegen darf, entscheidet der Server (403); die App sagt es dann ehrlich.
+    // Gespeichert wird nur Name und Strecke. Ob ein Konto anlegen darf, entscheidet der Server (403); die App sagt es dann ehrlich.
     async function runden() {
       const id = ich();
       try {
@@ -1141,7 +1057,7 @@
       if (!p) throw new BackendFehler("ungueltig", "Diese Runde hat keine gültige Strecke.");
       try { await rest("POST", "eigene_runden", { body: { konto_id: id, name: n, punkte: p }, kopf: { Prefer: "return=minimal" } }); }
       catch (e) {
-        if (e instanceof BackendFehler && e.status === 403) throw new BackendFehler("abgelehnt", `Speichern geht nur mit ${typeof MARKE !== "undefined" ? MARKE : "roodle"} plus und bis zu ${RUNDEN_MAX} Runden.`, 403);
+        if (e instanceof BackendFehler && e.status === 403) throw new BackendFehler("abgelehnt", `Speichern ist für dieses Konto nicht freigeschaltet, oder es sind schon ${RUNDEN_MAX} Runden gespeichert.`, 403);
         if (e instanceof BackendFehler && e.status === 404) throw new BackendFehler("ungueltig", "Das Speichern ist noch nicht verfügbar.", 404);
         throw e;
       }
@@ -1153,234 +1069,8 @@
       return true;
     }
 
-    // ---------- Geteilte Runden, Bewertungen, Einkehrorte (schema-014) ----------
-    // Alles läuft über Funktionen des Servers; keine liefert die Kennung eines Kontos. Fehlt die Datei auf dem Server (Antwort 404),
-    // ist funktion false und die App zeigt nichts davon. Eine unfreigegebene Aufnahme erreicht diese Datei nie: nur rundeTeilen sendet
-    // eine Strecke, und sie kürzt Anfang und Ende selbst, bevor etwas hinausgeht.
+    // Fehlt eine Funktion oder Tabelle auf dem Server, antwortet er mit 404.
     const nichtDa = (e) => e instanceof BackendFehler && e.status === 404;
-    const sternOk = (n) => Number.isInteger(n) && n >= 1 && n <= 5;
-    const nameBereinigt = (n, max, leer) => {
-      const t = text(String(n == null ? "" : n).replace(/\s+/g, " "), 1000);
-      if (!t) throw new BackendFehler("ungueltig", leer);
-      if (t.length > max) throw new BackendFehler("ungueltig", `Höchstens ${max} Zeichen.`);
-      return t;
-    };
-    async function geteilteRunden(stadt) {
-      ich(); stadtOk(stadt);
-      let r;
-      try { r = await rpc("runden_lesen", { p_stadt: stadt }); }
-      catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
-      const liste = (Array.isArray(r) ? r : []).filter((z) => z && UUID.test(String(z.id))).map((z) => {
-        const anzahl = Number.isInteger(z.anzahl) && z.anzahl >= 0 ? z.anzahl : 0, schnitt = Number(z.durchschnitt);
-        return { id: z.id, name: text(z.name, RUNDE_NAME_MAX), punkte: runde5(z.punkte), angelegt: z.angelegt, meine: z.meine === true, anzahl,
-          // Der Durchschnitt zählt erst ab BEWERTUNG_MIN Bewertungen, auch wenn der Server früher einen schickt.
-          durchschnitt: anzahl >= BEWERTUNG_MIN && Number.isFinite(schnitt) && schnitt >= 1 && schnitt <= 5 ? schnitt : null,
-          meineSterne: sternOk(z.meine_sterne) ? z.meine_sterne : null };
-      }).filter((z) => z.name && z.punkte);
-      return { funktion: true, liste };
-    }
-    // rohePunkte ist die Aufnahme mit echtem Start und Ende. Hinaus geht nur die gekürzte, gerundete Strecke.
-    async function rundeTeilen(stadt, name, rohePunkte) {
-      ich(); stadtOk(stadt);
-      const n = nameBereinigt(name, RUNDE_NAME_MAX, "Bitte gib der Runde einen Namen.");
-      const k = freigabeKuerzen(rohePunkte);
-      if (!k.punkte) throw new BackendFehler("ungueltig", `Diese Runde ist zu kurz zum Teilen: Nach dem Kürzen von je ${KUERZEN_M} Metern an Anfang und Ende bleibt zu wenig Strecke.`);
-      const p = runde5(k.punkte);
-      if (!p) throw new BackendFehler("ungueltig", "Diese Runde hat keine gültige Strecke.");
-      const id = await rpc("runde_teilen", { p_stadt: stadt, p_name: n, p_punkte: p });
-      if (!UUID.test(String(id))) throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
-      return id;
-    }
-    async function rundeZurueckziehen(rid) { ich(); uuidOk(rid); await rpc("runde_zurueckziehen", { p_id: rid }); return true; }
-    async function bewerten(rid, sterne, satz) {
-      ich(); uuidOk(rid);
-      if (!sternOk(sterne)) throw new BackendFehler("ungueltig", "Bitte wähl 1 bis 5 Sterne.");
-      const s = text(String(satz == null ? "" : satz).replace(/\s+/g, " "), 1000);
-      if (s.length > SATZ_MAX) throw new BackendFehler("ungueltig", `Der Satz darf höchstens ${SATZ_MAX} Zeichen haben.`);
-      await rpc("runde_bewerten", { p_runde: rid, p_sterne: sterne, p_satz: s });
-      return true;
-    }
-    async function bewertungZurueckziehen(rid) { ich(); uuidOk(rid); await rpc("bewertung_zurueckziehen", { p_runde: rid }); return true; }
-    async function bewertungen(rid) {
-      ich(); uuidOk(rid);
-      const r = await rpc("bewertungen_lesen", { p_runde: rid });
-      return (Array.isArray(r) ? r : []).filter((z) => z && UUID.test(String(z.id)) && sternOk(z.sterne))
-        .map((z) => ({ id: z.id, sterne: z.sterne, satz: text(z.satz, SATZ_MAX), geaendert: z.geaendert, meine: z.meine === true })).filter((z) => z.satz);
-    }
-    async function einkehrEintragen(rid, name, art, hinweis, lat, lon) {
-      ich(); uuidOk(rid);
-      const n = nameBereinigt(name, EINKEHR_NAME_MAX, "Bitte gib dem Ort einen Namen.");
-      if (!EINKEHR_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Bitte wähl eine Art.");
-      const h = text(String(hinweis == null ? "" : hinweis).replace(/\s+/g, " "), 1000);
-      if (h.length > EINKEHR_HINWEIS_MAX) throw new BackendFehler("ungueltig", `Der Hinweis darf höchstens ${EINKEHR_HINWEIS_MAX} Zeichen haben.`);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw new BackendFehler("ungueltig", "Bitte wähl den Ort auf der Strecke.");
-      const id = await rpc("einkehr_eintragen", { p_runde: rid, p_name: n, p_art: art, p_hinweis: h, p_lat: Math.round(lat * 1e5) / 1e5, p_lon: Math.round(lon * 1e5) / 1e5 });
-      if (!UUID.test(String(id))) throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
-      return id;
-    }
-    async function einkehrZurueckziehen(eid) { ich(); uuidOk(eid); await rpc("einkehr_zurueckziehen", { p_id: eid }); return true; }
-    async function einkehrLesen(rid) {
-      ich(); uuidOk(rid);
-      const r = await rpc("einkehr_lesen", { p_runde: rid });
-      return (Array.isArray(r) ? r : []).filter((z) => z && UUID.test(String(z.id)) && EINKEHR_ARTEN.includes(z.art) && Number.isFinite(Number(z.lat)) && Number.isFinite(Number(z.lon))
-        && Math.abs(Number(z.lat)) <= 90 && Math.abs(Number(z.lon)) <= 180)
-        .map((z) => ({ id: z.id, name: text(z.name, EINKEHR_NAME_MAX), art: z.art, hinweis: text(z.hinweis, EINKEHR_HINWEIS_MAX), lat: Number(z.lat), lon: Number(z.lon), meine: z.meine === true }))
-        .filter((z) => z.name);
-    }
-    // Fremde Beiträge melden und ihren Urheber sperren (Apple 1.2). Der Beitrag verschwindet für den Melder sofort; die Kennung des
-    // Urhebers kennt die App nie, der Server legt die Blockade selbst an.
-    const INHALT_ARTEN = ["runde", "bewertung", "einkehr"];
-    async function inhaltMelden(art, iid, grund, freitext) {
-      ich(); uuidOk(iid);
-      if (!INHALT_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Das lässt sich nicht melden.");
-      if (!MELDEGRUENDE.includes(grund)) throw new BackendFehler("ungueltig", "Bitte wähl einen Grund.");
-      await rpc("inhalt_melden", { p_art: art, p_id: iid, p_grund: grund, p_text: text(freitext, 1000) });
-      return true;
-    }
-    async function autorSperren(art, iid) {
-      ich(); uuidOk(iid);
-      if (!INHALT_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Das lässt sich nicht sperren.");
-      const ok = await rpc("inhalt_autor_sperren", { p_art: art, p_id: iid });
-      zwischenLeeren("matches");
-      return ok === true;
-    }
-
-    // ---------- Spontan und Treffs (schema-015, hinter SPONTAN_KONTO_SICHTBAR in app.js) ----------
-    // Ein Eintrag ist eine Gassirunde der eigenen Stadt, eine Art und ein Zeitfenster am heutigen Tag (Minuten seit Mitternacht, Zeit
-    // Deutschland). Gelesen wird über Funktionen des Servers; was er liefert, prüft die App trotzdem: nur heutiger Tag, nur nicht abgelaufen.
-    // Fehlt die Datei auf dem Server (Antwort 404), ist funktion false, und die App sagt ehrlich, dass es noch nicht geht.
-    const spontanArtOk = (art) => { if (!SPONTAN_ARTEN.includes(art)) throw new BackendFehler("ungueltig", "Bitte wähl Spontan oder Treff."); return art; };
-    const spontanZeit = () => berlinJetzt(jetzt());
-    const spontanZeile = (z, jetztB) => !!z && SPONTAN_ARTEN.includes(z.art) && SPONTAN_ORT.test(String(z.ort)) && z.tag === jetztB.tag
-      && Number.isInteger(z.beginn) && Number.isInteger(z.ende) && z.beginn >= 0 && z.ende <= 1439 && z.beginn < z.ende && z.ende > jetztB.minute;
-    async function spontanMeine() {
-      ich();
-      try {
-        const r = await rpc("spontan_meine");
-        const jb = spontanZeit();
-        return { funktion: true, liste: (Array.isArray(r) ? r : []).filter((z) => spontanZeile(z, jb)).map((z) => ({ art: z.art, ort: z.ort, beginn: z.beginn, ende: z.ende })) };
-      } catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
-    }
-    async function spontanLesen() {
-      ich();
-      try {
-        const r = await rpc("spontan_lesen");
-        const jb = spontanZeit();
-        return { funktion: true, liste: (Array.isArray(r) ? r : []).filter((z) => spontanZeile(z, jb) && UUID.test(String(z && z.von)))
-          .map((z) => ({ von: z.von, art: z.art, ort: z.ort, beginn: z.beginn, ende: z.ende })) };
-      } catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
-    }
-    // Beginn und Ende als Minuten seit Mitternacht; das Ende liegt nach dem Beginn und noch heute, und noch nicht hinter uns.
-    async function spontanSetzen(art, ort, beginn, ende) {
-      ich(); spontanArtOk(art);
-      if (!SPONTAN_ORT.test(String(ort))) throw new BackendFehler("ungueltig", "Bitte wähl eine Gassirunde aus deiner Stadt.");
-      if (!Number.isInteger(beginn) || !Number.isInteger(ende) || beginn < 0 || ende > 1439 || beginn >= ende) throw new BackendFehler("ungueltig", "Das Zeitfenster passt nicht: Es muss heute enden, nach dem Beginn.");
-      if (ende <= spontanZeit().minute) throw new BackendFehler("ungueltig", "Das Zeitfenster ist schon vorbei.");
-      try { await rpc("spontan_setzen", { p_art: art, p_ort: ort, p_beginn: beginn, p_ende: ende }); }
-      catch (e) { if (nichtDa(e)) throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); throw e; }
-      return true;
-    }
-    async function spontanZurueck(art) {
-      ich(); spontanArtOk(art);
-      try { await rpc("spontan_zurueck", { p_art: art }); }
-      catch (e) { if (nichtDa(e)) throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); throw e; }
-      return true;
-    }
-
-    // ---------- Dogwalker mit Konto (schema-016, hinter DOGWALKER_KONTO_SICHTBAR in app.js) ----------
-    // Ein Dogwalker-Profil hat Name, Alter, Stadt, einen Satz, Tage, Zeiten und ein freiwilliges Foto, keinen Hund. Die Liste liefert der Server nur
-    // Menschen mit Hundeprofil und nur aus deren Stadt; was er liefert, prüft die App trotzdem. Fehlt die Datei auf dem Server (Antwort 404),
-    // ist funktion false, und die App verhält sich wie ohne Konto.
-    const dwListeOk = (v, erlaubt) => (Array.isArray(v) ? erlaubt.filter((w) => v.includes(w)) : []);
-    const dwZeile = (z) => !!z && typeof z.name === "string" && z.name.trim().length > 0 && z.name.length <= DW_NAME_MAX
-      && typeof z.bio === "string" && z.bio.length <= DW_BIO_MAX && (z.foto == null || FOTO_PFAD.test(String(z.foto)));
-    const dwKlar = (z) => ({ name: text(z.name, DW_NAME_MAX), bio: text(z.bio, DW_BIO_MAX), tage: dwListeOk(z.tage, DW_TAGE), zeiten: dwListeOk(z.zeiten, DW_ZEITEN), foto: z.foto || null });
-    async function dogwalkerMein() {
-      ich();
-      try {
-        const r = await rpc("dogwalker_meins");
-        const z = Array.isArray(r) ? r[0] : null;
-        if (!z || !dwZeile(z) || !STADT_SCHLUESSEL.test(String(z.stadt))) return { funktion: true, profil: null };
-        return { funktion: true, profil: { ...dwKlar(z), stadt: z.stadt, alter: z.alter_jahre } };
-      } catch (e) { if (nichtDa(e)) return { funktion: false, profil: null }; throw e; }
-    }
-    async function dogwalkerSpeichern(p) {
-      ich();
-      const name = text(p && p.name, DW_NAME_MAX), bio = text(p && p.bio, DW_BIO_MAX);
-      const alter = Number(p && p.alter);
-      if (!name) throw new BackendFehler("ungueltig", "Es fehlt noch: dein Vorname.");
-      if (!bio) throw new BackendFehler("ungueltig", "Es fehlt noch: ein Satz über dich.");
-      if (!Number.isInteger(alter) || alter < 18 || alter > 99) throw new BackendFehler("ungueltig", "Dogwalker sind mindestens 18.");
-      if (!STADT_SCHLUESSEL.test(String(p && p.stadt))) throw new BackendFehler("ungueltig", "Bitte wähl eine Stadt.");
-      const foto = p.foto ? await fotoHochladen(p.foto, "dogwalker.jpg") : null;
-      try {
-        await rpc("dogwalker_setzen", { p_name: name, p_alter: alter, p_stadt: p.stadt, p_bio: bio, p_tage: dwListeOk(p.tage, DW_TAGE), p_zeiten: dwListeOk(p.zeiten, DW_ZEITEN), p_foto: foto });
-      } catch (e) { if (nichtDa(e)) throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); throw e; }
-      return true;
-    }
-    async function dogwalkerLoeschen() {
-      ich();
-      try { await rpc("dogwalker_loeschen"); }
-      catch (e) { if (nichtDa(e)) throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); throw e; }
-      return true;
-    }
-    async function dogwalkerListe() {
-      ich();
-      try {
-        const r = await rpc("dogwalker_liste");
-        return { funktion: true, liste: (Array.isArray(r) ? r : []).filter((z) => dwZeile(z) && UUID.test(String(z.id))).slice(0, 50)
-          .map((z) => ({ id: z.id, ...dwKlar(z), gewufft: z.gewufft === true })) };
-      } catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
-    }
-    async function dogwalkerAnfragen() {
-      ich();
-      try {
-        const r = await rpc("dogwalker_anfragen");
-        return { funktion: true, liste: (Array.isArray(r) ? r : []).filter((z) => UUID.test(String(z && z.von)))
-          .map((z) => ({ von: z.von, name: text(z.name, 40), hund: text(z.hund, 40), foto: z.foto && FOTO_PFAD.test(String(z.foto)) ? z.foto : null })) };
-      } catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
-    }
-    async function dogwalkerWuffen(an) {
-      ich(); uuidOk(an);
-      try { await rpc("dogwalker_wuffen", { p_an: an }); }
-      catch (e) { if (nichtDa(e)) throw new BackendFehler("ungueltig", "Das geht noch nicht.", 404); throw e; }
-      return true;
-    }
-    async function dogwalkerMatches() {
-      ich();
-      try {
-        const r = await rpc("dogwalker_matches");
-        return { funktion: true, liste: (Array.isArray(r) ? r : []).filter((z) => UUID.test(String(z && z.id)) && UUID.test(String(z && z.partner)))
-          .map((z) => ({ id: z.id, partner: z.partner, name: text(z.name, 40), hund: text(z.hund, 40), foto: z.foto && FOTO_PFAD.test(String(z.foto)) ? z.foto : null, rolle: z.rolle === "dogwalker" ? "dogwalker" : "halter", erstellt: z.erstellt })) };
-      } catch (e) { if (nichtDa(e)) return { funktion: false, liste: [] }; throw e; }
-    }
-    async function dogwalkerNachrichten(matchId) {
-      const id = ich(); uuidOk(matchId);
-      const r = await rpc("dogwalker_nachrichten", { p_match: matchId });
-      return (Array.isArray(r) ? r : []).filter((z) => UUID.test(String(z && z.id)) && typeof z.text === "string")
-        .map((z) => ({ id: z.id, von: z.von === id ? "ich" : "er", text: text(z.text, 2000), erstellt: z.erstellt }));
-    }
-    async function dogwalkerSenden(matchId, nachricht) {
-      ich(); uuidOk(matchId);
-      const t = String(nachricht == null ? "" : nachricht).trim();
-      if (!t) throw new BackendFehler("ungueltig", "Die Nachricht ist leer.");
-      if (t.length > 2000) throw new BackendFehler("ungueltig", "Höchstens 2000 Zeichen.");
-      await rpc("dogwalker_senden", { p_match: matchId, p_text: t });
-      return true;
-    }
-    async function dogwalkerMelden(ueber, grund, freitext) {
-      const id = ich(); uuidOk(ueber);
-      if (ueber === id) throw new BackendFehler("ungueltig", "Du kannst dich nicht selbst melden.");
-      if (!MELDEGRUENDE.includes(grund)) throw new BackendFehler("ungueltig", "Bitte wähl einen Grund.");
-      await rpc("dogwalker_melden", { p_ueber: ueber, p_grund: grund, p_text: text(freitext, 1000) });
-      return true;
-    }
-    async function dogwalkerBlockieren(ueber) {
-      const id = ich(); uuidOk(ueber);
-      if (ueber === id) throw new BackendFehler("ungueltig", "Du kannst dich nicht selbst blockieren.");
-      await rpc("dogwalker_blockieren", { p_ueber: ueber });
-      return true;
-    }
 
     // ---------- Melden, Blockieren, Konto löschen (Apple 1.2 und 5.1.1) ----------
     async function melden(ueber, grund, freitext) {
@@ -1462,41 +1152,11 @@
       return d;
     }
 
-    // ---------- Hunde-Chat (21.10.2026) ----------
-    // Die Antwort kommt von der Server-Funktion hunde-chat (backend/functions/hunde-chat). Gesendet wird nur die Frage; wer fragt, weiß der
-    // Server aus der Anmeldung. Quellen nimmt die App nur mit https-Adresse an, höchstens drei. Nichts davon wird gespeichert.
-    const CHAT_ARTEN = ["antwort", "kein-text", "notfall", "nur-texte", "zu_oft"];
-    async function hundeChat(frage) {
-      ich();
-      const f = String(frage == null ? "" : frage).replace(/\s+/g, " ").trim();
-      if (f.length < 3) throw new BackendFehler("ungueltig", "Die Frage ist zu kurz.");
-      if (f.length > 300) throw new BackendFehler("ungueltig", "Höchstens 300 Zeichen.");
-      if (sitzung && sitzung.ablauf - jetzt() < 60000) await erneuern();
-      let r = await roh("POST", "/functions/v1/hunde-chat", { body: { frage: f } });
-      if (r.status === 401 && sitzung) { await erneuern(); r = await roh("POST", "/functions/v1/hunde-chat", { body: { frage: f } }); }
-      const d = r.daten || {};
-      if ((r.ok || r.status === 429) && CHAT_ARTEN.includes(d.art)) {
-        const quellen = (Array.isArray(d.quellen) ? d.quellen : []).filter((q) => q && /^https:\/\/[^\s"<>]+$/.test(String(q.web)))
-          .slice(0, 3).map((q) => ({ id: text(q.id, 60), titel: text(q.titel, 120), quelle: text(q.quelle, 160), web: String(q.web) }));
-        return { art: d.art, antwort: text(d.antwort, 1200), quellen };
-      }
-      throw fehlerAus(r);
-    }
-
-    // ---------- roodle plus (Etappe 2, 21.10.2026) ----------
-    // Meldet einen Kauf an die Server-Funktion kauf-pruefen. Gesendet wird nur die Kennung der Transaktion; was sie bedeutet, fragt der Server
-    // selbst bei Apple. Antwort: art "plus" (mit gueltig_bis) oder "keine" (mit Grund).
-    async function kaufPruefen(kennung) {
-      ich();
-      const k = String(kennung == null ? "" : kennung);
-      if (!/^\d{1,32}$/.test(k)) throw new BackendFehler("ungueltig", "Keine gültige Kennung.");
-      const d = await anfrage("POST", "/functions/v1/kauf-pruefen", { body: { kennung: k } });
-      return { art: d && d.art === "plus" ? "plus" : "keine", gueltigBis: d && d.gueltig_bis ? String(d.gueltig_bis) : null, text: text(d && d.text, 200) };
-    }
-
     return {
       konfiguriert: true,
       angemeldet: () => !!sitzung,
+      mitPasswort,
+      orteAn,
       nutzer: () => (sitzung ? { ...sitzung.nutzer } : null),
       status: () => verbindung,
       beiStatus(f) { hoerer.add(f); return () => hoerer.delete(f); },
@@ -1510,13 +1170,8 @@
       matches, nachrichten, senden, matchBeendenMoeglich, matchBeenden, live, gelesenSetzen, gelesenBis,
       vormerkungen, vormerken, vormerkungZuruecknehmen,
       runden, rundeSpeichern, rundeLoeschen,
-      geteilteRunden, rundeTeilen, rundeZurueckziehen, bewerten, bewertungZurueckziehen, bewertungen,
-      einkehrEintragen, einkehrZurueckziehen, einkehrLesen, inhaltMelden, autorSperren,
-      spontanMeine, spontanLesen, spontanSetzen, spontanZurueck,
-      dogwalkerMein, dogwalkerSpeichern, dogwalkerLoeschen, dogwalkerListe, dogwalkerAnfragen, dogwalkerWuffen,
-      dogwalkerMatches, dogwalkerNachrichten, dogwalkerSenden, dogwalkerMelden, dogwalkerBlockieren,
       ortZahl, einchecken, auschecken, meinCheckin, gefahren, gefahrMelden, gefahrHinweis, gefahrZurueckziehen,
-      melden, nachrichtMelden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, meineDaten, hundeChat, kaufPruefen,
+      melden, nachrichtMelden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, meineDaten,
     };
   }
 
@@ -1526,9 +1181,6 @@
 
   const api = { erzeuge, BackendFehler, ANMELDE_GUELTIG, profilZuZeile, profilAbweichung, profilProbleme, zeileZuProfil, schluesselErlaubt, urlErlaubt,
     hundeAbgleich, hundZuZeile, HUNDE_MAX, HUND_SPALTEN, RUNDE_NAME_MAX, RUNDE_PUNKTE_MAX, RUNDEN_MAX, runde5,
-    BEWERTUNG_MIN, SATZ_MAX, GETEILTE_MAX, EINKEHR_NAME_MAX, EINKEHR_HINWEIS_MAX, EINKEHR_MAX, EINKEHR_ARTEN, KUERZEN_M, TEILEN_MIN_M,
-    abstandM, laengeM, aufnahmeBereinigen, vereinfachen, freigabeKuerzen,
-    SPONTAN_ARTEN, SPONTAN_ORT, berlinJetzt, DW_NAME_MAX, DW_BIO_MAX, DW_TAGE, DW_ZEITEN,
     ORT_SCHLUESSEL, CHECKIN_ARTEN, CHECKIN_HUNDE_MAX, GEFAHR_ARTEN, GEFAHR_TAGE, GEFAHR_STELLE_MAX, GEFAHR_TEXT_MAX, gefahrGueltig,
     MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, GRUSS_MAX, grussBereinigt, SITZUNG_KEY, ZWISCHEN_KEY, ABLAUF_KEY, MAX_ENTDECKEN };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
