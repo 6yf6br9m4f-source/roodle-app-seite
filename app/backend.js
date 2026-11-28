@@ -69,7 +69,8 @@
     "bio", "spiel_frei", "aktiv", "geaendert"];
 
   class BackendFehler extends Error {
-    // art: offline, abgemeldet, abgelehnt, ungueltig, zu_oft, server, nicht_konfiguriert, aus (Funktion in dieser Fassung ausgeschaltet)
+    // art: offline, abgemeldet, abgelehnt, ungueltig, zu_oft, server, nicht_konfiguriert, aus (Funktion in dieser Fassung ausgeschaltet),
+    // gesperrt (das Konto ist nach einer Meldung gesperrt, schema-021; Neu anmelden hilft nicht)
     constructor(art, text, status) { super(text); this.name = "BackendFehler"; this.art = art; this.status = status || 0; }
   }
 
@@ -128,7 +129,9 @@
       zeiten: liste(p.zeiten, ERLAUBT.zeiten),
       hund_name: text(p.hund, 40),
       hund_rasse: text(p.rasse, 60),
-      hund_alter: Number.isFinite(hundAlter) ? Math.min(30, Math.max(0, Math.round(hundAlter))) : null,
+      // Ganze Jahre abgerundet wie im eigenen Profil („4 Jahre“ bei 4 Jahren 8 Monaten, Q1 Fund 5); ein Welpe unter einem Jahr wird 0,
+      // und die Karte zeigt 0 als „unter 1“ (fmtAlter in app.js).
+      hund_alter: Number.isFinite(hundAlter) ? Math.min(30, Math.max(0, Math.floor(hundAlter))) : null,
       hund_groesse: p.groesse,
       hund_energie: p.energie,
       hund_geschlecht: p.hundGeschlecht,
@@ -189,7 +192,7 @@
     const a = Number(h && h.alter);
     return {
       id: h.id, konto_id: konto, name: text(h.hund, 40), rasse: text(h.rasse, 60),
-      alter_jahre: Number.isFinite(a) ? Math.min(30, Math.max(0, Math.round(a))) : null,
+      alter_jahre: Number.isFinite(a) ? Math.min(30, Math.max(0, Math.floor(a))) : null,   // abgerundet wie hund_alter
       groesse: h.groesse, energie: h.energie, geschlecht: h.hundGeschlecht, kastriert: h.kastriert,
       spiel: liste(h.spiel, ERLAUBT.spiel), vertraeglich: liste(h.vertraeglich, ERLAUBT.vertraeglich),
       bio: text(h.hundBio, 200), spiel_frei: text(h.spielFrei, 60), aktiv: aktiv === true, geaendert: stand,
@@ -314,8 +317,27 @@
     function sitzungSetzen(s) {
       sitzung = s;
       if (speicher) { if (s) speicher.setItem(SITZUNG_KEY, JSON.stringify(s)); else speicher.removeItem(SITZUNG_KEY); }
-      abgelaufen = null;
+      abgelaufen = null; gesperrt = false;
       if (speicher) speicher.removeItem(ABLAUF_KEY);
+    }
+    // Gesperrt heißt: Supabase lehnt die Anmeldung oder ihr Erneuern ab, weil das Konto nach einer Meldung gesperrt ist (schema-021,
+    // moderation_sperren setzt auth.users.banned_until; Supabase antwortet dann mit dem Fehlercode user_banned). Das ist kein Ablauf:
+    // Neu anmelden hilft nicht. Die Anmeldung (Token) und der Zwischenstand gehen weg, sonst nichts; was die App auf dem Gerät hat
+    // (roodle-app mit Profil, Hund und Runden), fasst diese Datei nie an. Gemerkt wird die Sperre nur bis zum Neuladen, in keinem
+    // Speicher (kein neuer Eintrag auf dem Gerät); der nächste Versuch sagt es wieder.
+    let gesperrt = false;
+    const SPERR_TEXT = "Dein Konto ist nach einer Meldung gesperrt.";
+    function sperreErkannt(r) {
+      if (!r || r.ok || r.status < 400 || r.status >= 500) return false;
+      const d = r.daten || {};
+      if (d.error_code === "user_banned" || d.code === "user_banned" || d.error === "user_banned") return true;
+      return /\buser is banned\b/i.test(String(d.msg || d.message || d.error_description || ""));
+    }
+    function sperren(status) {
+      sitzungSetzen(null); zwischenLeeren();
+      gesperrt = true;
+      ablaufHoerer.forEach((f) => { try { f(); } catch { /* ein Zuhörer darf den Rest nicht stoppen */ } });
+      return new BackendFehler("gesperrt", SPERR_TEXT, status || 400);
     }
     // Abgelaufen heißt: der Server hat das Erneuern der Anmeldung abgelehnt (400 oder 401 auf das Refresh-Token). Kein Netz und
     // ein Serverfehler (5xx) zählen nie dazu, dann bleibt die Sitzung, wie sie ist. Die Oberfläche zeigt dann „Neu anmelden“
@@ -414,6 +436,7 @@
         try {
           const r = await roh("POST", "/auth/v1/token", { query: { grant_type: "refresh_token" }, body: { refresh_token: sitzung.refresh }, token: anonKey });
           if (!r.ok) {
+            if (sperreErkannt(r)) throw sperren(r.status);
             if (r.status === 400 || r.status === 401) { ablaufen(); throw new BackendFehler("abgemeldet", "Bitte melde dich neu an.", 401); }
             throw fehlerAus(r);
           }
@@ -456,6 +479,7 @@
       const adresse = text(email, 254).toLowerCase();
       if (!EMAIL.test(adresse)) throw new BackendFehler("ungueltig", "Das sieht nicht nach einer E-Mail-Adresse aus.");
       const r = await roh("POST", "/auth/v1/otp", { query: rueckkehr ? { redirect_to: rueckkehr } : undefined, body: { email: adresse, create_user: true }, token: anonKey });
+      if (sperreErkannt(r)) throw sperren(r.status);
       if (!r.ok) throw fehlerAus(r);
       return true;
     }
@@ -465,6 +489,7 @@
       const ziffern = String(code || "").replace(/\s/g, "");
       if (!EMAIL.test(adresse) || !/^\d{6,8}$/.test(ziffern)) throw new BackendFehler("ungueltig", "Der Code besteht aus den Ziffern aus der Mail.");
       const r = await roh("POST", "/auth/v1/verify", { body: { type: "email", email: adresse, token: ziffern }, token: anonKey });
+      if (sperreErkannt(r)) throw sperren(r.status);
       if (!r.ok) throw r.status === 429 ? fehlerAus(r) : new BackendFehler("ungueltig", "Der Code stimmt nicht oder ist abgelaufen. Fordere einen neuen an.", r.status);
       sitzungSetzen(sitzungAus(r.daten, "code"));
       return sitzung.nutzer;
@@ -485,6 +510,7 @@
       const pw = String(passwort || "");
       if (pw.length < 8 || pw.length > 200) throw new BackendFehler("ungueltig", "Das Passwort stimmt nicht.");
       const r = await roh("POST", "/auth/v1/token", { query: { grant_type: "password" }, body: { email: pruefAdresse, password: pw }, token: anonKey });
+      if (sperreErkannt(r)) throw sperren(r.status);
       if (!r.ok) throw r.status === 429 ? fehlerAus(r) : new BackendFehler("ungueltig", "Das Passwort stimmt nicht.", r.status);
       sitzungSetzen(sitzungAus(r.daten, "passwort"));
       return sitzung.nutzer;
@@ -548,6 +574,7 @@
       const i = s.indexOf("#");
       if (i < 0) return false;
       const p = new URLSearchParams(s.slice(i + 1));
+      if (p.get("error_code") === "user_banned") throw sperren(403);
       if (p.get("error") || p.get("error_code")) throw new BackendFehler("ungueltig", `Der Link ist abgelaufen oder schon benutzt. Er gilt ${ANMELDE_GUELTIG} und nur einmal. Fordere einen neuen an.`);
       const access = p.get("access_token"), refresh = p.get("refresh_token");
       if (!access || !refresh) return false;
@@ -1161,9 +1188,11 @@
       status: () => verbindung,
       beiStatus(f) { hoerer.add(f); return () => hoerer.delete(f); },
       abgelaufen: () => (abgelaufen ? { ...abgelaufen } : null),
+      // Gesperrt (schema-021): nur bis zum Neuladen gemerkt, nie im Speicher. Die Zuhörer von beiAblauf hören auch die Sperre.
+      gesperrt: () => gesperrt,
       beiAblauf(f) { ablaufHoerer.add(f); return () => ablaufHoerer.delete(f); },
       // „Ohne Konto weiter“: die Meldung verschwindet, die Reiter sind wieder leer wie ohne Anmeldung.
-      ablaufVergessen() { abgelaufen = null; if (speicher) speicher.removeItem(ABLAUF_KEY); },
+      ablaufVergessen() { abgelaufen = null; gesperrt = false; if (speicher) speicher.removeItem(ABLAUF_KEY); },
       linkAnfordern, codePruefen, passwortVergessen, istPruefAdresse, passwortAnmelden, passwortAendern, emailAendern, sitzungAusAdresse, abmelden,
       profilSpeichern, eigenesProfil, pauseLesen, pauseSetzen, hundeLesen, hundeAbgleichen, hundeHochschreiben, stadtOffen, fotoLaden, fotoWartet,
       entdecken, wuffen, grussMoeglich, matchGruesse, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,

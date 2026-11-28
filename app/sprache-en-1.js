@@ -76,12 +76,12 @@
     "Naturwege am Hang": "Natural paths on the slope", "Waldwege": "Forest paths", "Asphalt und Wiesenwege": "Asphalt and grass paths", "Asphalt und Wiese": "Asphalt and grass",
     "Naturwege": "Natural paths", "Kieswege": "Gravel paths", "Parkwege": "Park paths",
     // Hinweise
-    "In den Isarauen gibt es Vogelschutz- und Leinenbereiche. Die Beschilderung vor Ort gilt.": "The Isar meadows have bird protection and leash areas. The signs on site apply.",
+    "In den Isarauen gibt es Vogelschutz- und Leinenbereiche. Die Beschilderung vor Ort gilt. Eine amtliche Leinenregel nur für den Flaucher fanden wir nicht (Empfehlung: im Zweifel anleinen).": "The Isar meadows have bird protection and leash areas. The signs on site apply. We found no official leash rule for the Flaucher itself (recommendation: if in doubt, use the leash).",
     "Im ganzen Englischen Garten gilt Leinenpflicht. Eisbach und Schwabinger Bach führen stellenweise starke Strömung, Hunde nicht hineinlassen.": "Dogs must be on a leash throughout the English Garden. The Eisbach and Schwabinger Bach have strong currents in places, do not let dogs in.",
-    "Am Wildgehege bitte anleinen. Das Damwild sieht euren Hund lange vor euch.": "Please leash at the deer enclosure. The fallow deer see your dog long before you see them.",
+    "Am Wildgehege bitte anleinen (Empfehlung, keine amtliche Regel gefunden). Das Damwild sieht euren Hund lange vor euch.": "Please leash at the deer enclosure (recommendation, no official rule found). The fallow deer see your dog long before you see them.",
     "Im ganzen Westpark gilt Leinenpflicht für alle Hunde.": "Dogs must be on a leash throughout Westpark.",
-    "Auf Höhe der Brücken wird es eng. Dort ist die Leine auch ohne Schild die bessere Idee.": "It gets narrow near the bridges. The leash is the better idea there, even without a sign.",
-    "Der Hügel ist ein aufgeschütteter Schuttberg, bei Nässe rutschig.": "The hill is a man-made rubble mound, slippery when wet.",
+    "Auf Höhe der Brücken wird es eng. Dort ist die Leine auch ohne Schild die bessere Idee. Eine amtliche Leinenregel für diesen Weg fanden wir nicht.": "It gets narrow near the bridges. The leash is the better idea there, even without a sign. We found no official leash rule for this path.",
+    "Der Hügel ist ein aufgeschütteter Schuttberg, bei Nässe rutschig. Eine amtliche Leinenregel für diesen Park fanden wir nicht (Empfehlung: im Zweifel anleinen).": "The hill is a man-made rubble mound, slippery when wet. We found no official leash rule for this park (recommendation: if in doubt, use the leash).",
     "Hier gilt die kurze Leine (höchstens 2 m), baden dürfen Hunde nicht. Der Hangweg ist schmal, Radler kommen schnell um die Kurve.": "A short leash (2 m at most) applies here, and dogs may not swim. The slope path is narrow and cyclists come around the bend fast.",
     "Die zwei Weiher am Nordrand sind Biotope für Amphibien. Der Hund darf die Biotope nicht betreten. Eine amtliche Leinenregel fanden wir nicht (Empfehlung: im Zweifel anleinen).": "The two ponds on the north edge are habitats for amphibians. The dog must not enter them. We found no official leash rule (recommendation: leash when in doubt).",
     "Wiesen mit grünen Pollern und die Flächen rund um den See sind für Hunde gesperrt. Freilauf nur, wo die Hundeverordnung es erlaubt.": "Meadows with green bollards and the areas around the lake are closed to dogs. Off leash only where the dog ordinance allows it.",
@@ -121,7 +121,7 @@
     // Runden des Tages
     ["passt in {0} Minuten", "fits into {0} minutes"],
     ["{0}, und heute mal etwas anderes", "{0}, and something different today"],
-    ["keine Runde passt ganz in {0} Minuten. Das ist die kürzeste (ca. {1})", "no walk fits fully into {0} minutes. This is the shortest (approx. {1})"],
+    ["die kürzeste Runde hier, {n0} Minuten", "the shortest walk here, {n0} minutes"],
     // Erzeugte Rundennamen
     ["{0}-Runde", "{0} Walk"],
     // Passung

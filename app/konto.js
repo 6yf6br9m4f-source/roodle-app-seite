@@ -55,11 +55,31 @@
     b.onclick = () => { if (b.disabled) return; b.disabled = true; nochmal(); };
   };
   const FEHLERZEILE =`<p class="fehler" id="ko-fehler" role="alert" style="display:none"></p>`;
+  // Gesperrtes Konto (schema-021, Vorgang 2026-11-21-1402): derselbe ruhige Satz, wo immer die Sperre auffällt (Anmelden, Konto-Karte,
+  // Entdecken, Matches, Chats). Textfarbe, kein Alarm, keine Zahl, kein „Neu anmelden“ (das hilft nicht); die Adresse ist ein Mail-Link.
+  // Was auf dem Gerät liegt (Profil, Hund, Runden), bleibt; diese Datei fasst es bei einer Sperre nicht an.
+  const SPERR_ADRESSE = () => (typeof SUPPORT_KONTAKT === "string" && SUPPORT_KONTAKT) || "hello@roodle-app.de";
+  const sperrSatz = (stil) => `<p class="klein" data-gesperrt-satz style="${stil == null ? "margin:0 0 8px" : stil}">Dein Konto ist nach einer Meldung gesperrt. Deine Runden und dein Profil auf diesem Gerät bleiben. Wenn du widersprechen möchtest, schreib an <a href="mailto:${esc(SPERR_ADRESSE())}">${esc(SPERR_ADRESSE())}</a>.</p>`;
+
+  // ---------- Startstadt (Vorgang 2026-11-21-1605) ----------
+  // Nachbarn und jeder Hinweis aufs Konto nur in der Startstadt und für die Prüfadresse; die Regel steht einmal in app.js (nachbarnHier).
+  // Fehlt sie (ältere app.js), gilt das Konto überall wie bisher. Nach An- und Abmelden rechnet app.js die Leiste neu (leisteNachStadt).
+  const hier = () => typeof nachbarnHier !== "function" || nachbarnHier();
+  const leisteNeu = () => { try { if (typeof leisteNachStadt === "function") leisteNachStadt(); } catch (e) { /* die Leiste rechnet beim nächsten Start neu */ } };
 
   // ---------- Konto-Karte im Profil ----------
   function zeichne(k) {
     const nutzer = api.angemeldet() ? api.nutzer() : null;
     const offline = api.status() === "offline";
+    // Außerhalb der Startstadt: wer angemeldet ist, behält nur den Weg hinaus (Abmelden, Konto löschen; Apple 5.1.1(v)), ohne Überschrift
+    // und ohne Satz zu Nachbarn. Wer nicht angemeldet ist, sieht keine Karte (app.js hängt sie dann gar nicht erst an).
+    if (!hier()) {
+      k.style.display = nutzer ? "" : "none";
+      k.innerHTML = nutzer ? `${zeile("abmelden", "Abmelden", "Dein Profil auf diesem Gerät bleibt")}
+           ${zeile("loeschen", "Konto löschen", "Profil, Fotos, Matches und Nachrichten endgültig entfernen")}` : "";
+      return;
+    }
+    k.style.display = "";
     k.innerHTML = `<p class="caps" style="margin-bottom:2px">Konto</p>
       ${nutzer
         ? `<p class="klein" style="margin:0 0 6px">Angemeldet als ${esc(nutzer.email)}</p>
@@ -77,7 +97,7 @@
            ${zeile("zugang", "Zugang", "Passwort und E-Mail-Adresse ändern")}
            ${zeile("daten", "Meine Daten herunterladen", "Alles, was im Konto über dich liegt, als lesbare Datei")}
            ${zeile("loeschen", "Konto löschen", "Profil, Fotos, Matches und Nachrichten endgültig entfernen")}`
-        : `${api.abgelaufen() ? `<p class="klein" role="status" data-ko-abgelaufen style="margin:0 0 8px">Deine Anmeldung ist abgelaufen. Melde dich neu an, dann geht es weiter, wo du warst.</p>` : ""}
+        : `${api.gesperrt() ? `<div role="status" data-ko-gesperrt>${sperrSatz()}</div>` : api.abgelaufen() ? `<p class="klein" role="status" data-ko-abgelaufen style="margin:0 0 8px">Deine Anmeldung ist abgelaufen. Melde dich neu an, dann geht es weiter, wo du warst.</p>` : ""}
            <p class="klein" style="margin:0 0 8px">Mit einem Konto bleibt dein Profil erhalten, und du holst es auf ein anderes Gerät. Dazu laufen Entdecken, Matches und Chats über das Konto: Sind genug Nachbarn aus deiner Stadt dabei, kannst du anderen Hunden einen Wuff schicken und schreibst nach einem Match. Mit Konto liegen dein Profil, die Daten deines Hundes, Matches und Chats auf dem Server, damit ihr euch finden und schreiben könnt. Deine Gassirunden bleiben auf deinem Gerät. Ohne Passwort: roodle schickt dir eine Mail mit Link und Code.</p>
            <button type="button" class="btn btn-sun" data-ko="anmelden">Anmelden</button>`}`;
     // „Zugang“ (Passwort und Adresse ändern) nur für eine Sitzung, die sich mit Passwort angemeldet hat (heute nur das Prüfkonto).
@@ -280,9 +300,21 @@
           erneutAnhalten(); o.remove(); hinweis(`Angemeldet als ${nutzer.email}.`); neuzeichnen();
           NB.start(); vormerkNeuZeigen(); profilAnbieten(); HUNDE.abgleichen();
         }
-      } catch (e) { meldung(o, fehlerText(e)); }
+      } catch (e) {
+        if (e instanceof B.BackendFehler && e.art === "gesperrt") { erneutAnhalten(); gesperrtImDialog(o); return; }
+        meldung(o, fehlerText(e));
+      }
       weiter.disabled = false;
     };
+  }
+  // Die Sperre im Anmelden-Fenster: statt einer roten Fehlerzeile der ruhige Satz, und nur noch „Schließen“. Kein zweiter Versuch, kein Code-Feld.
+  function gesperrtImDialog(o) {
+    meldung(o, "");
+    ["#ko-schritt1", "#ko-schritt2", "#ko-vergessen-zeile", "#ko-vergessen-satz", "#ko-weiter"].forEach((s) => { const x = o.querySelector(s); if (x) x.style.display = "none"; });
+    const vergessen = o.querySelector("#ko-vergessen-zeile"); if (vergessen) vergessen.hidden = true;
+    const akt = o.querySelector(".aktionen");
+    if (akt && !o.querySelector("[data-ko-gesperrt]")) akt.insertAdjacentHTML("beforebegin", `<div role="status" data-ko-gesperrt>${sperrSatz("margin:0 0 4px")}</div>`);
+    const zu = o.querySelector("#ko-zu"); if (zu) { zu.textContent = "Schließen"; zu.focus(); }
   }
   // Die Nutzungsbedingungen aus www/nutzungsbedingungen.js, als Blatt über dem Anmelden-Dialog.
   function bedingungenBlatt() {
@@ -477,6 +509,10 @@
   // ---------- Melden und Blockieren (Apple 1.2) ----------
   const GRUENDE = [["belaestigung", "Belästigung oder Drohung"], ["unangemessen", "Unangemessene Inhalte"],
     ["fake", "Fälschung oder Fake-Profil"], ["gefahr", "Gefahr für Mensch oder Tier"], ["anderes", "Etwas anderes"]];
+  // Kein Grund ist vorausgewählt (Q1 Fund 2, 22.11.2026): Eine Meldung braucht eine bewusste Wahl. Wer ohne Wahl auf „Melden“ tippt,
+  // liest einen Satz in der Fehlerzeile, und es geht nichts hinaus.
+  const GRUND_FEHLT = "Bitte wähle erst einen Grund.";
+  const gewaehlterGrund = (o) => { const r = o.querySelector('input[name="ko-grund"]:checked'); return r ? r.value : ""; };
   // person: { id, name }. danach(): wird nach dem Erfolg gerufen, damit die Ansicht die Person entfernen kann.
   // nachricht: { id, text } meldet eine einzelne empfangene Chat-Nachricht (schema-020) statt der Person; dann ohne Blockieren.
   function meldenDialog(person, danach, nachricht) {
@@ -484,19 +520,22 @@
     const name = esc(person.name || "diese Person");
     const o = blatt("Melden", `
       <p class="klein" style="margin:0 0 8px">Was ist mit ${name}? Die Meldung sieht nur das roodle-Team, ${name} erfährt nichts davon.</p>
-      <div role="radiogroup" aria-label="Grund der Meldung">${GRUENDE.map(([w, t], i) =>
-        `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="ko-grund" value="${w}"${i === 0 ? " checked" : ""}><span>${esc(t)}</span></label>`).join("")}</div>
+      <div role="radiogroup" aria-label="Grund der Meldung">${GRUENDE.map(([w, t]) =>
+        `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="ko-grund" value="${w}"><span>${esc(t)}</span></label>`).join("")}</div>
       <textarea id="ko-text" maxlength="1000" placeholder="Was ist passiert? (freiwillig)" aria-label="Was ist passiert, freiwillig" style="width:100%;height:80px;margin-top:6px;font-size:1rem"></textarea>
       ${FEHLERZEILE}
       <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja">Melden</button></div>`);
     o.querySelector("#ko-zu").onclick = () => o.remove();
     const ja = o.querySelector("#ko-ja");
     ja.onclick = async () => {
+      const grund = gewaehlterGrund(o);
+      if (!grund) { meldung(o, GRUND_FEHLT); return; }
       ja.disabled = true; meldung(o, "");
       try {
-        await api.melden(person.id,o.querySelector('input[name="ko-grund"]:checked').value, o.querySelector("#ko-text").value);
+        await api.melden(person.id, grund, o.querySelector("#ko-text").value);
         o.remove();
-        const o2 = blatt("Danke", `<p class="klein" style="margin:0 0 10px">Die Meldung ist beim roodle-Team angekommen. Willst du ${name} auch blockieren?</p>
+        // Die Frist steht dort, wo man meldet (Q1 Fund 7), im Wortlaut der Datenschutzseite (store/datenschutz.html, Melden).
+        const o2 = blatt("Danke", `<p class="klein" data-melden-frist style="margin:0 0 10px">Die Meldung ist beim roodle-Team angekommen. Wir sehen jede Meldung innerhalb von 24 Stunden an, auch am Wochenende. Willst du ${name} auch blockieren?</p>
           <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-fertig">Nur melden</button><button type="button" class="btn btn-sun" id="ko-block">Auch blockieren</button></div>`);
         o2.querySelector("#ko-fertig").onclick = () => { o2.remove(); if (danach) danach("gemeldet"); };
         o2.querySelector("#ko-block").onclick = () => { o2.remove(); blockierenDialog(person, danach); };
@@ -512,8 +551,8 @@
     const o = blatt("Nachricht melden", `
       <p class="klein" style="margin:0 0 8px">Was ist mit dieser Nachricht? Die Meldung sieht nur das roodle-Team, ${name} erfährt nichts davon und wird nicht blockiert.</p>
       <blockquote data-nm-zitat style="margin:0 0 8px;padding:8px 12px;border-left:3px solid var(--edge);font-size:0.875rem;word-break:break-word">${esc(nachricht.text)}</blockquote>
-      <div role="radiogroup" aria-label="Grund der Meldung">${GRUENDE.map(([w, t], i) =>
-        `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="ko-grund" value="${w}"${i === 0 ? " checked" : ""}><span>${esc(t)}</span></label>`).join("")}</div>
+      <div role="radiogroup" aria-label="Grund der Meldung">${GRUENDE.map(([w, t]) =>
+        `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="ko-grund" value="${w}"><span>${esc(t)}</span></label>`).join("")}</div>
       <textarea id="ko-text" maxlength="1000" placeholder="Was ist passiert? (freiwillig)" aria-label="Was ist passiert, freiwillig" style="width:100%;height:80px;margin-top:6px;font-size:1rem"></textarea>
       ${FEHLERZEILE}
       <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja" data-nm-ja>Melden</button></div>`);
@@ -521,9 +560,11 @@
     const ja = o.querySelector("#ko-ja");
     ja.onclick = async () => {
       if (ja.disabled) return;
+      const grund = gewaehlterGrund(o);
+      if (!grund) { meldung(o, GRUND_FEHLT); return; }
       ja.disabled = true; meldung(o, "");
       try {
-        const r = await api.nachrichtMelden(person.id, nachricht.id, nachricht.text, o.querySelector('input[name="ko-grund"]:checked').value, o.querySelector("#ko-text").value);
+        const r = await api.nachrichtMelden(person.id, nachricht.id, nachricht.text, grund, o.querySelector("#ko-text").value);
         o.remove();
         if (r.schon) hinweis("Diese Nachricht hast du schon gemeldet. Wir schauen sie uns an.");
         else if (!r.bezug) hinweis("Danke, wir schauen uns das an. Die Meldung ging vorerst ohne Bezug auf die einzelne Nachricht an uns.");
@@ -590,7 +631,7 @@
     const main = () => document.querySelector("main");
     const kopf = (t) => { const k = document.getElementById("kopfrechts"); if (k) { k.textContent = t || ""; k.title = ""; } };
     const ich = () => (api.nutzer() || {}).id;
-    const aktiv = () => api.angemeldet() && typeof S !== "undefined" && !!S.profil;
+    const aktiv = () => api.angemeldet() && typeof S !== "undefined" && !!S.profil && hier();
     const uhr = (iso) => {
       const d = new Date(iso); if (!Number.isFinite(d.getTime())) return "";
       const hm = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
@@ -628,8 +669,16 @@
     // ---------- Abgelaufene Anmeldung ----------
     // Hat der Server das Erneuern der Anmeldung abgelehnt (backend.js, ablaufen), stehen in Entdecken, Matches und Chats statt leerer
     // Flächen ein Satz und „Neu anmelden“. Kein Netz bleibt „Gerade keine Verbindung.“, ein Serverfehler bleibt „Da klemmt etwas.“
-    const abgelaufen = () => !!api.abgelaufen() && !api.angemeldet() && typeof S !== "undefined" && !!S.profil;
+    // Eine Sperre (schema-021) läuft denselben Weg, zeigt aber eine eigene Karte: den Satz mit der Adresse, ohne „Neu anmelden“.
+    const gesperrt = () => !!api.gesperrt() && !api.angemeldet() && typeof S !== "undefined" && !!S.profil;
+    const abgelaufen = () => (!!api.abgelaufen() || !!api.gesperrt()) && !api.angemeldet() && typeof S !== "undefined" && !!S.profil;
+    function sperrKarte() {
+      const k = el(`<div class="card deck-leer" data-nb-leer data-nb-gesperrt role="status"><p class="gross">Konto gesperrt.</p>${sperrSatz("")}${knopf("nb-ohne-konto", "Ohne Konto weiter", "btn-ghost")}</div>`);
+      k.querySelector("#nb-ohne-konto").onclick = () => { api.ablaufVergessen(); ende(); neuzeichnen(); };
+      return k;
+    }
     function ablaufKarte() {
+      if (gesperrt()) return sperrKarte();
       const k = karteLeer("Deine Anmeldung ist abgelaufen.", "Melde dich neu an, dann geht es hier weiter. Was du in einem Chat angefangen hast, bleibt auf diesem Gerät.",
         (kontakt() ? `<p class="klein">${esc(kontakt())}</p>` : "") + knopf("nb-neu-anmelden", "Neu anmelden") + knopf("nb-ohne-konto", "Ohne Konto weiter", "btn-ghost"));
       k.setAttribute("role", "status"); k.setAttribute("data-nb-abgelaufen", "");
@@ -1128,7 +1177,9 @@
     }
     // Eine Nachricht geht genau dann hinaus, wenn jemand auf Senden oder „Nochmal senden“ tippt. Scheitert es, bleibt sie
     // als „nicht gesendet“ stehen, nur in diesem Fenster; nichts wird gespeichert und später still nachgeschickt.
-    async function senden(mid, text, alt) {
+    // `blattOffen` (nur der Treff-Vorschlag): Ist das Blatt beim Scheitern noch offen, übernimmt es den Fehler selbst, und im Chat
+    // bleibt keine Zeile „nicht gesendet“ zurück. Die Antwort sagt, wie es ausging ({ ok }, { grund } oder { abgelaufen }).
+    async function senden(mid, text, alt, blattOffen) {
       const a = alt || { nr: ++lokalNr, text };
       a.status = "sendet"; a.grund = "";
       if (!alt) (z.ausstehend[mid] = z.ausstehend[mid] || []).push(a);
@@ -1140,6 +1191,8 @@
         if (n && !v.liste.some((x) => x.id === n.id)) v.liste.push(n);
         v.stand = null;
         if (n) api.gelesenSetzen(mid, n.erstellt);
+        if (z.chat === mid && S.tab === "chats") laufZeichnen(mid);
+        return { ok: true };
       } catch (e) {
         // Abgelaufen: die Nachricht ging nicht hinaus und wird wieder ein Entwurf, der nach dem Neuanmelden im Feld steht.
         // Meist hat ablaufBemerkt sie schon übernommen; dann steht sie nicht mehr in z.ausstehend und wird nicht doppelt gemerkt.
@@ -1149,13 +1202,19 @@
             const schon = entwurf(mid).trim();
             entwurfSetzen(mid, schon ? `${schon} ${text}` : text);
           }
-          return;
+          return { ok: false, abgelaufen: true };
         }
-        a.status = "nicht";
-        a.grund = e instanceof B.BackendFehler && e.art === "offline" ? "Keine Verbindung." : fehlerText(e);
+        const grund = e instanceof B.BackendFehler && e.art === "offline" ? "Keine Verbindung." : fehlerText(e);
+        if (blattOffen && blattOffen()) {
+          z.ausstehend[mid] = (z.ausstehend[mid] || []).filter((x) => x !== a);
+          if (z.chat === mid && S.tab === "chats") laufZeichnen(mid);
+          return { ok: false, grund };
+        }
+        a.status = "nicht"; a.grund = grund;
         if (typeof melde === "function") melde("Nicht gesendet.");
+        if (z.chat === mid && S.tab === "chats") laufZeichnen(mid);
+        return { ok: false, grund };
       }
-      if (z.chat === mid && S.tab === "chats") laufZeichnen(mid);
     }
 
     // ---------- Treff vorschlagen (Roadmap, 24.10.2026) ----------
@@ -1220,12 +1279,28 @@
       selTag.onchange = zeitenFuellen; zeitenFuellen();
       if (selOrt) selOrt.onchange = () => { frei.hidden = selOrt.value !== ""; if (!frei.hidden) frei.focus(); };
       o.querySelector("#ko-zu").onclick = () => o.remove();
-      o.querySelector("#tv-senden").onclick = () => {
+      // Das Blatt schließt, sobald der Server den Vorschlag bestätigt hat (Laura, 14.11.2026: der Kasten blieb nach dem Senden stehen);
+      // die Nachricht im Chat ist die Bestätigung, ein eigenes Band kommt nicht dazu. Scheitert das Senden, bleibt das Blatt mit dem Grund
+      // und der Wahl offen, und derselbe Knopf heißt „Nochmal versuchen“. Ein Tipp während des Sendens zählt nicht (der Knopf ist dann aus).
+      // Wer das Blatt während des Sendens schließt, findet einen Fehlschlag als „nicht gesendet“ im Chat wie bei jeder Nachricht.
+      const knopf = o.querySelector("#tv-senden");
+      knopf.onclick = async () => {
+        if (knopf.disabled) return;
         const ort = selOrt && selOrt.value ? selOrt.value : ortBereinigt(frei.value);
         if (!ort) return meldung(o, "Bitte nenne einen Ort.");
         const jetzt = new Date(), tag = tage[Number(selTag.value)], zeit = vorschlagZeiten(tag, jetzt).find((x) => String(x.wert) === selZeit.value);
         if (!zeit) return meldung(o, "Diese Zeit ist schon vorbei. Wähle eine spätere.");
-        o.remove(); senden(mid, vorschlagText(tag, zeit, ort));
+        knopf.disabled = true; meldung(o, "");
+        const r = await senden(mid, vorschlagText(tag, zeit, ort), null, () => o.isConnected);
+        if (r.ok || r.abgelaufen) {
+          o.remove();
+          // Zurück in den Chat: auf den Knopf „…“, von dem aus das Blatt kam (das Nachrichtenfeld würde am iPhone die Tastatur öffnen).
+          setTimeout(() => { const mk = document.querySelector("[data-nb-chat] [data-menue]"); if (mk) mk.focus({ preventScroll: true }); }, 0);
+          return;
+        }
+        if (!o.isConnected) return;
+        meldung(o, "Nicht gesendet. " + r.grund);
+        knopf.textContent = "Nochmal versuchen"; knopf.disabled = false;
       };
     }
 
@@ -1271,6 +1346,7 @@
     }
     // Nach dem Anmelden: Verbindung auf, Zahlen holen; die geöffnete Seite zeigt ab jetzt Serverdaten.
     function start() {
+      leisteNeu(); // die Prüfadresse bekommt die Reiter auch außerhalb der Startstadt
       if (!aktiv()) return;
       liveStarten();
       matchesLaden().catch(() => badges());
@@ -1279,6 +1355,7 @@
     // Nach dem Abmelden oder Löschen: Verbindung zu, alles aus dem Speicher dieser Seite weg, die Reiter wieder leer.
     function ende() {
       liveStoppen();
+      leisteNeu(); // nach dem Abmelden der Prüfadresse außerhalb der Startstadt wieder nur Runden und Profil
       try { localStorage.removeItem(ENTWURF_KEY); } catch (x) { /* ohne Speicher gibt es auch keinen Entwurf */ }
       Object.assign(z, { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, zeichnung: z.zeichnung + 1 });
       badges();
@@ -1634,6 +1711,8 @@
   } catch (e) { /* die Karte erscheint dann beim nächsten Besuch des Profils */ }
   // Dasselbe für Entdecken, Matches und Chats: wer schon angemeldet ist, sieht dort ab jetzt die Serverdaten; wer nicht
   // angemeldet ist, sieht den leeren Reiter neu, jetzt mit dem Satz, dass es mit einem Konto schon geht.
+  // Die Leiste beim Start einmal mit Anmeldung rechnen: app.js kannte sie beim ersten Render noch nicht (Prüfadresse außerhalb der Startstadt).
+  leisteNeu();
   try {
     if (NB.aktiv()) { NB.start(); HUNDE.abgleichen(); }
     else if (typeof S !== "undefined" && S && ["entdecken", "matches", "chats"].includes(S.tab) && document.querySelector("main [data-leer]")

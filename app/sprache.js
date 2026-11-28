@@ -148,7 +148,11 @@
     }
     if (/[.!?] /.test(m)) {
       // Kürzel wie „ca. 45" sind keine Satzgrenze: vor dem Teilen schützen, danach zurückholen
+      // Nur teilen, wenn wirklich mehr als ein Satz entsteht: „zurück ca. 140 Min" bleibt nach dem Schutz ein Stück, und kern()
+      // auf dasselbe Stück lief bis zum Stapelüberlauf (22.11.2026, Isarufer-Weg). Der Fehler brach die Übersetzung aller übrigen
+      // Änderungen desselben Durchgangs ab, die Kartenbeschriftung blieb deutsch.
       var saetze = m.replace(KUERZEL, "$1.\u0002").replace(/([.!?]) +/g, "$1\u0001").split("\u0001"), neu = false;
+      if (saetze.length < 2) return m;
       for (var j = 0; j < saetze.length; j++) {
         var satz = saetze[j].replace(/\u0002/g, " "), s = kern(satz);
         if (s !== satz) neu = true;
@@ -206,11 +210,14 @@
   }
 
   var mo = new MutationObserver(function (liste) {
+    // Jede Änderung für sich: ein Fehler an einer Stelle lässt die übrigen nicht unübersetzt stehen.
     for (var i = 0; i < liste.length; i++) {
       var r = liste[i];
-      if (r.type === "childList") { for (var j = 0; j < r.addedNodes.length; j++) durchlaufe(r.addedNodes[j]); }
-      else if (r.type === "characterData") knoten(r.target);
-      else if (r.type === "attributes") attribute(r.target);
+      try {
+        if (r.type === "childList") { for (var j = 0; j < r.addedNodes.length; j++) durchlaufe(r.addedNodes[j]); }
+        else if (r.type === "characterData") knoten(r.target);
+        else if (r.type === "attributes") attribute(r.target);
+      } catch (e) { /* die Stelle bleibt deutsch, die Prüfung „Englisch für München“ findet sie */ }
     }
   });
   mo.observe(D.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTR });

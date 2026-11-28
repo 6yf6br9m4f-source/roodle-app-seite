@@ -119,7 +119,16 @@
     "Deine Anmeldung ist abgelaufen.": "Your sign-in has expired.",
     "Melde dich neu an, dann geht es hier weiter. Was du in einem Chat angefangen hast, bleibt auf diesem Gerät.": "Sign in again to continue here. Anything you started typing in a chat stays on this device.",
     "Neu anmelden": "Sign in again", "Ohne Konto weiter": "Continue without account",
-    "Deine Anmeldung ist abgelaufen. Melde dich neu an, dann geht es weiter, wo du warst.": "Your sign-in has expired. Sign in again to pick up where you left off."
+    "Deine Anmeldung ist abgelaufen. Melde dich neu an, dann geht es weiter, wo du warst.": "Your sign-in has expired. Sign in again to pick up where you left off.",
+    // Gesperrtes Konto (schema-021). Die Adresse ist ein eigener Link, der Punkt danach ein eigener Textknoten.
+    "Konto gesperrt.": "Account suspended.",
+    // Community mit Konto in der Startstadt (Q1 Fund 4, 22.11.2026): Spontan und Treffs liegen nur auf dem Gerät, verabredet wird im Chat.
+    "Community: Gassirunden findest du schon jetzt. Spontan und Treffs trägst du vorerst nur für dich auf diesem Gerät ein; verabreden kannst du dich mit deinen Matches im Chat.": "Community: you can find walks right now. For now, spontaneous walks and meetups are only noted for you on this device; you can arrange to meet your matches in the chat.",
+    "Spontan: wer in deiner Nähe jetzt Zeit für eine Runde hat. Andere sehen das erst in einer späteren Version; bis dahin bleibt dein Eintrag auf diesem Gerät.": "Spontaneous: who nearby has time for a walk right now. Others only see this in a later version; until then your entry stays on this device.",
+    "Treffs: verabredete Hundetreffen in deiner Stadt. Andere sehen sie erst in einer späteren Version; ein Treffen mit einem Match schlägst du im Chat vor.": "Meetups: arranged dog meetups in your city. Others only see them in a later version; you suggest a meetup with a match in the chat.",
+    "Andere sehen das erst in einer späteren Version. Verabreden kannst du dich bis dahin mit deinen Matches im Chat.": "Others only see this in a later version. Until then you can arrange to meet your matches in the chat.",
+    "Bitte wähle erst einen Grund.": "Please choose a reason first.",
+    "Dein Konto ist nach einer Meldung gesperrt. Deine Runden und dein Profil auf diesem Gerät bleiben. Wenn du widersprechen möchtest, schreib an": "Your account has been suspended after a report. Your walks and your profile on this device stay. If you want to object, write to"
   },
   muster: [
     ["Matches, {n0} Match", "Matches, {n0} match"], ["Matches, {n0} Matches", "Matches, {n0} matches"],

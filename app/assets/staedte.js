@@ -41,12 +41,16 @@ window.STAEDTE = {
    "Bogenhausen",
    "Thalkirchen",
    "Ramersdorf",
+   "Waldperlach",
    "Messestadt Riem",
    "Pasing",
    "Lochhausen",
    "Nymphenburg",
    "Moosach",
-   "Milbertshofen"
+   "Allach",
+   "Milbertshofen",
+   "Hasenbergl",
+   "Freimann"
   ],
   "zone": {
    "Glockenbach": "zentrum",
@@ -61,12 +65,16 @@ window.STAEDTE = {
    "Bogenhausen": "isar-ost",
    "Thalkirchen": "sued",
    "Ramersdorf": "ost",
+   "Waldperlach": "ost",
    "Messestadt Riem": "ost",
    "Pasing": "west",
    "Lochhausen": "west",
    "Nymphenburg": "west",
    "Moosach": "nord",
-   "Milbertshofen": "nord"
+   "Allach": "nord",
+   "Milbertshofen": "nord",
+   "Hasenbergl": "nord",
+   "Freimann": "nord"
   },
   "viertelXY": {
    "Glockenbach": [
@@ -117,6 +125,10 @@ window.STAEDTE = {
     3.3,
     -1.6
    ],
+   "Waldperlach": [
+    7.3,
+    -4.9
+   ],
    "Messestadt Riem": [
     8.9,
     0.2
@@ -137,12 +149,24 @@ window.STAEDTE = {
     -4.5,
     5.8
    ],
+   "Allach": [
+    -8.4,
+    7.6
+   ],
    "Milbertshofen": [
     0.3,
     6.1
+   ],
+   "Hasenbergl": [
+    -1.1,
+    9.4
+   ],
+   "Freimann": [
+    2.5,
+    7.8
    ]
   },
-  "runden": 15
+  "runden": 19
  },
  "passau": {
   "name": "Passau",
@@ -228,7 +252,7 @@ window.STAEDTE = {
    48.5748,
    13.461
   ],
-  "runden": 3
+  "runden": 4
  },
  "berlin": {
   "name": "Berlin",
@@ -2950,7 +2974,7 @@ window.STAEDTE = {
    49.9995,
    8.2736
   ],
-  "runden": 6
+  "runden": 7
  },
  "krefeld": {
   "name": "Krefeld",
@@ -3638,7 +3662,7 @@ window.STAEDTE = {
    51.3583,
    7.4733
   ],
-  "runden": 5
+  "runden": 6
  },
  "potsdam": {
   "name": "Potsdam",
@@ -4302,7 +4326,7 @@ window.STAEDTE = {
    49.4704,
    8.4382
   ],
-  "runden": 5
+  "runden": 7
  },
  "leverkusen": {
   "name": "Leverkusen",
@@ -4852,7 +4876,7 @@ window.STAEDTE = {
    50.1055,
    8.7611
   ],
-  "runden": 4
+  "runden": 6
  },
  "goettingen": {
   "name": "Göttingen",
@@ -5024,7 +5048,7 @@ window.STAEDTE = {
    49.4772,
    10.9894
   ],
-  "runden": 6
+  "runden": 7
  },
  "heilbronn": {
   "name": "Heilbronn",
@@ -5560,7 +5584,7 @@ window.STAEDTE = {
    48.8909,
    8.7026
   ],
-  "runden": 3
+  "runden": 4
  },
  "bremerhaven": {
   "name": "Bremerhaven",
@@ -5654,7 +5678,7 @@ window.STAEDTE = {
    51.1799,
    7.1944
   ],
-  "runden": 4
+  "runden": 5
  },
  "bottrop": {
   "name": "Bottrop",
@@ -5840,7 +5864,7 @@ window.STAEDTE = {
    48.492,
    9.2114
   ],
-  "runden": 3
+  "runden": 5
  },
  "jena": {
   "name": "Jena",
@@ -6012,7 +6036,7 @@ window.STAEDTE = {
    50.3533,
    7.5944
   ],
-  "runden": 4
+  "runden": 7
  },
  "bergisch-gladbach": {
   "name": "Bergisch Gladbach",
@@ -6442,7 +6466,7 @@ window.STAEDTE = {
    51.9064,
    8.3782
   ],
-  "runden": 4
+  "runden": 6
  },
  "hanau": {
   "name": "Hanau",
@@ -6670,7 +6694,7 @@ window.STAEDTE = {
    54.7833,
    9.4333
   ],
-  "runden": 6
+  "runden": 7
  },
  "hildesheim": {
   "name": "Hildesheim",

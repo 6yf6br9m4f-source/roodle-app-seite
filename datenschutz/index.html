@@ -26,7 +26,7 @@
 </header>
 <main>
   <h1>Datenschutzerklärung</h1>
-  <p class="k">für die App „roodle“ im Apple App Store und die Web-Version unter roodle-app.de · Stand: 14. November 2026</p>
+  <p class="k">für die App „roodle“ im Apple App Store und die Web-Version unter roodle-app.de · Stand: 21. November 2026</p>
 
   <div class="box">
     <p><b>Die kurze Version:</b> Ohne Anmeldung sammelt roodle keine Daten. Alles, was du eingibst
@@ -84,7 +84,11 @@
     Städteliste, Schrift) aus dem Gerät, nicht aus dem Netz. Es öffnen sich nur Links, und nur auf
     deinen Tipp im Browser: der Link zu dieser Seite (Abschnitt 5), der Link „Für meine Stadt
     vormerken“ zur Seite roodle-app.de und, sobald dort Einträge stehen, die Webseiten der Hundeschulen,
-    Tierheime und Tierärzte unter „Anlaufstellen“. Für diese fremden Seiten gelten deren eigene
+    Tierheime und Tierärzte unter „Anlaufstellen“, dazu bei den Münchner Gassirunden unter „Mehr zur Runde“ die
+    Quellen der Leinenregel (stadt.muenchen.de, muenchen.de, risi.muenchen.de, schloesser.bayern.de, www.lfu.bayern.de,
+    www.olympiapark.de, www.abendzeitung-muenchen.de, muenchenwiki.de, mux.de, muenchen.travel, www.openstreetmap.org)
+    und bei einzelnen Runden anderer Städte die Fläche der Runde bei www.openstreetmap.org.
+    Für diese fremden Seiten gelten deren eigene
     Datenschutzerklärungen. Ohne Anmeldung sendet die App selbst nichts. Für die Web-Version unter roodle-app.de/app/ gilt das
     ebenso, nur lädt dein Browser dort die App und die Karten deiner Stadt von unserem Webserver
     (Abschnitt 5).</li>
@@ -149,7 +153,7 @@
   unserem berechtigten Interesse, die gesetzlich vorgeschriebene Datenschutzerklärung öffentlich
   erreichbar zu machen (Art. 6 Abs. 1 lit. f DSGVO). Die Warteliste auf roodle-app.de beruht auf deiner
   Einwilligung (Art. 6 Abs. 1 lit. a DSGVO, Abschnitt 11). Das freiwillige Konto beruht auf dem Vertrag
-  über seine Nutzung, Meldungen und Blockaden auf unserem berechtigten Interesse, Belästigung zu
+  über seine Nutzung, Meldungen, Blockaden und Sperren auf unserem berechtigten Interesse, Belästigung zu
   verhindern (Abschnitt 12).</p>
 
   <h2>8. Deine Rechte</h2>
@@ -204,7 +208,7 @@
     <li><b>Zweck:</b> Dein Profil bleibt erhalten, auch wenn du den Browser wechselst oder seine Daten
     löschst, und du kannst es auf ein anderes Gerät holen. Dazu laufen Entdecken, Matches und Chats über
     das Konto: Nachbarn aus deiner Stadt sehen sich, wuffen sich und schreiben sich nach einem Match.</li>
-    <li><b>Daten:</b> deine E-Mail-Adresse und die Zeitpunkte deiner Anmeldungen. Nur wenn du unter
+    <li data-tabelle="profile wuff match nachricht blockiert meldung stadt_vormerkung"><b>Daten:</b> deine E-Mail-Adresse und die Zeitpunkte deiner Anmeldungen. Nur wenn du unter
     Profil, Konto „Profil ins Konto übernehmen“ wählst: dein Profil und das deines Hundes mit den Feldern
     aus Abschnitt 2, dazu das erste Foto deines Hundes und dein eigenes Foto. Statt der Geburtsdaten geht nur
     das daraus gerechnete Alter ins Konto; die Daten selbst bleiben im Browser. Wenn du Entdecken, Matches
@@ -220,6 +224,20 @@
     der Datenbank mit deinem Konto verbunden. Ein Tipp auf „Zurücknehmen“ in App oder Web-Version löscht sie,
     das Löschen des Kontos auch. Das ist der Weg für Angemeldete; der Weg über die Mail in Abschnitt 11
     bleibt für alle, die kein Konto haben.</li>
+    <li data-tabelle="wuff match"><b>Gruß und beendete Matches:</b> Schreibst du beim Wuff einen Gruß (höchstens 140 Zeichen),
+    speichern wir ihn am Wuff. Vor einem Match sieht ihn niemand außer dir, danach nur ihr beide. Beendest du ein Match, speichern wir
+    am Match den Zeitpunkt; Match und Nachrichten bleiben gespeichert (und stehen in „Meine Daten herunterladen“), sind für euch beide
+    aber nicht mehr zu sehen, und die Wuffs zwischen euch werden gelöscht. Wufft ihr euch wieder gegenseitig, ist das alte Match zurück.
+    Beides verschwindet mit dem Konto.</li>
+    <li data-tabelle="sperre"><b>Sperre:</b> Verstößt ein Konto gegen die Nutzungsbedingungen, kann das roodle-Team es nach einer
+    Meldung sperren. Gespeichert wird dann eine Zeile mit der Kennung des Kontos, dem Zeitpunkt der Sperre und der Meldung, aus der sie
+    folgt; die offenen Meldungen über dieses Konto gelten als erledigt, und die Anmeldung bei Supabase ist gesperrt. Ein gesperrtes Konto
+    sieht niemand mehr (Profil, Matches, Nachrichten, Fotos), es zählt nicht für die Schwelle der Stadt und kann nichts mehr anlegen oder
+    ändern. Die App liest und schreibt diese Zeile nie. Eine feste Frist hat die Sperre nicht: Sie bleibt, bis wir sie aufheben oder bis
+    das Konto gelöscht wird; Konto löschen geht auch gesperrt, und dann ist die Zeile sofort mit weg. Rechtsgrundlage ist unser
+    berechtigtes Interesse, die anderen Nutzer vor Belästigung und Verstößen zu schützen (Art. 6 Abs. 1 lit. f DSGVO). Widersprechen
+    kannst du per Mail an hello@roodle-app.de, abgeschickt von der Adresse deines Kontos (Art. 21 DSGVO); wir sehen die Sperre dann
+    noch einmal an und antworten dir.</li>
     <li><b>Profil pausieren:</b> Schaltest du im Profil „Für andere unsichtbar“ ein, speichern wir
     an deinem Profil nur diese eine Angabe (an oder aus). Solange sie an ist, sehen dein Profil nur du und die
     Menschen, mit denen du schon ein Match hast; unter Entdecken erscheinst du niemandem. Matches und Nachrichten
@@ -253,7 +271,7 @@
     Anmeldeschlüssel. Er verschwindet mit dem nächsten Anmelden, beim Abmelden und wenn du „Ohne Konto
     weiter“ wählst.</li>
     <li><b>Rechtsgrundlage:</b> die Nutzung des Kontos, das du anlegst (Art. 6 Abs. 1 lit. b DSGVO);
-    für Meldungen und Blockaden unser berechtigtes Interesse, Belästigung zu verhindern (Art. 6 Abs. 1
+    für Meldungen, Blockaden und Sperren unser berechtigtes Interesse, Belästigung zu verhindern (Art. 6 Abs. 1
     lit. f DSGVO).</li>
     <li><b>Dauer und Löschung:</b> bis du das Konto löschst. Das geht jederzeit unter Profil, Konto
     „Konto löschen“ und entfernt Profil, Fotos, Wuffs, Matches, Nachrichten und alles andere aus dem

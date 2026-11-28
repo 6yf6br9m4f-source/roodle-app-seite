@@ -13,6 +13,13 @@
 // Trinkbrunnen einer; keine Cafés in Museen; namenlose Trinkbrunnen, Aussichtspunkte und Naturdenkmal-Bäume tragen ihre Art
 // als Namen). „web“ ist der Eintrag in OpenStreetMap, dort lässt sich jeder Punkt nachprüfen. Werkzeug und Rohdaten:
 // ~/roodle-inventur-daten/highlights/ (osm-bbox.mjs, waehlen.mjs). Runden ohne Treffer zeigen nichts an.
+// Nachtrag 21.11.2026 (Sitzung roodle-muenchen, ohne neuen Download): Für Hirschgarten, Aubinger Lohe, Riemer Park und
+// Kapuzinerhölzl gegen die heutigen Linien nachgerechnet, mit den Rohdaten vom 19.10.2026 (Werkzeug jetzt unter
+// ~/Archiv/roodle-inventur-daten/highlights/) und dem OSM-Cache vom 28.08.2026 (data/osm-cache/umfeld-muenchen.json,
+// dort auch Gaststätten). Bis 60 m liegen nur zwei Orte: der Königliche Hirschgarten (46 m) und Zur Waldhütte am
+// Kapuzinerhölzl (knapp 60 m). Aubinger Lohe und Riemer Park haben keinen Treffer (Aussichtspunkte im Riemer Park 66 und
+// 70 m, die Weiher der Aubinger Lohe sind Biotope und keine Wasserstelle für Hunde); sie zeigen weiter nichts an.
+// Stand jetzt: 34 Einträge an 13 Münchner Runden.
 window.HIGHLIGHTS = { eintraege: [
   {"stadt":"muenchen","runde":"flaucher","name":"Trinkbrunnen","art":"wasser","lat":48.101636,"lon":11.552913,"web":"https://www.openstreetmap.org/node/13171515873","quelle":"OpenStreetMap","geprueft":"2026-10-19"},
   {"stadt":"muenchen","runde":"eng-sued","name":"Biergarten am Chinesischen Turm","art":"einkehr","lat":48.152506,"lon":11.592569,"web":"https://www.openstreetmap.org/way/39541244","quelle":"OpenStreetMap","geprueft":"2026-10-19"},
@@ -46,4 +53,6 @@ window.HIGHLIGHTS = { eintraege: [
   {"stadt":"muenchen","runde":"nymphenburg","name":"Amalienburg","art":"bauwerk","lat":48.156112,"lon":11.500378,"web":"https://www.openstreetmap.org/way/8585003","quelle":"OpenStreetMap","geprueft":"2026-10-19"},
   {"stadt":"muenchen","runde":"nymphenburg","name":"Badenburg","art":"bauwerk","lat":48.154325,"lon":11.49356,"web":"https://www.openstreetmap.org/way/8584988","quelle":"OpenStreetMap","geprueft":"2026-10-19"},
   {"stadt":"muenchen","runde":"pasinger-stadtpark","name":"Intermezzo","art":"einkehr","lat":48.141812,"lon":11.451667,"web":"https://www.openstreetmap.org/node/1828406453","quelle":"OpenStreetMap","geprueft":"2026-10-19"},
+  {"stadt":"muenchen","runde":"hirschgarten","name":"Königlicher Hirschgarten","art":"einkehr","lat":48.149852,"lon":11.511098,"web":"https://www.openstreetmap.org/node/834202285","quelle":"OpenStreetMap","geprueft":"2026-08-28"},
+  {"stadt":"muenchen","runde":"kapuzinerhoelzl","name":"Zur Waldhütte","art":"einkehr","lat":48.168378,"lon":11.498125,"web":"https://www.openstreetmap.org/node/392937917","quelle":"OpenStreetMap","geprueft":"2026-08-28"},
 ] };

@@ -81,26 +81,31 @@ h2.caps, h3.caps{ margin:0; font-size:0.75rem; }
 .ruhig{ color:var(--ink); font-size:0.875rem; margin:8px 0 0; }
 .ruhig p{ margin:0; }
 
-header.kopf{ padding:calc(10px + env(safe-area-inset-top)) 16px 8px;
+header.kopf{ padding:calc(10px + env(safe-area-inset-top)) 16px 4px;
   display:flex; align-items:center; justify-content:space-between; gap:10px; }
-/* Sprachwahl DE | EN (22.10.2026): rechts im Kopf, nicht höher als das Logo (30 px), damit der Kopf nicht wächst.
-   Tester 01.11.2026: Die Hälften waren 36 px schmal, unter Apples 44 Punkten. Jetzt ist jede Hälfte mindestens 48 px breit,
-   die Tippfläche ragt per ::after auf 48 px Höhe hinaus. Die gewählte Seite ist gefüllt und kräftiger gesetzt, die andere
-   leer und dünner: erkennbar auch ohne Farbwahrnehmung. Die Schrift wächst mit der Systemschrift nur bis 14 px, sonst läuft sie bei 200 %
-   aus den 28 px hinaus (Vorschau 14.11.2026). */
+/* Sprachwahl DE | EN (22.10.2026): rechts im Kopf.
+   Tester 01.11.2026: Die Hälften waren 36 px schmal, unter Apples 44 Punkten. Seitdem ist jede Hälfte mindestens 48 px breit.
+   Tester 24.11.2026 (dritter Fund zum selben Schalter): Die Tippfläche war 48 px hoch, die sichtbare Pille aber nur 30 px, und am
+   Bild misst man die Pille. Jetzt ist jede Hälfte sichtbar 48 mal 46 px (die Pille mit Rand 48 px hoch), was man sieht, trifft man,
+   und die Zusatzfläche über den Knopf hinaus ist weg. ::after deckt nur noch genau den Knopf ab (inset:0, ohne runde Ecken), weil
+   der Browser die runden Ecken der Pille auch beim Treffen abschneidet: ein Tipp in die Ecke der 48 mal 46 px landete sonst daneben.
+   Der Kopf wird dadurch 14 px höher (unterer Kopfrand 4 statt 8 px, damit das Profil unter 1,5 Bildschirmen bleibt); der Abstand
+   zum rechten Rand ist der Kopfrand (16 px). Die gewählte Seite ist gefüllt und kräftiger gesetzt, die andere leer und dünner: erkennbar auch ohne
+   Farbwahrnehmung. Die Schrift wächst mit der Systemschrift nur bis 14 px (Vorschau 14.11.2026). */
 .kopf-r{ display:flex; align-items:center; gap:8px; min-width:0; }
 /* Der Text links der Sprachwahl („noch 25 Wischer“) bricht am schmalen Handy um, statt den breiteren Schalter aus dem Bild zu schieben.
    Enger gesetzt als andere .caps, damit er bei 320 px in zwei bis drei Zeilen passt und der Kopf nicht bis unter das Statusband wächst. */
 .kopf-r > .caps{ min-width:0; overflow-wrap:anywhere; text-align:right; letter-spacing:.06em; line-height:1.25; }
 /* Eigene Ebene: Was später im Dokument liegt und positioniert oder bewegt ist (Startbild beim Hereingleiten), deckt die Tippfläche nicht ab. */
 .sprachwahl{ position:relative; z-index:2; display:inline-flex; border:1px solid var(--edge); border-radius:999px; background:var(--surface); flex:none; }
+.sprachwahl button::after{ content:""; position:absolute; inset:0; }
 .sprachwahl button{ position:relative; border:0; background:transparent; color:var(--ink); font:inherit; font-size:min(0.8125rem, 14px); font-weight:500;
-  letter-spacing:.06em; min-width:48px; height:28px; padding:0 10px; cursor:pointer; }
+  letter-spacing:.06em; min-width:48px; height:46px; padding:0 12px; cursor:pointer; }
 .sprachwahl button:first-child{ border-radius:999px 0 0 999px; }
 .sprachwahl button:last-child{ border-radius:0 999px 999px 0; }
-/* 48 statt genau 44 px in Breite und Höhe: Bei genau 44 px liegt ein Tipp 22 px neben der Mitte schon auf der Kante, und
-   der Browser rundet ihn auf ganze Pixel in den Nachbarknopf (Prüfung „Bedienhilfen“, 01.11.2026 bei 320 px rot). */
-.sprachwahl button::after{ content:""; position:absolute; left:0; right:0; top:-10px; bottom:-10px; }
+/* 46 und 48 statt genau 44 px: Bei genau 44 px liegt ein Tipp 22 px neben der Mitte schon auf der Kante, und der Browser rundet
+   ihn auf ganze Pixel in den Nachbarknopf (Prüfung „Bedienhilfen“, 01.11.2026 bei 320 px rot). Die Pille sitzt im Kopf unter dem
+   festen Teil des oberen Rands (calc(10px + env(safe-area-inset-top))) und damit unter der Statusleiste; „Bedienhilfen“ misst es. */
 .sprachwahl button[aria-pressed="true"]{ background:var(--sun-strong); color:var(--on-sun); font-weight:800; }
 .sprachwahl button:focus-visible{ outline:2px solid var(--ink); outline-offset:-3px; }
 .marke{ display:flex; align-items:center; gap:7px; }
@@ -152,6 +157,9 @@ main{ flex:1; padding:4px 16px max(calc(92px + env(safe-area-inset-bottom)), cal
 .stapel-zahlen{ display:flex; gap:22px; margin:6px 0 4px; }
 .stapel-zahlen b{ display:block; font-size:1.75rem; line-height:1.1; font-weight:800; }
 .stapel-zahlen span{ display:block; font-size:0.75rem; color:var(--ink2); }
+/* Alle Merkmale einer Runde (22.11.2026): die Chips brechen in weitere Zeilen um, ein langer Chip in sich, nichts wird abgeschnitten. */
+.stapel-merkmale{ display:flex; flex-wrap:wrap; max-width:100%; }
+.stapel-merkmale .chip{ max-width:100%; white-space:normal; overflow-wrap:anywhere; text-overflow:clip; }
 /* Satzanfänge im Onboarding sind Textbausteine, keine Auswahl: gestrichelter Rand, kein Füllton,
    kursiv und ein Auslassungszeichen am Ende. Sie sehen so nicht mehr aus wie die Chips darüber,
    die man an- und abwählt. */
@@ -199,26 +207,68 @@ main{ flex:1; padding:4px 16px max(calc(92px + env(safe-area-inset-bottom)), cal
 
 /* Startbild. Bis 767 px gelten genau die Maße, die vorher als style-Attribut im Markup standen. */
 .ob-start{ text-align:center; padding:20px 6px; }
-.ob-start-logo{ width:190px; max-width:100%; height:auto; max-height:20vh; object-fit:contain; margin:6px auto 8px; display:block; }
+/* Tester 23.11.2026: Am iPhone stand die Marke zweimal (klein mit Schriftzug in der Kopfzeile, groß darunter), und das große
+   Zeichen schob Text und Knopf nach unten. Auf dem Startbild trägt jetzt nur das große Zeichen die Marke: Die Kopfzeilenmarke ist
+   unsichtbar und für die Sprachausgabe weg (visibility, damit die Sprachwahl rechts an ihrem Platz bleibt), und das Zeichen ist
+   kleiner (150 statt 190 px breit, höchstens 18 Prozent der sichtbaren Höhe). Auf allen anderen Seiten steht die Kopfzeile wie bisher. */
+body.auf-start header.kopf .marke{ visibility:hidden; }
+.ob-start-logo{ width:150px; max-width:100%; height:auto; max-height:18vh; max-height:18svh; object-fit:contain; margin:4px auto 8px; display:block; }
 .claim.ob-start-claim{ margin:0 0 10px; }
 .klein.ob-start-unter{ max-width:300px; margin:0 auto; }
 .banner.ob-start-kasten{ text-align:left; margin:18px 0 0; }
 .btn.ob-start-los{ margin-top:18px; }
-/* Ab 768 px (iPad, Mac, Tester 01.11.2026): Am Rechner stand eine 430-px-Spalte mit 12- bis 13-px-Schrift, die
-   Kopfzeile klebte darin, und unter dem Knopf blieb fast die halbe Fläche leer. Jetzt eine breitere Spalte, Schrift
-   ab 16 px, die Kopfzeile mit eigenem Rand, und der Inhalt steht in der Höhe mittig. Die Klasse auf-start setzt
-   app.js nur auf dem Startbild (body, weil der Kopf außerhalb von main liegt; :has() kennt iOS 15 nicht). */
-@media (min-width: 768px) {
-  body.auf-start .app{ max-width:760px; }
-  body.auf-start header.kopf{ padding:calc(20px + env(safe-area-inset-top)) 32px 12px; }
-  body.auf-start main{ display:flex; flex-direction:column; padding-left:32px; padding-right:32px; }
-  .ob-start{ width:100%; max-width:560px; margin:auto; padding:32px 0 48px; box-sizing:border-box; }
-  .ob-start-logo{ width:240px; margin:0 auto 18px; }
-  .claim.ob-start-claim{ font-size:1.125rem; margin:0 0 16px; }
-  .klein.ob-start-unter{ font-size:1.125rem; max-width:460px; line-height:1.5; }
-  .banner.ob-start-kasten{ font-size:1.0625rem; line-height:1.55; padding:18px 22px; border-radius:20px; margin-top:28px; }
-  .ob-start-kasten .klein.banner-hinweis{ font-size:1rem; margin-top:10px; }
-  .btn.ob-start-los{ margin-top:28px; max-width:400px; min-height:54px; font-size:1.0625rem; }
+/* Vorschau auf dem Startbild (START_VORSCHAU, Tester 23.11.2026): drei Punkte mit Zeichen aus der Leiste, je eine Zeile, links bündig unter
+   dem Kasten. Zeichen in --sun-strong (Grafik, mindestens 3:1 auf Cream), Text in der Grundfarbe. */
+.ob-start-vorschau{ list-style:none; margin:14px 0 0; padding:0 4px; text-align:left; display:grid; gap:8px; font-size:.8125rem; line-height:1.3; color:var(--ink); }
+.ob-start-vorschau li{ display:flex; align-items:center; gap:10px; margin:0; }
+.ob-start-zeichen{ flex:0 0 22px; width:22px; height:22px; color:var(--sun-strong); display:inline-flex; }
+/* Knopf in Daumenreichweite (Tester 23.11.2026): Am iPhone endete der Inhalt mit „Los geht’s“ bei etwa 60 Prozent der Höhe, darunter
+   blieb ein Drittel leer, weil main unten Platz für die Leiste hält, die es auf dem Startbild nicht gibt. Bis 767 px ist das Startbild
+   jetzt eine Spalte über die volle Höhe: Der Rand unten ist nur noch die sichere Zone plus 12 px, der freie Platz teilt sich zu gleichen
+   Teilen über dem Inhalt (::before) und zwischen Inhalt und Knopf (::after), der Knopf und was ihm folgt stehen unten (order). Alles
+   bleibt im Fluss, nichts schwebt: Reicht die Höhe nicht (kleines Gerät, große Schrift), sind beide Füller null, der Knopf behält
+   seine 18 px Abstand und die Seite scrollt. „Willkommen …“ in qa-lauf.mjs misst die Lage.
+   Seit 27.11.2026 gilt dieselbe Spalte auch im Handyrahmen der breiten Ansicht (min-height 560, siehe unten): Dort steht die App als
+   Handy auf dem Bildschirm, also sieht auch das Startbild aus wie am Handy. Unter 768 px ändert sich dadurch nichts. */
+@media (max-width: 767px), (min-height: 560px) {
+  body.auf-start main{ display:flex; flex-direction:column; padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .ob-start{ flex:1 0 auto; display:flex; flex-direction:column; }
+  .ob-start > *{ flex-shrink:0; }
+  .ob-start::before, .ob-start::after{ content:""; flex:1 0 0; }
+  .ob-start::after{ order:1; }
+  .ob-start > .ob-start-los, .ob-start > .ob-start-los ~ *{ order:2; }
+}
+/* Handyrahmen ab 768 px Breite und 560 px Höhe (iPad, Mac, Tester 24.11.2026, Bild 02-gross-start.png): Am Rechner stand die
+   App als schmale Spalte mitten auf leerer Fläche, die Schrift in den Zeilen bei etwa 15 px. Jetzt steht die Spalte .app als
+   Handy auf einem Hintergrund aus den Markenfarben: höchstens 430 px breit, 24 px Rand zum Fenster, runde Ecken, dunkler Rand
+   wie ein Gehäuse und weicher Schatten. Die Grundschrift steigt auf 17 px, alle rem-Größen wachsen im selben Verhältnis.
+   Gescrollt wird weiter das Fenster, nicht der Rahmen: app.js springt an vielen Stellen mit window.scrollTo nach oben und
+   liest window.scrollY; ein eigener Scrollbereich im Rahmen hätte das still außer Kraft gesetzt. Die Leiste haftet wie ab
+   431 px (sticky) am unteren Fensterrand und bleibt dabei in der Breite des Rahmens. overflow:clip statt hidden, weil hidden
+   einen Scrollbereich anlegt und Leiste und Community-Reiter dann nicht mehr am Fenster haften.
+   Ein Handy quer (unter 560 px hoch) bekommt keinen Rahmen. Diese Regel löst die breitere Startspalte vom 01.11.2026 ab.
+   „Willkommen …“ in qa-lauf.mjs misst Rahmen, Ränder und Schrift auf 1440 × 900, 1280 × 800, 1024 × 1366, 820 × 1180 und
+   1280 × 640. Die Klasse auf-start setzt app.js nur auf dem Startbild. */
+@media (min-width: 768px) and (min-height: 560px) {
+  html{ font-size:106.25%; background:var(--sun-tint); }
+  body{ padding:24px 0; min-height:100vh; box-sizing:border-box; background-color:var(--sun-tint);
+    background-image:
+      radial-gradient(900px 700px at 8% 4%, rgba(143,216,180,.55), transparent 70%),
+      radial-gradient(900px 760px at 94% 96%, rgba(183,179,238,.6), transparent 70%),
+      linear-gradient(160deg, var(--sun-tint), var(--sky-tint));
+    background-attachment:fixed; }
+  .app{ width:calc(100% - 48px); max-width:430px; min-height:calc(100vh - 48px); min-height:calc(100dvh - 48px);
+    background:var(--cream); border-radius:40px; overflow:clip;
+    box-shadow:0 0 0 8px var(--ink), 0 28px 70px rgba(35,31,119,.28); }
+  body.deck-fest .app{ height:calc(100vh - 48px); height:calc(100dvh - 48px); }
+  nav.leiste{ border-radius:0 0 40px 40px; }
+  /* Das Band hält denselben Abstand zur Kopfzeile wie am Handy, nur um den oberen Rand des Rahmens tiefer. */
+  .status-band{ top:calc(82px + env(safe-area-inset-top)); }
+  /* Startbild im Rahmen: dieselbe Spalte wie am Handy, die Texte etwas größer als die übrige Schrift. */
+  .klein.ob-start-unter{ font-size:1.0625rem; max-width:340px; line-height:1.5; }
+  .banner.ob-start-kasten{ font-size:1rem; line-height:1.5; }
+  .ob-start-kasten .klein.banner-hinweis{ font-size:0.9412rem; }
+  .ob-start-vorschau{ font-size:0.9412rem; }
 }
 
 /* Deck */
@@ -752,19 +802,25 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
    also lag die Attribution beim Ankommen im Community-Tab komplett hinter der
    festen Tab-Leiste - 78 % der Karte zu sehen, ihre Pflichtangabe nicht
    (Zielnutzer-Fund 05.09.). Sticky hält den Fuß am unteren Bildrand, solange
-   irgendein Teil der Karte im Bild ist, und setzt ihn am Kartenende ab. */
-.karte-feld{ position:relative; }
-.karte-clip{ overflow:hidden; border-radius:21px 21px 0 0; margin-bottom:-28px; }
+   irgendein Teil der Karte im Bild ist, und setzt ihn am Kartenende ab.
+   GRID statt negativem Rand (22.11.2026, Befund 3 des Simulator-Durchgangs): Der Fuß lag mit margin-bottom:-28px fest
+   28 px über der Unterkante und wuchs nach UNTEN. Bei großer Schrift bricht die Attribution um, wrap-reverse legt den
+   Maßstab in die untere Zeile, und die stand bei 200 % 36 px unter der Karte. Jetzt teilen Karte und Fuß eine
+   Grid-Zelle, der Fuß sitzt unten bündig und wächst nach OBEN, wie hoch er auch wird.
+   Der Abstand zur Unterkante wächst mit der Schrift (Vorgang 2026-11-22-1403): bei 100 % 6 px wie bisher, bei 200 % 12 px.
+   Die Prüfung „Die System-Textgröße kommt an …“ verlangt mindestens 4 px, bei normaler und bei großer Schrift. */
+.karte-feld{ position:relative; display:grid; grid-template-columns:minmax(0,1fr); }
+.karte-clip{ grid-area:1 / 1; overflow:hidden; border-radius:21px 21px 0 0; }
 .karte-karte{ overflow:visible; }
-.karte-fuss{ position:sticky; z-index:2; bottom:calc(var(--leiste-h) + var(--sicher-unten));
+.karte-fuss{ grid-area:1 / 1; align-self:end; position:sticky; z-index:2; bottom:calc(var(--leiste-h) + var(--sicher-unten));
   display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap-reverse;
-  gap:4px 8px; padding:0 8px; margin:0 0 6px; min-height:22px; pointer-events:none; }
+  gap:4px 8px; padding:0 8px; margin:0 0 max(6px, 0.375rem); min-height:22px; pointer-events:none; }
 .karte-quelle{ margin:0; font-size:0.75rem; color:var(--ink2);
   background:rgba(255,246,225,.82); padding:2px 6px; border-radius:8px; }
 
 /* Maßstab: Eine Karte, die man zoomen kann, braucht einen Bezug. Die Zahl ist
    aus der Bounding-Box der eingebackenen Geometrie gerechnet, nicht geschätzt. */
-.karte-massstab{ box-sizing:content-box; flex:0 0 auto; height:16px;
+.karte-massstab{ box-sizing:content-box; flex:0 0 auto; min-height:16px; white-space:nowrap;
   border-left:2px solid var(--ink2); border-right:2px solid var(--ink2);
   border-bottom:2px solid var(--ink2); border-radius:0 0 2px 2px;
   font:600 0.75rem/1 -apple-system,system-ui,sans-serif; color:var(--ink2);
