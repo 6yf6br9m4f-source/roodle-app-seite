@@ -30,7 +30,9 @@
   --meadow:#8FD8B4; --meadow-deep:#2F9D69; --meadow-tint:#EAF7F0;
   --lavendel:#B7B3EE; --lavendel-tint:#F0EFFB;
   --cream:#FFF6E1; --surface:#FFFFFF; --fog:#F2F2F2;
-  --ink:#2F2F2F; --ink2:#6B675C; --edge:#EBE4D2; --alert:#8F3B32;
+  --ink:#2F2F2F; --ink2:#5E5A50; --edge:#EBE4D2; --alert:#8F3B32;
+  /* --ink2 seit 29.11.2026 #5E5A50 statt #6B675C (Tester: „blass auf Creme und Lila“): auf dem Lila des Kastens (--sky-tint)
+     5,6:1 statt 4,6:1, auf Cream 6,4:1, auf Weiß 6,9:1; heller als --ink und als der Platzhalter #58554B. */
   --scrim:rgba(47,47,47,.5);
 }
 *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -81,7 +83,7 @@ h2.caps, h3.caps{ margin:0; font-size:0.75rem; }
 .ruhig{ color:var(--ink); font-size:0.875rem; margin:8px 0 0; }
 .ruhig p{ margin:0; }
 
-header.kopf{ padding:calc(10px + env(safe-area-inset-top)) 16px 4px;
+header.kopf{ padding:calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 0 16px;
   display:flex; align-items:center; justify-content:space-between; gap:10px; }
 /* Sprachwahl DE | EN (22.10.2026): rechts im Kopf.
    Tester 01.11.2026: Die Hälften waren 36 px schmal, unter Apples 44 Punkten. Seitdem ist jede Hälfte mindestens 48 px breit.
@@ -91,7 +93,16 @@ header.kopf{ padding:calc(10px + env(safe-area-inset-top)) 16px 4px;
    der Browser die runden Ecken der Pille auch beim Treffen abschneidet: ein Tipp in die Ecke der 48 mal 46 px landete sonst daneben.
    Der Kopf wird dadurch 14 px höher (unterer Kopfrand 4 statt 8 px, damit das Profil unter 1,5 Bildschirmen bleibt); der Abstand
    zum rechten Rand ist der Kopfrand (16 px). Die gewählte Seite ist gefüllt und kräftiger gesetzt, die andere leer und dünner: erkennbar auch ohne
-   Farbwahrnehmung. Die Schrift wächst mit der Systemschrift nur bis 14 px (Vorschau 14.11.2026). */
+   Farbwahrnehmung. Die Schrift wächst mit der Systemschrift nur bis 14 px (Vorschau 14.11.2026).
+   Tester 29.11.2026 (vierter Fund, Bild 02-gross-start.png): Die Größe blieb, offen waren Schrift, Randabstand und der gewählte
+   Zustand. DE und EN stehen jetzt in 15 bis 16 px (clamp, wächst mit der Systemschrift nur bis 16 px), die gewählte Seite fett 800
+   auf Grün, die andere halbfett 600 dunkel auf der hellen Pille. Der obere Kopfrand ist 16 px über der sicheren Zone (vorher 10),
+   der untere 0 statt 4 und #main oben 2 statt 4 px: der Kopf und jede Seite bleiben genau so hoch wie vorher (Profil unter
+   1,5 Bildschirmen, „Los geht’s“ auf 375 × 667). „Bedienhilfen“ misst Schrift, beide Abstände und den Kontrast der Zustände.
+   Tester 01.12.2026 (fünfter Fund, „direkt an der Gerätekante“): Die Regeln vom 29.11. standen im Arbeitsstand; gemessen wurde der
+   Abstand aber zum Rand der App-Fläche, und im Handyrahmen läuft dessen Ecke mit 40 px Rundung genau um die Pille herum. Jetzt
+   hält die Pille rechts und oben 20 px (rechts dazu env(safe-area-inset-right)), auch zur Rundung der Ecke im Rahmen. Die 4 px mehr
+   oben gleicht #main zur Hälfte aus (0 statt 2 px), der Kopf ist 2 px höher. Größe und Tippfläche bleiben 48 mal 46 px je Hälfte. */
 .kopf-r{ display:flex; align-items:center; gap:8px; min-width:0; }
 /* Der Text links der Sprachwahl („noch 25 Wischer“) bricht am schmalen Handy um, statt den breiteren Schalter aus dem Bild zu schieben.
    Enger gesetzt als andere .caps, damit er bei 320 px in zwei bis drei Zeilen passt und der Kopf nicht bis unter das Statusband wächst. */
@@ -99,18 +110,21 @@ header.kopf{ padding:calc(10px + env(safe-area-inset-top)) 16px 4px;
 /* Eigene Ebene: Was später im Dokument liegt und positioniert oder bewegt ist (Startbild beim Hereingleiten), deckt die Tippfläche nicht ab. */
 .sprachwahl{ position:relative; z-index:2; display:inline-flex; border:1px solid var(--edge); border-radius:999px; background:var(--surface); flex:none; }
 .sprachwahl button::after{ content:""; position:absolute; inset:0; }
-.sprachwahl button{ position:relative; border:0; background:transparent; color:var(--ink); font:inherit; font-size:min(0.8125rem, 14px); font-weight:500;
+.sprachwahl button{ position:relative; border:0; background:transparent; color:var(--ink); font:inherit; font-size:clamp(15px, 0.9375rem, 16px); font-weight:600;
   letter-spacing:.06em; min-width:48px; height:46px; padding:0 12px; cursor:pointer; }
 .sprachwahl button:first-child{ border-radius:999px 0 0 999px; }
 .sprachwahl button:last-child{ border-radius:0 999px 999px 0; }
 /* 46 und 48 statt genau 44 px: Bei genau 44 px liegt ein Tipp 22 px neben der Mitte schon auf der Kante, und der Browser rundet
    ihn auf ganze Pixel in den Nachbarknopf (Prüfung „Bedienhilfen“, 01.11.2026 bei 320 px rot). Die Pille sitzt im Kopf unter dem
-   festen Teil des oberen Rands (calc(10px + env(safe-area-inset-top))) und damit unter der Statusleiste; „Bedienhilfen“ misst es. */
+   festen Teil des oberen Rands (calc(16px + env(safe-area-inset-top))) und damit unter der Statusleiste; „Bedienhilfen“ misst es. */
 .sprachwahl button[aria-pressed="true"]{ background:var(--sun-strong); color:var(--on-sun); font-weight:800; }
 .sprachwahl button:focus-visible{ outline:2px solid var(--ink); outline-offset:-3px; }
 .marke{ display:flex; align-items:center; gap:7px; }
 .marke b{ font-size:1.3125rem; }
 main{ flex:1; padding:4px 16px max(calc(92px + env(safe-area-inset-bottom)), calc(var(--leiste-h, 62px) + env(safe-area-inset-bottom, 0px) + 16px)); }
+/* Gleicht den höheren oberen Kopfrand aus (Sprachwahl, Tester 29.11.2026): Kopf 16 + 0, Seite 2, zusammen 18 wie vorher 10 + 4 + 4.
+   Seit 01.12.2026 Kopf 20 + 0, Seite 0, zusammen 20. */
+#main{ padding-top:0; }
 
 .card{ background:var(--surface); border:1px solid var(--edge); border-radius:22px; overflow:hidden; }
 /* max-width + Ellipse: „Los - <sehr langer Hundename> wartet" lief sonst über den
@@ -214,7 +228,12 @@ main{ flex:1; padding:4px 16px max(calc(92px + env(safe-area-inset-bottom)), cal
 body.auf-start header.kopf .marke{ visibility:hidden; }
 .ob-start-logo{ width:150px; max-width:100%; height:auto; max-height:18vh; max-height:18svh; object-fit:contain; margin:4px auto 8px; display:block; }
 .claim.ob-start-claim{ margin:0 0 10px; }
-.klein.ob-start-unter{ max-width:300px; margin:0 auto; }
+/* Untertitel (Tester 02.12.2026, „Untertitel zu blass und klein“, Bild 01-handy-start.png): Der Satz unter dem Slogan stand in der
+   Hilfsschrift (12,5 px, --ink2, 6,4:1 auf Cream) und war draußen schwer lesbar. Jetzt so groß wie die Sätze der Schritte (.8125rem, im
+   Rahmen 0.9412rem, wächst mit der Systemschrift) und in der Textfarbe --ink (auf Cream und dem grünen Verlauf über 11:1). Zeilenhöhe 1,3
+   wie die Schritte und 340 statt 300 px breit, damit der Satz auf 375 und 390 Punkt in einer Zeile bleibt und kleine iPhones keine Höhe
+   verlieren. „Willkommen …“ in qa-lauf.mjs misst Größe gegen die Schritte und mindestens 7:1 in allen acht Fenstern und auf Englisch. */
+.klein.ob-start-unter{ max-width:340px; margin:0 auto; font-size:.8125rem; line-height:1.3; color:var(--ink); }
 .banner.ob-start-kasten{ text-align:left; margin:18px 0 0; }
 .btn.ob-start-los{ margin-top:18px; }
 /* Vorschau auf dem Startbild (START_VORSCHAU, Tester 23.11.2026): drei Punkte mit Zeichen aus der Leiste, je eine Zeile, links bündig unter
@@ -222,6 +241,81 @@ body.auf-start header.kopf .marke{ visibility:hidden; }
 .ob-start-vorschau{ list-style:none; margin:14px 0 0; padding:0 4px; text-align:left; display:grid; gap:8px; font-size:.8125rem; line-height:1.3; color:var(--ink); }
 .ob-start-vorschau li{ display:flex; align-items:center; gap:10px; margin:0; }
 .ob-start-zeichen{ flex:0 0 22px; width:22px; height:22px; color:var(--sun-strong); display:inline-flex; }
+/* Schritte und Ausblick (START_SCHRITTE, Tester 29.11.2026: „Leerer Raum, Einstieg unklar“): Jeder Punkt ist ein nummerierter Satz, höchstens
+   zwei Zeilen auf 390 Punkt; das Zeichen steht an der ersten Zeile. Unter „Runden entdecken“ eine Zeile in der Hilfsschrift, mittig, die sagt,
+   was nach dem Tipp kommt. Die Nummer trägt die Markenfarbe für Schrift (--sun-strong, mindestens 4,5:1 auf Cream). */
+.ob-start-schritte li{ align-items:flex-start; }
+.ob-start-schritte .ob-start-zeichen{ margin-top:-2px; }
+.ob-start-nr{ font-weight:800; color:var(--sun-strong); }
+/* Schritte klar (START_SCHRITTE_KLAR, Tester 01.12.2026: „Konto.“ stand allein in der letzten Zeile): Kein Wort bleibt allein am Ende eines
+   Schritts. Das hält das geschützte Leerzeichen zwischen den letzten zwei Wörtern (app.js, letzteZweiBinden).
+   Volle Breite (Tester 02.12.2026, „Schritte brechen unruhig um“, Bild 02-gross-start.png): text-wrap:balance und pretty verteilten die Zeilen
+   gleichmäßig und brachen dafür früh um („… die zu / eurer Zeit passt.“), rechts blieb ein breiter Streifen leer. Jetzt füllt der Satz die
+   Zeile neben dem Zeichen bis zum Rand der Liste, also bis an den Rand der Karte darüber, und bricht erst um, wenn das nächste Wort nicht mehr
+   passt. Die Zahl der Zeilen bleibt dieselbe, nur die Zeilen sind voll. Im Handyrahmen (breite Ansicht) stehen die Schritte 18 statt 8 px
+   auseinander; am Handy bleiben die Abstände, weil dort die Höhe kleiner iPhones knapp ist. „Willkommen …“ in qa-lauf.mjs misst Rand,
+   frühe Umbrüche und Abstand (schrittBreiteMessen). */
+.ob-start-schritte .ob-start-satz{ flex:1 1 auto; min-width:0; }
+@media (min-width: 768px) and (min-height: 560px) { .ob-start-schritte{ gap:18px; } }
+/* Zeichen der Schritte (SCHRITT_ZEICHEN, Tester 30.11.2026: „Schritt-Symbole passen nicht zum Text“): Die Größe hängt an der Schrift des
+   Schritts (1,75 em, am Handy etwa 23 px bei 13 px Schrift, im Rahmen 28 px), wächst also mit der Systemschrift, und alle drei sind gleich
+   groß. Die Mitte des Zeichens steht auf der Mitte der ersten Textzeile (Zeilenhöhe 1,3 em aus .ob-start-vorschau), auch wenn der Satz
+   zweizeilig umbricht. „Willkommen …“ in qa-lauf.mjs misst Größe und Lage (scripts/schritt-zeichen.mjs). */
+.ob-start-zeichen.schritt-zeichen{ flex:0 0 1.75em; width:1.75em; height:1.75em; }
+.ob-start-zeichen.schritt-zeichen svg{ width:100%; height:100%; }
+.ob-start-schritte .ob-start-zeichen.schritt-zeichen{ margin-top:calc((1.3em - 1.75em) / 2); }
+/* Stadthinweis (Tester 01.12.2026, „Kleine graue Zusatzzeile“, Bild 01-handy-start.png): Die Zeile unter dem Knopf erklärt den nächsten
+   Schritt, stand aber in der Hilfsschrift (12,5 px, --ink2). Jetzt mindestens 15 px (wächst mit der Systemschrift) in der Textfarbe --ink
+   (auf Cream etwa 12:1), höchstens 8 px unter dem Knopf und mittig an ihm; der Knopf nennt sie in aria-describedby (app.js, unverändert).
+   Die Regel steht vor dem Block „Lesbar am Rechner“ und gewinnt dort durch ihr Gewicht (zwei Klassen). „Willkommen …“ in qa-lauf.mjs misst
+   Größe, Kontrast, Abstand und Mitte in allen acht Fenstern und auf Englisch (stadtHinweisMessen).
+   Rangfolge (Tester 04.12.2026, „Hinweistexte unten im falschen Rang“, Bild 01-handy-start.png): Seit dem 01.12. war diese Zeile größer und
+   dunkler als der Ausblick über dem Knopf, der den ehrlichen Leerzustand erklärt. Sie ist jetzt die ruhige Fußnote am Knopf: 13,5 px am
+   Handy (mindestens 13 px, wächst mit der Systemschrift; bis 600 px Höhe 13 px, im Rahmen 15 px, die Mindestgröße der breiten Ansicht) in
+   der gedämpften Textfarbe --ink2 (auf Cream etwa 6:1). Der hellgraue Kleinstand von 12,5 px kommt nicht zurück: Die Messung verlangt
+   mindestens 13 px und 4,5:1, und dass die Zeile kleiner und nicht dunkler ist als der Ausblick (hinweisRangBefunde). */
+.klein.ob-start-folgt{ margin:8px auto 0; max-width:340px; text-align:center; line-height:1.3; font-size:max(13px, 0.84375rem); color:var(--ink2); }
+/* Ausblick (START_AUSBLICK, Tester 02.12.2026: „Versprechen und Schritte passen nicht“): Unter Schritt 3 der Fassung ohne Nachbarn eine Zeile,
+   was mit Nachbarn dazukommt. Kein Schritt: keine Nummer, kein Zeichen (bis 02.12.2026 mittig in der Schrift der Unterzeile). Am Handy nimmt sie statt der Liste den übrigen Platz (Block „Startbild ohne Lücke in der Mitte“), steht also direkt unter Schritt 3;
+   auf kleinen Handys werden Logo und Abstand etwas kleiner, damit Knopf und Zeile darunter ohne Scrollen im Bild bleiben.
+   Abgesetzt (Tester 03.12.2026, „Hinweis klebt an Schritt 3“, Bild 01-handy-start.png): Zentriert und 6 bis 10 px unter Schritt 3 las sich
+   der Satz wie dessen Fortsetzung. Jetzt steht er linksbündig an der Textkante der Schritte (Einzug: Rand der Liste 4 px, Zeichen 1,75 em der
+   Schrift der Schritte, Lücke 10 px; --schritt-schrift ist die Schrift der Schritte), mit mindestens 16 px und mindestens dem doppelten
+   Abstand zwischen zwei Schritten darüber (--ausblick-abstand, je Höhe unten gesetzt) und gedämpft: eine halbe Stufe kleiner als die
+   Schritte (12,5 statt 13 px, im Rahmen 15 statt 16 px) in --ink2 (auf Cream etwa 6:1). Er bleibt ein eigener Absatz nach der Liste.
+   „Willkommen …“ in qa-lauf.mjs misst Abstand, Kante, Größe und Kontrast in allen acht Fenstern und auf Englisch (ausblickMessen).
+   Rang von Fließtext (Tester 04.12.2026, „Hinweistexte unten im falschen Rang“): Klein und grau stand der Satz unter der Zeile am Knopf,
+   obwohl er den ehrlichen Leerzustand erklärt. Gedämpft ist er seither nicht mehr: mindestens 15 px (wächst mit der Systemschrift, im
+   Rahmen 16 px wie die Schritte) in der Textfarbe --ink. Abgesetzt bleibt er durch Abstand und fehlende Nummer. Die Höhe der Zeile mehr
+   zahlt der freie Platz, den die ruhige Zusage (04.12.2026) gelassen hat, auf kleinen Handys dazu die kleinere Zeile unter dem Knopf. */
+.klein.ob-start-ausblick{ --ausblick-abstand:20px; margin:var(--ausblick-abstand) 0 0; padding:0 4px 0 calc(14px + 1.75 * var(--schritt-schrift, .8125rem)); text-align:left; font-size:max(15px, 0.9375rem); line-height:1.3; color:var(--ink); }
+/* Ruhiger Umbruch (Tester 03.12.2026, „Einzelne Wörter in letzter Zeile“, Bild 02-gross-start.png): Im Handyrahmen stand „Stadt.“ allein in
+   der letzten Zeile des Untertitels und „sind.“ allein unter dem Ausblick. Überschriften, Slogan und Untertitel verteilen ihre Zeilen jetzt
+   gleichmäßig (balance), der Ausblick und die Zeile unter dem Knopf lassen kein Wort allein unten stehen (pretty). Die Zahl der Zeilen bleibt,
+   der Wortlaut auch. Die Sätze der Schritte bekommen die Regel nicht: Sie laufen seit 02.12.2026 bis an den Rand (balance brach dort früh
+   um); dort bindet app.js nur die letzten zwei Wörter (schrittBinden, seit 04.12.2026 ohne längere Kette). Browser ohne text-wrap brechen wie bisher um.
+   „Willkommen …“ in qa-lauf.mjs misst Regel und letzte Zeile in allen acht Fenstern und auf Englisch (umbruchMessen). */
+h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
+.klein.ob-start-ausblick, .klein.ob-start-folgt{ text-wrap:pretty; }
+/* Kleines Handy (bis 700 px hoch, etwa 375 × 667): Die längeren Sätze und die Zeile unter dem Knopf brauchen Höhe. Das Zeichen und die
+   Abstände werden etwas kleiner, damit Knopf und Zeile ohne Scrollen im Bild bleiben. */
+@media (max-width: 767px) and (max-height: 700px) {
+  .ob-start{ padding-top:10px; }
+  .ob-start-logo{ max-height:14vh; max-height:14svh; margin-bottom:4px; }
+  .banner.ob-start-kasten{ margin-top:12px; }
+  /* Seit 01.12.2026 ist der Stadthinweis unter dem Knopf größer (15 statt 12,5 px, zwei Zeilen etwa 5 px höher). Den Platz geben zuerst
+     die Abstände zwischen den Schritten (4 statt 6 px) und über dem Knopf (10 statt 12 px) ab, nicht Zeile und Knopf. */
+  .ob-start-vorschau{ margin-top:10px; gap:4px; }
+  /* Seit 04.12.2026 ist der Stadthinweis wieder kleiner (13,5 statt 15 px, zwei Zeilen etwa 4 px niedriger). Wo er mit dem Ausblick steht,
+     gehen die 4 px zurück an die Schritte (6 statt 4 px Abstand), damit der Block darüber und der Knopf darunter zueinander stehen wie vorher. */
+  .ob-start:has(.ob-start-ausblick) .ob-start-vorschau{ gap:6px; }
+  .btn.ob-start-los{ margin-top:10px; }
+  .klein.ob-start-folgt{ margin-top:6px; }
+  /* Ausblick (02.12.2026): seine zwei Zeilen zahlt vor allem das Logo, nicht Knopf und Stadthinweis. Seit 03.12.2026 steht er 16 px unter
+     Schritt 3 (viermal die 4 px zwischen den Schritten); die 10 px mehr zahlt wieder das Logo (10,5 statt 12 Prozent der Höhe). */
+  .klein.ob-start-ausblick{ --ausblick-abstand:16px; }
+  .ob-start:has(.ob-start-ausblick) .ob-start-logo{ max-height:10.5vh; max-height:10.5svh; }
+}
 /* Knopf in Daumenreichweite (Tester 23.11.2026): Am iPhone endete der Inhalt mit „Los geht’s“ bei etwa 60 Prozent der Höhe, darunter
    blieb ein Drittel leer, weil main unten Platz für die Leiste hält, die es auf dem Startbild nicht gibt. Bis 767 px ist das Startbild
    jetzt eine Spalte über die volle Höhe: Der Rand unten ist nur noch die sichere Zone plus 12 px, der freie Platz teilt sich zu gleichen
@@ -235,8 +329,61 @@ body.auf-start header.kopf .marke{ visibility:hidden; }
   .ob-start{ flex:1 0 auto; display:flex; flex-direction:column; }
   .ob-start > *{ flex-shrink:0; }
   .ob-start::before, .ob-start::after{ content:""; flex:1 0 0; }
-  .ob-start::after{ order:1; }
+  /* Seit 30.11.2026 (Tester, „Auf dem Handy viel Leerraum oben“, Bild 01-handy-start.png): Der obere Füller steht nicht mehr über dem
+     Logo, sondern zwischen dem Satz unter dem Logo und dem Kasten. Logo, Claim und Satz beginnen direkt unter dem Kopf (höchstens 32 px
+     Abstand), Kasten, Schritte, Knopf und Zeile bleiben ein Block unten in Daumenreichweite. order 1 tragen der Füller ::before, alles
+     nach dem Satz und ::after; unter gleicher order gilt die Reihenfolge im Dokument, ::before steht dort vorn, ::after hinten. */
+  .ob-start::before, .ob-start::after, .ob-start > .ob-start-unter ~ *{ order:1; }
   .ob-start > .ob-start-los, .ob-start > .ob-start-los ~ *{ order:2; }
+  /* Seit 29.11.2026 (Tester, „Leerer Raum“): Zwischen den Schritten und dem Knopf wächst der Füller höchstens auf 32 px (mit dem Rand des
+     Knopfs also höchstens 50 px). Was an Höhe übrig ist, geht seit 30.11.2026 zwischen Satz und Kasten, nicht mehr über das Logo; am Handy
+     seit 01.12.2026 nur bis 28 px, der Rest unter die Schritte (Block „Startbild ohne Lücke in der Mitte“ gleich darunter). */
+  .ob-start:has(.ob-start-schritte)::after{ max-height:32px; }
+}
+/* Startbild ohne Lücke in der Mitte (Tester 01.12.2026, Bild 01-handy-start.png): Seit dem 30.11. nahm der Füller zwischen Satz und Kasten
+   allen freien Platz, am iPhone klaffte dort eine Lücke und der Rest klebte unten. Am Handy (bis 767 px Breite) ist er jetzt auf 28 px
+   gedeckelt (mit dem Rand des Kastens höchstens 46 px), der Füller vor dem Knopf bleibt bei 32 px. Beide füllen sich zuerst (flex-grow 100);
+   was danach übrig ist, nimmt die Liste der Schritte, aber unter dem letzten Schritt (align-content:start), nicht zwischen ihnen: Verteilt
+   zwischen die Schritte (space-between) ergab das auf 390 × 844 rund 50 px je Lücke, über der Grenze. Die Abstände im Block wachsen
+   stattdessen mit der Höhe (Block „Großes Handy“ darunter), der Rest steht vor dem Knopf, höchstens ein Viertel der Höhe.
+   Ohne Schritte bleibt alles wie vorher. Der Rahmen ab 768 px Breite ist unverändert. „Willkommen …“ in qa-lauf.mjs misst jede Lücke im
+   Block (höchstens 48 px) und je ein Viertel über und unter dem Block. */
+@media (max-width: 767px) {
+  .ob-start:has(.ob-start-vorschau)::before{ max-height:28px; }
+  .ob-start:has(.ob-start-vorschau)::before, .ob-start:has(.ob-start-vorschau)::after{ flex-grow:100; }
+  .ob-start > .ob-start-vorschau{ flex-grow:1; align-content:start; }
+  /* Mit Ausblick (02.12.2026) nimmt er den Rest statt der Liste, damit er direkt unter Schritt 3 steht und nicht am Knopf klebt. */
+  .ob-start > .ob-start-vorschau:has(~ .ob-start-ausblick){ flex-grow:0; }
+  .ob-start > .ob-start-ausblick{ flex-grow:1; }
+}
+/* Großes Handy (ab 740 px hoch, etwa 390 × 844): Logo und Abstände wachsen mit der Höhe, damit der Block die Fläche füllt statt auseinanderzufallen.
+   Das Logo höchstens 170 px breit und 18 Prozent der Höhe, die Abstände in svh mit Ober- und Untergrenze (vh davor für ältere Browser), jede
+   Obergrenze unter 48 px. Auf 390 × 844: Kasten bis Schritt 1 etwa 42 px, zwischen den Schritten 20 px (bis 02.12.2026 etwa 24 px), der
+   Ausblick 44 px unter Schritt 3 (doppelter Abstand der Schritte plus 4 px, mindestens 20 px, 03.12.2026). */
+@media (max-width: 767px) and (min-height: 740px) {
+  .ob-start-logo{ width:170px; margin-bottom:clamp(8px, 2.4vh, 24px); margin-bottom:clamp(8px, 2.4svh, 24px); }
+  .claim.ob-start-claim{ margin-bottom:clamp(10px, 2vh, 20px); margin-bottom:clamp(10px, 2svh, 20px); }
+  .ob-start-vorschau{ margin-top:clamp(14px, 5vh, 42px); margin-top:clamp(14px, 5svh, 42px); gap:clamp(8px, 2.4vh, 20px); gap:clamp(8px, 2.4svh, 20px); }
+  .klein.ob-start-ausblick{ --ausblick-abstand:max(20px, calc(2 * clamp(8px, 2.4vh, 20px) + 4px)); }
+  @supports (height: 1svh) { .klein.ob-start-ausblick{ --ausblick-abstand:max(20px, calc(2 * clamp(8px, 2.4svh, 20px) + 4px)); } }
+}
+/* Sehr kleines Handy (bis 600 px hoch, etwa 320 × 568): Das Zeichen wird um ein Viertel kleiner als bis 700 px (10,5 statt 14 Prozent der
+   Höhe), der Rand unter dem Block schmaler. Schrift und Knopf bleiben, wie sie sind; Logo, alle Schritte, Knopf und Zeile stehen ohne Scrollen
+   im Bild („Willkommen …“ misst 320 × 568). */
+@media (max-width: 767px) and (max-height: 600px) {
+  .ob-start{ padding-top:8px; padding-bottom:6px; }
+  .ob-start-logo{ max-height:10.5vh; max-height:10.5svh; }
+  .claim.ob-start-claim{ margin-bottom:6px; }
+  .ob-start-vorschau{ margin-top:8px; } /* Platz für den größeren Stadthinweis (01.12.2026) */
+  /* Rangfolge (04.12.2026): Der Ausblick steht in 15 px und braucht auf 320 Punkt eher vier Zeilen. Das gleicht zuerst die Zeile unter dem
+     Knopf aus (13 px, 4 statt 6 px unter dem Knopf), dann die engere Zeilenhöhe des Ausblicks; der Knopf bleibt, wie er ist. */
+  .klein.ob-start-folgt{ font-size:max(13px, 0.8125rem); margin-top:4px; }
+  .klein.ob-start-ausblick{ line-height:1.25; }
+  /* Platz für den Ausblick (02.12.2026). Seit 03.12.2026 steht er 16 px unter Schritt 3 und ab der Textkante, auf 320 Punkt also eher in drei
+     Zeilen; das zahlen Logo (6 statt 9 Prozent der Höhe, 4 px Rand darunter) und die Abstände über Kasten und Schritten, nicht Knopf und Hinweis. */
+  .ob-start:has(.ob-start-ausblick) .ob-start-logo{ max-height:6vh; max-height:6svh; margin-bottom:4px; }
+  .ob-start:has(.ob-start-ausblick) .banner.ob-start-kasten{ margin-top:8px; }
+  .ob-start:has(.ob-start-ausblick) .ob-start-vorschau{ margin-top:6px; gap:4px; } /* hier bleiben die Schritte 4 px auseinander */
 }
 /* Handyrahmen ab 768 px Breite und 560 px Höhe (iPad, Mac, Tester 24.11.2026, Bild 02-gross-start.png): Am Rechner stand die
    App als schmale Spalte mitten auf leerer Fläche, die Schrift in den Zeilen bei etwa 15 px. Jetzt steht die Spalte .app als
@@ -263,12 +410,43 @@ body.auf-start header.kopf .marke{ visibility:hidden; }
   body.deck-fest .app{ height:calc(100vh - 48px); height:calc(100dvh - 48px); }
   nav.leiste{ border-radius:0 0 40px 40px; }
   /* Das Band hält denselben Abstand zur Kopfzeile wie am Handy, nur um den oberen Rand des Rahmens tiefer. */
-  .status-band{ top:calc(82px + env(safe-area-inset-top)); }
+  .status-band{ top:calc(86px + env(safe-area-inset-top)); }
   /* Startbild im Rahmen: dieselbe Spalte wie am Handy, die Texte etwas größer als die übrige Schrift. */
-  .klein.ob-start-unter{ font-size:1.0625rem; max-width:340px; line-height:1.5; }
+  .klein.ob-start-unter{ font-size:0.9412rem; max-width:340px; line-height:1.5; } /* so groß wie die Schritte (02.12.2026) */
   .banner.ob-start-kasten{ font-size:1rem; line-height:1.5; }
   .ob-start-kasten .klein.banner-hinweis{ font-size:0.9412rem; }
   .ob-start-vorschau{ font-size:0.9412rem; }
+  /* Ausblick im Rahmen (03.12.2026): 15 px (eine halbe Stufe unter den 16 px der Schritte, die Mindestgröße der breiten Ansicht), 40 px unter
+     Schritt 3 (die Schritte stehen dort 18 px auseinander), Einzug nach der Schrift der Schritte im Rahmen. */
+  .ob-start{ --schritt-schrift:0.9412rem; }
+  /* Rangfolge im Rahmen (04.12.2026): der Ausblick 16 px wie die Schritte, die Zeile unter dem Knopf 15 px (kleiner darf Hilfstext in der
+     breiten Ansicht nicht sein, Block „Lesbar am Rechner“). */
+  .klein.ob-start-ausblick{ font-size:0.9412rem; --ausblick-abstand:40px; }
+  .klein.ob-start-folgt{ font-size:0.8824rem; }
+}
+/* Startbild passt in den Rahmen (Tester 03.12.2026, „Rahmen am Rechner unten abgeschnitten“, Bild 02-gross-start.png): Das Logo nahm im
+   Rahmen seine volle Größe (18 Prozent der Fensterhöhe, höchstens 137 px) und die Abstände die des großen Handys; zusammen war das Startbild
+   höher als die Innenhöhe des Rahmens (Fensterhöhe minus 48 px), der Rahmen wuchs unter die Fensterkante, und „Runden entdecken“ samt der
+   Zeile darunter lag unten angeschnitten. Jetzt nimmt das Logo nur den Platz, den die Innenhöhe nach allem anderen übrig lässt: Es wächst
+   als erstes Teil der Spalte (flex-grow 100 gegen 1 der Füller) von 48 px bis zu seiner bisherigen Größe, die Füller bekommen erst den Rest.
+   Reicht die Innenhöhe auch mit 48 px Logo nicht (flaches Fenster, große Systemschrift), wird der Rahmen länger und das Fenster scrollt;
+   der Rahmen schneidet nie etwas ab. In Fenstern bis 960 px Höhe (Mac, iPad quer) stehen die Abstände enger, die Schrift bleibt. Unter
+   768 px Breite oder 560 px Höhe greift nichts davon. „Willkommen …“ in qa-lauf.mjs misst jedes Teil des Startbilds gegen die Innenkante
+   des Rahmens, die Zeile unter dem Knopf mindestens 16 px darüber, und auf 1440 × 900 und 1280 × 800 kein Scrollen. */
+@media (min-width: 768px) and (min-height: 560px) {
+  .ob-start .ob-start-logo{ flex:100 1 0px; min-height:48px; max-height:min(18vh, 136px); max-height:min(18svh, 136px); }
+}
+@media (min-width: 768px) and (min-height: 560px) and (max-height: 960px) {
+  .ob-start{ padding-top:8px; padding-bottom:8px; }
+  .ob-start-logo{ margin:2px auto 4px; }
+  .claim.ob-start-claim{ margin-bottom:6px; }
+  .klein.ob-start-unter{ line-height:1.3; }
+  .banner.ob-start-kasten{ margin-top:10px; line-height:1.4; }
+  .ob-start-vorschau{ margin-top:10px; }
+  .ob-start-schritte{ gap:16px; }
+  .klein.ob-start-ausblick{ --ausblick-abstand:32px; }
+  .btn.ob-start-los{ margin-top:10px; }
+  .klein.ob-start-folgt{ margin-top:6px; }
 }
 
 /* Deck */
@@ -394,13 +572,12 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 .details-auf svg{ display:block; }
 .details-auf:active{ transform:scale(.94); }
 
-/* Die Brücke zu den Gassirunden (Karte „Heute empfohlen"). */
-.gassi-bruecke{ width:100%; text-align:left; padding:13px 15px; margin-top:14px; border:1px solid var(--edge);
-  font-family:inherit; cursor:pointer; display:flex; gap:12px; align-items:center; background:var(--surface); }
-.gassi-bruecke .pfeil{ color:var(--ink2); font-size:1.25rem; }
-
 .deck-leer{ text-align:center; padding:38px 20px; color:var(--ink2); }
 .deck-leer .gross{ font-size:1.0625rem; color:var(--ink); font-weight:600; }
+/* Ende des Tagesvorrats (29.11.2026): ein Satz ruhig in der Mitte, kein Knopf, kein Bild, keine Bewegung.
+   Der Abstand oben lässt Platz für das Zurückholen-Band, das fest oben liegt. */
+.tagesende{ margin-top:52px; padding:56px 24px; }
+.tagesende-satz{ margin:0; font-size:1.0625rem; line-height:1.5; color:var(--ink); }
 
 /* Overlays */
 .ovl{ position:fixed; inset:0; background:var(--scrim); display:grid; place-items:end center;
@@ -722,13 +899,27 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
   padding:11px 13px; font-size:0.8125rem; margin:0 0 12px; }
 /* Willkommen (Tester 01.11.2026): Einschränkung und Datenschutz klein unter den zwei Nutzenzeilen. */
 .banner-hinweis{ display:block; margin:7px 0 0; line-height:1.45; }
+/* Zusage im Startbild (Tester 30.11.2026, „Datenschutzhinweis sieht wie Fehlerfeld aus“, Bild 01-handy-start.png): „Ohne Konto, ohne
+   Standort: alles bleibt auf deinem Gerät.“ stand grau auf Blassviolett und las sich wie ein ausgegrautes Feld. Jetzt heller Grund, Rand
+   in der Markenfarbe für Schrift (--sun-strong, mindestens 3:1 auf Cream), Text in der Grundfarbe halbfett (mindestens 7:1) und links ein
+   Schloss in Markenfarbe, absolut gesetzt, damit innerText und die Zeilen des Satzes unverändert bleiben. app.js setzt data-zusage nur,
+   wenn der Kasten genau dieses Versprechen trägt. „Bedienhilfen“ in qa-lauf.mjs misst Kontrast, Gewicht, Rand und Schloss. */
+.banner.ob-start-kasten[data-zusage]{ background:var(--surface); border:1.5px solid var(--sun-strong); }
+.banner-hinweis[data-zusage]{ position:relative; padding-left:27px; color:var(--ink); font-weight:600; }
+.banner-hinweis[data-zusage]:first-child{ margin-top:0; }
+.zusage-schloss{ position:absolute; left:0; top:0; width:1.45em; height:1.45em; color:var(--sun-strong); }
+/* Zusage ruhig (Tester 04.12.2026, „Datenschutzkasten wirkt wie Knopf“): Der weiße Kasten mit grünem Rand sah aus wie ein Knopf, war aber
+   nur Text. Mit ZUSAGE_RUHIG (app.js, data-zusage="ruhig") steht die Zusage als Textzeile ohne Rahmen, ohne Fläche und ohne Ecken; Schrift
+   und Schloss bleiben wie oben. Seitlich 4 px wie die Liste der Schritte, damit Schloss und Zeichen der Schritte an einer Kante stehen.
+   „Bedienhilfen“ in qa-lauf.mjs misst: kein Rand, keine eigene Fläche, kein Zeiger zum Tippen. */
+.banner.ob-start-kasten[data-zusage="ruhig"]{ background:transparent; border:0; border-radius:0; box-shadow:none; padding:0 4px; cursor:auto; }
 .hinweis{ background:var(--meadow-tint); border:1px solid var(--edge); border-radius:16px;
   padding:11px 13px; font-size:0.8125rem; margin:0 0 12px; }
 /* OBEN, nicht unten: unten lag das Band auf dem iPhone SE genau auf
    „Weiterschnüffeln" und „Wuff mit Gruß" - das Zurückholen-Band erzeugte damit
    selbst die Fehltipps, die es heilen soll (Rückkehr-Fund HOCH). Unter dem Kopf
    liegt im Deck nichts Tippbares. */
-.status-band{ position:fixed; left:50%; transform:translateX(-50%); top:calc(58px + env(safe-area-inset-top));
+.status-band{ position:fixed; left:50%; transform:translateX(-50%); top:calc(62px + env(safe-area-inset-top));
   background:var(--ink); color:var(--cream); border-radius:999px; padding:9px 16px; font-size:0.8125rem;
   max-width:88%; z-index:45; display:flex; align-items:center; gap:10px; }
 /* Der Rückweg im Band: 44 px hohe Tippfläche wie überall, heller Rahmen auf dunklem
@@ -847,6 +1038,20 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
   padding:12px 4px; margin:-12px -4px; max-width:100%; overflow-wrap:anywhere; }
 /* 15.11.2026: Als inline-block nahm der Link die Breite seines längsten Wortes an („Seenotrettungskreuzer“ am Isarufer-Weg),
    break-word zählt dabei nicht mit. Bei 200 % Systemschrift ragte er aus der Rundenkarte. anywhere bricht auch dort um. */
+
+/* ===== Lesbar am Rechner (Tester 29.11.2026, Bild 02-gross-start.png: „Hilfstexte sehr klein und blass“) =====
+   Im Handyrahmen der breiten Ansicht (ab 768 × 560, Wurzel 17 px) stehen Fließ- und Hilfstexte in mindestens 15 px
+   (0.8824rem), Beschriftungen in Großbuchstaben, Schrittanzeige, Kartenquelle und Maßstab in mindestens 13 px (0.7648rem).
+   In rem, damit sie mit der Systemschrift weiter wachsen. Am Handy ändert sich keine Größe. Was schon größer ist (Untertitel,
+   Kasten und Vorschau auf dem Startbild, Knöpfe, Überschriften), bleibt; die genaueren Regeln dort gewinnen. Bedienelemente
+   (Chips, Sprachwahl, untere Leiste) behalten ihre Größe, mindestens 13 px. „Willkommen …“ in qa-lauf.mjs misst Größe und
+   Kontrast jedes Textes auf Startbild und Kurzstart (lesbarMessen). */
+@media (min-width: 768px) and (min-height: 560px) {
+  .klein, [data-highlights] .klein, .banner, .hinweis, .fehler, .ruhig, .feld label, .feld .optional, .claim,
+  .zeile .t span, .chatzeile .zvorschau, .vorschau-fuss p, details.auf > p, .foto .leer{ font-size:0.8824rem; }
+  .caps, h2.caps, h3.caps, .stepper .stufe, .beispiel, .karteninhalt h3, .karteninhalt h4, .stapel-zahlen span,
+  .karte-quelle, .karte-massstab, .karte-knoepfe button[data-karte="ganz"]{ font-size:0.7648rem; }
+}
 
 /* ===== Markenschrift (Laura, 14.11.2026; Schalter MARKENSCHRIFT in app.js, Lizenz in SCHRIFT-LIZENZ.md) =====
    Jede Regel hängt an html.markenschrift. Ohne die Klasse (Schalter aus, Version 1.0) gilt nichts von hier, und der

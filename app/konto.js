@@ -68,6 +68,16 @@
   const leisteNeu = () => { try { if (typeof leisteNachStadt === "function") leisteNachStadt(); } catch (e) { /* die Leiste rechnet beim nächsten Start neu */ } };
 
   // ---------- Konto-Karte im Profil ----------
+  // Eigene Tagesgrenze (Vorgang 2026-11-30-1359): drei gleichrangige Knöpfe, ohne Lob und ohne Warnung für eine Stufe. Die Wahl liegt nur auf
+  // dem Gerät (tagesGrenzeSetzen in app.js); diese Datei schickt sie nirgends hin. Die Obergrenze hält tagesGrenze in app.js.
+  // Die oberste Stufe ist die feste Grenze TAGES_WISCHER aus app.js, keine eigene Zahl (Vorgang 2026-12-02-0508); gelesen erst beim Zeichnen,
+  // wenn app.js geladen ist (dieselbe Bedingung wie grenzeHtml).
+  const grenzStufen = () => [TAGES_WISCHER, 10, 5];
+  const grenzeHtml = () => typeof tagesGrenzeSetzen !== "function" ? "" : `<div data-ko-tagesgrenze role="group" aria-labelledby="ko-grenze-titel" style="margin:0 0 6px;padding:6px 0 10px;border-bottom:1px solid var(--edge)">
+             <p class="klein" id="ko-grenze-titel" style="margin:0"><b>Vorschläge am Tag</b></p>
+             <p class="klein" style="margin:2px 0 6px">Wie viele Hunde du unter Entdecken am Tag siehst. Die Wahl bleibt auf diesem Gerät.</p>
+             <div style="display:flex;gap:8px;flex-wrap:wrap">${grenzStufen().map((n) => `<button type="button" class="chip" data-tagesgrenze="${n}" aria-pressed="false" style="min-height:44px;min-width:56px;margin:0">${n}</button>`).join("")}</div>
+           </div>`;
   function zeichne(k) {
     const nutzer = api.angemeldet() ? api.nutzer() : null;
     const offline = api.status() === "offline";
@@ -90,6 +100,7 @@
              <label class="klein" style="display:flex;gap:9px;align-items:flex-start;margin:0;cursor:pointer"><input type="checkbox" role="switch" id="ko-pause" disabled style="margin-top:3px;flex:none"><span><b>Für andere unsichtbar</b><br>Eine Pause, ohne das Konto zu löschen: Andere sehen dich dann nicht unter Entdecken. Deine Matches und Chats bleiben, wie sie sind.</span></label>
              <p class="klein" data-ko-pause-satz role="status" style="margin:4px 0 0 27px" hidden></p>
            </div>
+           ${grenzeHtml()}
            ${zeile("uebernehmen", "Profil ins Konto übernehmen", "Dein Profil und Hundefoto von diesem Gerät")}
            ${zeile("holen", "Profil aus dem Konto holen", "Ersetzt das Profil auf diesem Gerät")}
            ${zeile("blockierte", "Blockiert", "Wen du blockiert hast, wieder freigeben")}
@@ -106,6 +117,18 @@
     if (nutzer && !offline) veraltetZeigen(k);
     if (nutzer && !offline && fotoPruefungAn()) fotoPruefungZeigen(k);
     if (nutzer) pauseZeigen(k, offline);
+    if (nutzer) grenzeZeigen(k);
+  }
+  // Eigene Tagesgrenze: die Knöpfe zeigen die gelesene Grenze, ein Tipp legt die Wahl auf dem Gerät ab.
+  function grenzeZeigen(k) {
+    const knoepfe = [...k.querySelectorAll("[data-tagesgrenze]")];
+    if (!knoepfe.length || typeof tagesGrenze !== "function") return;
+    const zeigen = () => {
+      const g = tagesGrenze();
+      for (const b of knoepfe) { const an = Number(b.dataset.tagesgrenze) === g; b.setAttribute("aria-pressed", an ? "true" : "false"); b.classList.toggle("chip-on", an); }
+    };
+    zeigen();
+    for (const b of knoepfe) b.addEventListener("click", () => { tagesGrenzeSetzen(Number(b.dataset.tagesgrenze)); zeigen(); });
   }
   // „Wird geprüft“, solange ein Foto des Profils im Konto auf die Freigabe wartet. Gefragt wird nur der Server; ein Fehler zeigt nichts.
   async function fotoPruefungZeigen(k) {
@@ -639,7 +662,10 @@
     };
     const offlineZeile = (stand) => `<p class="klein" role="status" data-nb-offline style="margin:0 0 10px">Offline. Das ist der Stand von ${esc(uhr(stand))}. Neues kommt, sobald wieder Netz da ist.</p>`;
     const knopf = (id, t, art) => `<button type="button" class="btn ${art || "btn-sun"}" id="${id}" style="width:100%;margin-top:12px">${esc(t)}</button>`;
-    const karteLeer = (kopfText, text, extra) => el(`<div class="card deck-leer" data-nb-leer><p class="gross">${esc(kopfText)}</p><p>${esc(text)}</p>${extra || ""}</div>`);
+    const karteLeer = (kopfText, text, extra) => el(`<div class="card deck-leer" data-nb-leer><p class="gross">${esc(kopfText)}</p>${text ? `<p>${esc(text)}</p>` : ""}${extra || ""}</div>`);
+    // Entdecken unter der Schwelle (Vorgang 2026-12-02-1512, Felix' Roadmap-Punkt „Entdecken ohne Profile ehrlich beantworten“): genau dieser
+    // eine Satz und der Weg zu den Runden, kein Mensch, keine Zahl, kein Lockruf zum Wiederkommen. Gemessen in scripts/schwelle-messen.mjs.
+    const UNTER_SCHWELLE_SATZ = "Hier sind noch nicht genug Nachbarn, bis dahin findest du die Runden.";
     // Ein Profil vom Server im Format, das passung() und paarName() aus app.js kennen. Das Alter des Menschen steht nur da,
     // wenn er es zeigen will; Geschlecht und Kastriert schärfen nur die Hinweise, nie die Zahl (Fairness-Gesetz).
     function nachbar(zeile) {
@@ -758,11 +784,12 @@
       document.body.classList.remove("deck-fest");
       if (ablaufZeigen(m)) return;
       const stand = wischStand();
-      kopf(`noch ${stand.rest} Wischer`);
+      // An der Grenze steht im Kopf nichts, wie ohne Konto (zeigeDeck in app.js, Vorgang 2026-12-02-1410).
+      kopf(stand.rest <= 0 ? "" : `noch ${stand.rest} Wischer`);
       if (stand.rest <= 0) {
+        // Dieselbe ruhige Karte wie ohne Konto (tagesendeKarte in app.js): ein Satz, kein Knopf, keine Zahl.
         m.innerHTML = "";
-        const k = karteLeer("Genug geschnüffelt für heute.", "25 am Tag sind unsere Grenze, echte Treffen schlagen endloses Wischen. Morgen geht es weiter.", knopf("cap-community", "Zur Community"));
-        m.appendChild(k); k.querySelector("#cap-community").onclick = () => { S.cReiter = "runden"; wechsle("community"); };
+        m.appendChild(tagesendeKarte());
         return;
       }
       if (!z.deck || neuLaden || z.deck.stadt !== S.stadt || !z.deck.liste.length) {
@@ -799,7 +826,10 @@
       m.innerHTML = "";
       if (!z.deck.offen) {
         kopf("");
-        m.appendChild(karteLeer(`${stadtName()} ist noch nicht offen.`, `Nachbarn sehen sich hier erst, wenn genug Menschen aus deiner Stadt dabei sind. Bis dahin sieht niemand dein Profil, und du siehst niemanden. Eine Zahl nennt ${MARKE} bewusst nicht.`));
+        const leer = karteLeer(UNTER_SCHWELLE_SATZ, "", knopf("nb-runden", "Zu den Runden", "btn-ghost"));
+        leer.dataset.nbSchwelle = "";
+        leer.querySelector("#nb-runden").onclick = () => { S.cReiter = "runden"; wechsle("community"); };
+        m.appendChild(leer);
         return;
       }
       const k = z.deck.liste[0];
@@ -818,7 +848,7 @@
         <div class="foto ohne-bild">${k.fotoPfad ? `<span data-nb-foto="${esc(k.fotoPfad)}" data-alt="${esc(k.hund)}"></span>` : ""}<div class="leer">${k.fotoPfad ? "Foto lädt" : "Kein Foto"}</div>
           <div class="badge">${k.score} % Passung</div>
           <div class="unten">${hin.length ? `<span class="karten-hinweis">${esc(hinweisKurz(hin[0]))}</span>` : ""}<h2 class="disp">${esc(paarName(k))}</h2>
-            <p>${esc(k.rasse)}${k.rasse ? " · " : ""}${esc(L(GROESSEN, k.groesse))} · ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p></div>
+            <p>${esc(k.rasse)}${k.rasse ? " · " : ""}${esc(L(GROESSEN, k.groesse))} · ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p>${warumZeile(k)}</div>
           <button type="button" class="details-auf" data-nb-details aria-haspopup="dialog" aria-label="Mehr über ${esc(k.hund)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
         </div></article>`);
       stapel.appendChild(karte); m.appendChild(stapel);

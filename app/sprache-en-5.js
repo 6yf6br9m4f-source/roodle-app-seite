@@ -2,6 +2,18 @@
  * deutsche Texte findet. index.html lädt die Datei, damit ein Nachtrag keine Änderung am Gerüst braucht. */
 (window.ROODLE_EN_TEILE = window.ROODLE_EN_TEILE || []).push({
   exakt: {
+    // Ende des Tagesvorrats in Entdecken (29.11.2026, TAGESENDE_SATZ; seit 30.11.2026 ohne Hinweis aufs Wiederkommen)
+    "Für heute reicht es.": "That's enough for today.",
+    // Filter der Rundenliste ohne Treffer (02.12.2026, FILTER_LEER_SATZ in app.js)
+    "Keine Runde passt zu diesen Filtern.": "No walk matches these filters.",
+    "Filter zurücksetzen": "Reset filters",
+    // Leinenquelle an den Runden außerhalb Münchens (02.12.2026, leineHerkunftBlock in app.js)
+    "Leinenregel:": "Leash rule:",
+    "Quelle belegt": "source confirmed",
+    "Quelle unbekannt, bitte vor Ort auf Schilder achten": "source unknown, please check the signs on site",
+    // Eigene Tagesgrenze im Profil mit Konto (30.11.2026)
+    "Vorschläge am Tag": "Suggestions per day",
+    "Wie viele Hunde du unter Entdecken am Tag siehst. Die Wahl bleibt auf diesem Gerät.": "How many dogs you see under Discover each day. Your choice stays on this device.",
     // Deine Hunde (14.11.2026)
     "Hund hinzufügen": "Add dog", "Weiteren Hund hinzufügen": "Add another dog", "Deine Hunde": "Your dogs",
     "Bearbeiten": "Edit", "Entfernen": "Remove", "Behalten": "Keep", "Rasse": "Breed", "Alter in Jahren": "Age in years", "Eigenheiten": "Quirks",
@@ -29,6 +41,30 @@
     "Gassirunden in deiner Stadt mit Karte": "Dog walks in your city, with a map",
     "Passung nach Größe, Energie, Spielweise": "Matched by size, energy and play style",
     "Spieltreffs mit deinen Matches im Chat": "Playdates with your matches in the chat",
+    // Schritte und Ausblick auf dem Willkommen (Tester, 29.11.2026)
+    "Wähl eine Runde, die zu eurer Zeit passt.": "Pick a walk that fits your time.",
+    // Das geschützte Leerzeichen vor dem letzten Wort ( ) hält es mit dem vorletzten zusammen (START_SCHRITTE_KLAR, Tester 01.12.2026).
+    "Starte die Runde, am Ende siehst du Zeit und ungefähre Strecke.": "Start the walk, at the end you’ll see the time and rough distance.",
+    // Strecke ehrlich als geschätzt (Tester, 02.12.2026, START_STRECKE_GESCHAETZT): die Strecke kommt aus der Zeit, nicht aus einer Ortung
+    "Starte die Runde, am Ende siehst du die Zeit und eine daraus geschätzte Strecke.": "Start the walk; at the end you see the time and a distance estimated from it.",
+    "Leg ein Hundeprofil an, wenn du magst, ohne Konto.":"Add a dog profile if you like, no account needed.",
+    // Der Kern einmal (Tester, 29.11.2026, START_EIN_SATZ): der erste Schritt fragt nach der Zeit
+    "Sag, wie viel Zeit ihr habt, und sieh passende Runden.": "Tell us how much time you have and see walks that fit.",
+    "Sag, wie viel Zeit ihr habt, und sieh passende Runden": "Tell us how much time you have and see walks that fit",
+    // Schritte klar und freiwillig (Tester, 01.12.2026, START_SCHRITTE_KLAR);   hält die letzten zwei Wörter zusammen
+    "Wähl eine Gassirunde, die zu eurer Zeit passt.": "Pick a dog walk that fits your time.",
+    "Ein Hundeprofil ist freiwillig und bleibt auf deinem Gerät.": "A dog profile is optional and stays on your device.",
+    "Ein Hundeprofil ist freiwillig.": "A dog profile is optional.",
+    // Unterzeile nennt den Nutzen (Tester, 30.11.2026, START_NUTZEN)
+    "Neue Wege für euch beide, direkt in deiner Stadt.": "New walks for you both, right in your city.",
+    // Untertitel nennt, was heute geht (Tester, 04.12.2026, START_UNTERZEILE_HEUTE)
+    "Gassirunden für euch beide, direkt in deiner Stadt.": "Dog walks for you both, right in your city.",
+    "Wähl eine Gassirunde in deiner Stadt, mit Karte.": "Pick a dog walk in your city, with a map.",
+    "Entdecke Hunde mit Passung nach Größe, Energie und Spielweise.": "Discover dogs matched by size, energy and play style.",
+    "Verabrede mit deinen Matches im Chat einen Spieltreff.": "Arrange a playdate with your matches in the chat.",
+    "Zuerst wählst du deine Stadt, dann siehst du die Runden dort.": "First pick your city, then you’ll see its walks.",
+    // Ausblick unter den Schritten (Tester, 02.12.2026, START_AUSBLICK): ohne Datum, nur mit der Bedingung
+    "Passende Hunde und Spieltreffs kommen dazu, sobald Nachbarn in deiner Stadt dabei sind.": "Matching dogs and playdates join in once neighbors in your city are on board.",
     // Knopf des Willkommens (Tester, 24.11.2026)
     "Runden entdecken": "Explore walks",
     // Match-Fenster auf das Nötige (19.11.2026)
@@ -85,6 +121,20 @@
     "am Start": "at the start", "am Ende der Route": "at the end of the route", "im ersten Drittel": "in the first third",
     "auf halber Strecke": "halfway along", "im letzten Drittel": "in the last third",
     "Einfache Strecke, kein Rundweg: zurück geht es denselben Weg.": "Single route, not a loop: you come back the same way.",
+    // Satz „Warum es passt“ auf der Vorschlagskarte (30.11.2026, WARUM_* in app.js): jeder Baustein, der Rahmen steht unter muster
+    "gleich groß": "the same size", "fast gleich groß": "almost the same size",
+    "gleich viel Energie": "the same energy", "ähnlich viel Energie": "similar energy",
+    "beide mögen Apportieren": "both like fetching", "beide mögen Nachjagen": "both like chasing", "beide mögen Zerrspiele": "both like tug games",
+    "beide mögen Raufen": "both like rough play", "beide mögen Schnüffeln": "both like sniffing", "beide lieber für sich": "both prefer their own space",
+    "beide mögen ruhige Begegnungen": "both like calm meetings", "beide mögen andere Hunde": "both like other dogs",
+    "beide mögen neue Menschen": "both like new people", "beide sind kinderfreundlich": "both are good with children",
+    "beide vertragen Katzen": "both get along with cats", "beide sind zuverlässig im Freilauf": "both are reliable off the lead",
+    "Wenig gemeinsam bei Größe, Energie und Spielweise.": "Little in common in size, energy and play style.",
+    // Hinweis zur Passung im Profil (01.12.2026, PASSUNG_HINWEIS in app.js)
+    "Wenn roodle Hunde zusammenbringt, rechnet die Passung vor allem mit Größe, Energie, Spielweise und Verträglichkeit. Rasse, Geschlecht und Foto zählen nie.":
+      "When roodle brings dogs together, the match score mainly uses size, energy, play style and compatibility. Breed, sex and photo never count.",
+    // Restzahl im Kopf von Entdecken (03.12.2026): die Einzahl beim letzten Vorschlag, die Mehrzahl und der Titel stehen unter muster
+    "noch 1 Wischer": "1 swipe left",
   },
   muster: [
     ["{0} ist dazugekommen.", "{0} has been added."], ["{0} ist gespeichert.", "{0} is saved."], ["{0} ist entfernt.", "{0} has been removed."],
@@ -111,6 +161,11 @@
     // Die Zeile zerfällt am Mittelpunkt und am Satzende in diese Stücke.
     ["Hin und zurück ca. {n0} Min", "There and back approx. {n0} min"],
     ["länger als die {n0} Stunden, nach denen die Runde von selbst endet", "longer than the {n0} hours after which the walk ends by itself"],
+    // Satz „Warum es passt“ (30.11.2026): ein oder zwei Bausteine aus dem Teil exakt im Rahmen
+    ["Warum es passt: {0} und {1}.", "Why it fits: {0} and {1}."], ["Warum es passt: {0}.", "Why it fits: {0}."],
+    // Restzahl im Kopf von Entdecken und ihr Titel (03.12.2026); an der Tagesgrenze steht dort nichts
+    ["noch {n0} Wischer", "{n0} swipes left"],
+    ["{n0} von {n1} Wischern heute übrig", "{n0} of {n1} swipes left today"],
   ],
   regeln: [],
 });

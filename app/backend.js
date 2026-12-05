@@ -266,6 +266,108 @@
     for (let i = 0; i < roh.length; i++) b[i] = roh.charCodeAt(i);
     return { bytes: b, typ: m[1] };
   }
+  // Fotos ohne Aufnahmeort (Vorgang 2026-12-05-0829, gebaut 05.12.2026): Bevor ein Foto ins Konto geht, fallen alle eingebetteten Angaben weg,
+  // die Ort, Zeit oder Gerät verraten können: Exif (GPS, Aufnahmezeit, Hersteller, Modell, Vorschaubild), XMP, Kommentare, Farbprofile und die
+  // übrigen Zusatzblöcke im JPEG, Text-, Zeit- und eXIf-Blöcke im PNG, EXIF und XMP im WebP. Die App zeichnet jedes Foto schon beim Wählen neu
+  // (fotoLesen in app.js), dabei fällt all das ohnehin weg; dies ist die zweite Stelle, direkt vor dem Speicher, für jeden anderen Weg. Bleiben
+  // darf im JPEG nur die Drehangabe (2 bis 8) als eigener kleiner Block ohne jede weitere Angabe, damit ein ungezeichnetes Foto richtig herum
+  // steht. Ein sauberes Foto bleibt Byte für Byte gleich. Lässt sich die Datei nicht lesen, geht sie nicht hinaus. Geprüft in „Hundefotos: bis
+  // zu 5 in einem Zug …“ (Zeile „Fotos ohne Ortsangaben“, Lesung in scripts/foto-ortsdaten.mjs).
+  const be16 = (b, i, le) => (le ? b[i] | (b[i + 1] << 8) : (b[i] << 8) | b[i + 1]);
+  const be32 = (b, i, le) => (le ? (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16)) + b[i + 3] * 16777216 : b[i] * 16777216 + ((b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]));
+  function teileVerbinden(teile) {
+    let n = 0; for (const t of teile) n += t.length;
+    const aus = new Uint8Array(n); let i = 0;
+    for (const t of teile) { aus.set(t, i); i += t.length; }
+    return aus;
+  }
+  function drehungAusTiff(b, t, ende) {
+    if (t + 8 > ende) return 1;
+    const le = b[t] === 0x49 && b[t + 1] === 0x49;
+    if (!le && !(b[t] === 0x4d && b[t + 1] === 0x4d)) return 1;
+    const ifd = t + be32(b, t + 4, le);
+    if (ifd + 2 > ende) return 1;
+    const n = be16(b, ifd, le);
+    for (let k = 0; k < n; k++) {
+      const e = ifd + 2 + k * 12;
+      if (e + 12 > ende) return 1;
+      if (be16(b, e, le) === 0x0112) { const w = be16(b, e + 8, le); return w >= 1 && w <= 8 ? w : 1; }
+    }
+    return 1;
+  }
+  const nurDrehung = (o) => Uint8Array.from([0xff, 0xe1, 0x00, 0x22, 0x45, 0x78, 0x69, 0x66, 0x00, 0x00, 0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08,
+    0x00, 0x01, 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, o, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+  function jpegOhneAngaben(b) {
+    if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
+    const teile = [b.subarray(0, 2)];
+    let i = 2, gedreht = false;
+    while (i < b.length) {
+      if (b[i] !== 0xff) return null;
+      let m = i + 1;
+      while (m < b.length && b[m] === 0xff) m++;
+      if (m >= b.length) return null;
+      const typ = b[m];
+      if (typ === 0xd9 || typ === 0xda) { teile.push(b.subarray(m - 1)); return teileVerbinden(teile); }
+      if ((typ >= 0xd0 && typ <= 0xd7) || typ === 0x01) { teile.push(b.subarray(m - 1, m + 1)); i = m + 1; continue; }
+      if (m + 3 > b.length) return null;
+      const lang = (b[m + 1] << 8) | b[m + 2], d = m + 3, ende = m + 1 + lang;
+      if (lang < 2 || ende > b.length) return null;
+      if (typ === 0xe1) {
+        const exif = ende - d >= 6 && b[d] === 0x45 && b[d + 1] === 0x78 && b[d + 2] === 0x69 && b[d + 3] === 0x66 && b[d + 4] === 0 && b[d + 5] === 0;
+        const o = exif ? drehungAusTiff(b, d + 6, ende) : 1;
+        if (o > 1 && !gedreht) { teile.push(nurDrehung(o)); gedreht = true; }
+      } else if (typ === 0xe0) {
+        if (ende - d >= 5 && b[d] === 0x4a && b[d + 1] === 0x46 && b[d + 2] === 0x49 && b[d + 3] === 0x46 && b[d + 4] === 0) teile.push(b.subarray(m - 1, ende));
+      } else if (typ === 0xe2) {
+        // Das Farbprofil (ICC_PROFILE) bleibt: es beschreibt die Farben, nicht Ort, Zeit oder Aufnahme, und der Browser schreibt es beim Neuzeichnen selbst.
+        if (ende - d >= 12 && String.fromCharCode(...b.subarray(d, d + 12)) === "ICC_PROFILE\0") teile.push(b.subarray(m - 1, ende));
+      } else if (typ === 0xee || !((typ >= 0xe3 && typ <= 0xef) || typ === 0xfe)) teile.push(b.subarray(m - 1, ende));
+      i = ende;
+    }
+    return null;
+  }
+  const PNG_KOPF = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const PNG_RAUS = ["eXIf", "tEXt", "zTXt", "iTXt", "tIME"];
+  function pngOhneAngaben(b) {
+    if (b.length < 8 || PNG_KOPF.some((x, k) => b[k] !== x)) return null;
+    const teile = [b.subarray(0, 8)];
+    let i = 8;
+    while (i + 12 <= b.length) {
+      const lang = be32(b, i, false), ende = i + 12 + lang;
+      if (ende > b.length) return null;
+      const name = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]);
+      if (!PNG_RAUS.includes(name)) teile.push(b.subarray(i, ende));
+      if (name === "IEND") return teileVerbinden(teile);
+      i = ende;
+    }
+    return null;
+  }
+  function webpOhneAngaben(b) {
+    const vier = (i) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+    if (b.length < 12 || vier(0) !== "RIFF" || vier(8) !== "WEBP") return null;
+    const kopf = b.slice(0, 12), teile = [kopf];
+    let i = 12, n = 12;
+    while (i + 8 <= b.length) {
+      const name = vier(i), lang = be32(b, i + 4, true), voll = i + 8 + lang;
+      if (voll > b.length) return null;
+      const ende = Math.min(voll + (lang % 2), b.length);
+      if (name !== "EXIF" && name !== "XMP ") {
+        const stueck = b.slice(i, ende);
+        if (name === "VP8X" && lang >= 1) stueck[8] &= ~0x0c;
+        teile.push(stueck); n += stueck.length;
+      }
+      i = ende;
+    }
+    if (i !== b.length) return null;
+    const g = n - 8;
+    kopf[4] = g & 255; kopf[5] = (g >> 8) & 255; kopf[6] = (g >> 16) & 255; kopf[7] = (g >>> 24) & 255;
+    return teileVerbinden(teile);
+  }
+  function fotoOhneMetadaten(d) {
+    if (!d) return null;
+    const bytes = d.typ === "image/jpeg" ? jpegOhneAngaben(d.bytes) : d.typ === "image/png" ? pngOhneAngaben(d.bytes) : d.typ === "image/webp" ? webpOhneAngaben(d.bytes) : null;
+    return bytes ? { bytes, typ: d.typ } : null;
+  }
   // Ein Fingerabdruck des Inhalts für den Namen eines Fotos (16 Zeichen, zweimal FNV-1a). Kein Schutz: den gibt der Stand der Datei
   // in der Datenbank (schema-019). Er sorgt nur dafür, dass ein unverändertes Foto denselben und ein neues einen neuen Namen trägt.
   function fingerabdruck(bytes) {
@@ -619,7 +721,7 @@
     }
     async function fotoHochladen(dataUrl, name, zurueck) {
       const id = ich();
-      const d = bytesAusDataUrl(dataUrl);
+      const d = fotoOhneMetadaten(bytesAusDataUrl(dataUrl));
       if (!d) throw new BackendFehler("ungueltig", "Das Foto ist kein Bild in einer erlaubten Größe.");
       if (fotoPruefungAn()) {
         const pfad = `${id}/${name.replace(/\.jpg$/, "")}-${fingerabdruck(d.bytes)}.jpg`;

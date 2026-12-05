@@ -31,6 +31,7 @@
     "Jetzt: Melde dich an, dann kannst du matchen, sobald genug Nachbarn aus deiner Stadt dabei sind. Später: Hundetreffen mit deinen Matches, in einer späteren Version.": "Now: sign in, then you can match once enough neighbors from your city are on board. Later: dog meetups with your matches, in a later version.",
     "Dafür brauchst du ein Konto, sobald genug Nachbarn aus deiner Stadt dabei sind.": "For this you need an account, once enough neighbors from your city are on board.",
     "Zum Profil": "To profile",
+    "Für ein Konto zuerst das Hundeprofil anlegen.": "For an account, create your dog profile first.",
     "Anmelden": "Sign in",
     "Matches gibt es hier noch nicht.":"There are no matches here yet.",
     "Nachbarn aus deiner Stadt kommen in einer späteren Version, und roodle erfindet keine.": "Neighbors from your city come in a later version, and roodle does not invent any.",
@@ -122,6 +123,9 @@
     "Deine Anmeldung ist abgelaufen. Melde dich neu an, dann geht es weiter, wo du warst.": "Your sign-in has expired. Sign in again to pick up where you left off.",
     // Gesperrtes Konto (schema-021). Die Adresse ist ein eigener Link, der Punkt danach ein eigener Textknoten.
     "Konto gesperrt.": "Account suspended.",
+    // Entdecken unter der Schwelle von 50 Profilen (Vorgang 2026-12-02-1512): ein Satz und der Weg zu den Runden.
+    "Hier sind noch nicht genug Nachbarn, bis dahin findest du die Runden.": "There aren't enough neighbors here yet. Until then, you'll find the walks.",
+    "Zu den Runden": "Go to walks",
     // Community mit Konto in der Startstadt (Q1 Fund 4, 22.11.2026): Spontan und Treffs liegen nur auf dem Gerät, verabredet wird im Chat.
     "Community: Gassirunden findest du schon jetzt. Spontan und Treffs trägst du vorerst nur für dich auf diesem Gerät ein; verabreden kannst du dich mit deinen Matches im Chat.": "Community: you can find walks right now. For now, spontaneous walks and meetups are only noted for you on this device; you can arrange to meet your matches in the chat.",
     "Spontan: wer in deiner Nähe jetzt Zeit für eine Runde hat. Andere sehen das erst in einer späteren Version; bis dahin bleibt dein Eintrag auf diesem Gerät.": "Spontaneous: who nearby has time for a walk right now. Others only see this in a later version; until then your entry stays on this device.",

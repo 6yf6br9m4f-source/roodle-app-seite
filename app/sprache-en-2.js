@@ -24,6 +24,10 @@
     // Willkommen
     "Gassirunden für glückliche Hunde und ihre Menschen.": "Dog walks for happy dogs and their people.",
     "Das ist echt:": "This is real:",
+    "Gassirunden für dich und deinen Hund, passend zu eurer Zeit.": "Walks for you and your dog, matched to your time.",
+    "Finde Hunde, die zu deinem passen, und triff dich zum Gassi.": "Find dogs that suit yours and meet up for a walk.",
+    "Mit Konto, ohne Standort: du entscheidest, was andere sehen.": "With an account, no location: you decide what others see.",
+    "Entdecken, Matches und Chats laufen, sobald genug Nachbarn aus deiner Stadt dabei sind.": "Discover, Matches and Chats work once enough neighbors from your city are on board.",
     "Mit Karte, auch ohne Netz.": "With a map, even without a connection.",
     "Mit einem freiwilligen Konto laufen Entdecken, Matches und Chats, sobald genug Nachbarn aus deiner Stadt dabei sind.": "With a voluntary account, Discover, Matches and Chats work once enough neighbors from your city are on board.",
     "Ohne Konto läuft alles lokal, und alles bleibt auf deinem Gerät.": "Without an account, everything runs locally and stays on your device.",
