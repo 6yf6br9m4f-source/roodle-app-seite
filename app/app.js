@@ -149,7 +149,18 @@ const START_KASTEN_NUTZEN = true;
 // danach die Runden), und der Abstand zwischen Liste und Knopf ist begrenzt (style.css, Block „Startbild“). Die Sätze stehen nur hier.
 // Aus heißt: Stichworte und Knopf ohne Zeile wie am 28.11.2026.
 const START_SCHRITTE = true;
-const START_FOLGT = "Zuerst wählst du deine Stadt, dann siehst du die Runden dort.";
+const START_FOLGT_ALT = "Zuerst wählst du deine Stadt, dann siehst du die Runden dort.";
+// Ablauf nach dem Startknopf (Tester, 07.12.2026: „Unklarer Ablauf nach dem Knopf“, Bild 01-handy-start.png): Die Zeile unter „Runden
+// entdecken“ war klein und blass, sagte nicht, dass keine Anmeldung folgt, und Schritt 3 (Hundeprofil) hatte keine eigene Handlung. An heißt:
+// Die Zeile nennt an der Stelle, wo getippt wird, auch „ganz ohne Konto“ (nur ohne Anmeldung, sonst der alte Satz), steht in 14 px und einem
+// dunkleren Grau (style.css, Regel .klein.ob-start-folgt), und darunter steht eine ruhige Schaltfläche „Hundeprofil anlegen“ (#start-profil,
+// unterstrichener Text ohne Fläche), die das bestehende Hundeformular öffnet; mit gespeichertem Hund heißt sie „Hundeprofil ansehen“ und öffnet
+// den Reiter Profil. Sie steht nur, wo Schritt 3 das Hundeprofil ist (ohne Nachbarn). Aus heißt: Zeile und Startbild wie am 04.12.2026.
+const START_PROFIL_KNOPF = true;
+const START_FOLGT_KONTOLOS = "Zuerst wählst du deine Stadt, dann siehst du die Runden dort, ganz ohne Konto.";
+const START_PROFIL_ANLEGEN = "Hundeprofil anlegen";
+const START_PROFIL_ANSEHEN = "Hundeprofil ansehen";
+const startFolgt = () => (START_PROFIL_KNOPF && !kontoAngemeldet() ? START_FOLGT_KONTOLOS : START_FOLGT_ALT);
 // Zeichen der Schritte (Tester, 30.11.2026: „Schritt-Symbole passen nicht zum Text“, die Pfote bei „Starte die Runde“ wirkte zufällig, der
 // Hund von vorn las sich wie ein Affe): An heißt: Schritt 2 trägt einen Weg mit Start- und Zielpunkt, Schritt 3 einen Hundekopf mit
 // Schlappohr von der Seite; alle Zeichen sind eigene Linienbilder, in der Größe an die Schrift gebunden (wachsen mit der Systemschrift) und
@@ -203,7 +214,15 @@ const START_SCHRITT_STRECKE = START_STRECKE_GESCHAETZT
 // Zahl, weil es keinen Termin gibt. Die Fassung mit Nachbarn nennt Passung und Spieltreffs schon in ihren Schritten und bekommt die Zeile nicht.
 // Aus heißt: das Willkommen ohne Zeile wie am 02.12.2026 vor diesem Bau.
 const START_AUSBLICK = true;
-const START_AUSBLICK_SATZ = "Passende Hunde und Spieltreffs kommen dazu, sobald Nachbarn in deiner Stadt dabei sind.";
+// Ausblick einladend (Tester, 07.12.2026: „Matching-Versprechen fehlt im Einstieg“): Der Satz „… kommen dazu, sobald …“ las sich als lose
+// Fußnote, dass noch nichts da ist. An heißt: Der Satz beginnt mit dem, was Nachbarn aus der eigenen Stadt mitbringen, und vor ihm steht ein
+// Pfotenpaar in der Linienart der Schritte (stumm für Vorleseprogramme, in der Spalte der Schritt-Zeichen, ohne Nummer, nicht antippbar).
+// Die Bedingung bleibt im Satz, ohne Datum und ohne Zahl; Passung wird nicht zum Kern von 1.0 erklärt. Aus heißt: Wortlaut und Bild vom 04.12.2026.
+const START_AUSBLICK_EINLADEND = true;
+const START_AUSBLICK_SATZ = START_AUSBLICK_EINLADEND
+  ? "Mit Nachbarn aus deiner Stadt findest du hier auch Hunde, die zu deinem passen, und Spieltreffs."
+  : "Passende Hunde und Spieltreffs kommen dazu, sobald Nachbarn in deiner Stadt dabei sind.";
+const START_AUSBLICK_ZEICHEN = `<svg class="ob-start-ausblick-zeichen" data-ausblick-zeichen viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="7.5" cy="18" r="2.6"/><circle cx="4.6" cy="14.4" r="1.1"/><circle cx="7.5" cy="13" r="1.1"/><circle cx="10.4" cy="14.4" r="1.1"/><circle cx="16.5" cy="9.5" r="2.6"/><circle cx="13.6" cy="5.9" r="1.1"/><circle cx="16.5" cy="4.5" r="1.1"/><circle cx="19.4" cy="5.9" r="1.1"/></svg>`;
 // Ruhiger Umbruch (Tester 03.12.2026, Bild 02-gross-start.png): Schritt 1 brach im Handyrahmen nach „eurer“ um („zu eurer / Zeit passt.“).
 // Die Wortgruppen in SCHRITT_GRUPPEN stehen mit geschützten Leerzeichen zusammen, der Umbruch fällt davor. Der Wortlaut bleibt (das Wörterbuch
 // in sprache.js zieht Leerraum zusammen). Danach bindet letzteZweiBinden wie bisher die letzten zwei Wörter.
@@ -937,6 +956,10 @@ function gassiAktiv() {
   if (!g || !g.seit || !gassiRoute(g.route)) return null;
   const t = Date.parse(g.seit);
   if (!Number.isFinite(t) || t > Date.now() || Date.now() - t > GASSI_MAX_MIN * 60000) {
+    // Lief die Runde schon vor dem heutigen Tag aus, zählt sie nicht still mit: Sie bleibt liegen, bis
+    // jemand sie beendet oder verwirft (gassiLiegengeblieben, Vorgang 2026-12-07-1047). Dasselbe gilt für eine Runde, die schon
+    // länger als vier Stunden läuft (Vorgang 2026-12-07-1323).
+    if (gassiVergessen(t)) return null;
     // Eine vergessene Runde zählt als Runde, aber NICHT mit 120 Minuten: die App
     // weiß nur, dass der Startknopf alt ist - zwei Zeilen weiter sagt sie selbst,
     // dass sie nichts misst. Deshalb die typische Dauer der Route protokollieren,
@@ -968,6 +991,31 @@ function gassiAktiv() {
   return { route: r, minuten,
     anteil: Math.min(1, minuten / r.minuten),
     weg: Math.min(1, minuten / (r.minuten * (einfach ? 2 : 1))) };
+}
+// Laufende Runde übersteht den Neustart (Vorgang 2026-12-07-1047, Felix' Roadmap-Punkt „Laufende Gassirunde übersteht das
+// Schließen der App“). Runde und Startzeit liegen als Zeitpunkt in roodle-app (S.gassi), die Minuten rechnet gassiAktiv nach
+// jedem Öffnen aus der Uhr neu. Wäre die Runde schon vor dem heutigen Tag von selbst ausgelaufen (Start plus zwei Stunden vor
+// Mitternacht), zählt die App sie nicht still als geschätzte Runde, sondern bietet sie ruhig zum Beenden oder Verwerfen an.
+// Kein Standort, kein Server, keine Mitteilung; eine Runde, die über Mitternacht läuft, läuft weiter.
+function gassiVomVortag(t) {
+  return Number.isFinite(t) && t <= Date.now() && t + GASSI_MAX_MIN * 60000 < new Date().setHours(0, 0, 0, 0);
+}
+// Vergessene Runde ehrlich beenden (Vorgang 2026-12-07-1323, Felix' Roadmap-Punkt „Vergessene Gassirunde ehrlich beenden“):
+// Läuft eine Runde beim Öffnen oder Neuzeichnen schon länger als vier Stunden (Uhr des Geräts), zählt sie nicht still als
+// geschätzte Runde, sondern steht mit Beenden und Verwerfen da wie eine Runde vom Vortag. Zwischen zwei und vier Stunden läuft
+// sie wie bisher still als geschätzte Runde aus (GASSI_MAX_MIN). Eine Startzeit in der Zukunft (Uhr verstellt) fragt nicht.
+const GASSI_FRAGE_MIN = 240;
+function gassiZuLang(t) {
+  return Number.isFinite(t) && t <= Date.now() && Date.now() - t > GASSI_FRAGE_MIN * 60000;
+}
+function gassiVergessen(t) {
+  return gassiVomVortag(t) || gassiZuLang(t);
+}
+function gassiLiegengeblieben() {
+  const g = S.gassi;
+  if (!g || !g.seit || !gassiRoute(g.route)) return null;
+  const t = Date.parse(g.seit);
+  return gassiVergessen(t) ? { route: gassiRoute(g.route), t, vortag: gassiVomVortag(t) } : null;
 }
 
 // Der schon gelaufene Teil der Route als eigener Pfad - damit die Karte zeigt,
@@ -1476,9 +1524,15 @@ const playUngelesen = () => Object.values(S.matches).filter((mt) => ungelesenZah
 // Onboarding, und nach dem nächsten Start ist alles weg (Flotten-Fund HOCH -
 // reproduziert mit vollem localStorage). Der Nutzer erfährt es sofort.
 let speicherWarnung = false;
-const sichern = () => {
+// Abgewiesenes Speichern ehrlich (Vorgang 2026-12-07-1243): sichern() sagt, ob das Gerät den Stand angenommen hat. Mit { pruefen: true }
+// liest es ihn danach zurück (ein Speicher, der still nichts annimmt, zählt wie ein voller), mit { still: true } zeigt es kein Band;
+// Profil und weiterer Hund melden den Fehlschlag dann selbst im Formular (speichernAbgewiesen) und legen den alten Stand zurück.
+const sichern = (opt) => {
+  let ok = true;
   try { localStorage.setItem("roodle-app", JSON.stringify(S)); }
-  catch {
+  catch { ok = false; }
+  if (ok && opt && opt.pruefen) { try { ok = localStorage.getItem("roodle-app") === JSON.stringify(S); } catch { ok = false; } }
+  if (!ok && !(opt && opt.still)) {
     if (!speicherWarnung) {
       speicherWarnung = true;
       try { statusBand(`Der Speicher dieses Geräts ist voll. ${MARKE} konnte nichts sichern. Schaff etwas Platz, sonst ist alles nach dem Schließen weg.`); } catch { /* zu früh */ }
@@ -1488,7 +1542,26 @@ const sichern = () => {
   // Badge hängt am selben Nerv wie das Speichern - kein Pfad kann es vergessen.
   try { badgeMatches(); } catch { /* Nav noch nicht im DOM */ }
   // Weitere Hunde im Konto: nur mit Schalter und nur, wenn die Konto-Dateien da sind. Still, ohne Anzeige.
-  try { if (HUNDE_IM_KONTO && window.ROODLE_KONTO && window.ROODLE_KONTO.hunde) window.ROODLE_KONTO.hunde.geaendert(); } catch { /* nie ein Fehler für Nutzer */ } };
+  try { if (ok && HUNDE_IM_KONTO && window.ROODLE_KONTO && window.ROODLE_KONTO.hunde) window.ROODLE_KONTO.hunde.geaendert(); } catch { /* nie ein Fehler für Nutzer */ }
+  return ok; };
+// Die zwei ruhigen Sätze, wenn das Gerät Profil oder Hundefoto nicht annimmt. Englisch in sprache-en-5.js. Kein Alarm, keine Zahl.
+const SPEICHERN_ABGEWIESEN_PROFIL = "Nicht gespeichert, dein Gerät nimmt die Änderung gerade nicht an. Dein bisheriges Profil ist unverändert.";
+const SPEICHERN_ABGEWIESEN_FOTO = "Nicht gespeichert, dein Gerät nimmt das Foto gerade nicht an. Dein bisheriges Hundefoto ist unverändert.";
+// Speichert S nur, wenn das Gerät den neuen Stand bestätigt; sonst liegt S wieder genau so da wie vorher (vorher = JSON von S vor der
+// Änderung), der Satz steht im Formular (kasten, Element [data-speichern-abgewiesen]), und es gibt keine Erfolgsmeldung.
+function speichernBestaetigt(vorher, kasten, satz) {
+  if (sichern({ pruefen: true, still: true })) return true;
+  S = JSON.parse(vorher);
+  // Der alte Stand liegt meist noch unverändert im Gerät; falls nicht, versucht es ihn einmal zurückzulegen, still.
+  sichern({ still: true });
+  speichernAbgewiesen(kasten, satz);
+  return false;
+}
+function speichernAbgewiesen(kasten, satz) {
+  const p = kasten && kasten.querySelector("[data-speichern-abgewiesen]");
+  if (p) { p.textContent = satz; p.hidden = false; }
+  else statusBand(satz);
+}
 
 // Tages-Kontingent: neuer Tag = frischer Zähler (on-read, kein Timer nötig). Den Kalendertag bildet nur heuteISO (Ortszeit).
 // Der Tag des Zählers rückt nur vor (Vorgang 2026-11-23-1812): Liegt heute vor dem spätesten schon gezählten Tag (Uhr
@@ -2260,6 +2333,9 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     const zusage = !GEGENUEBER && SCHLANK && !nachbarnHier();
     // Ausblick (START_AUSBLICK): nur unter den Schritten der Fassung ohne Nachbarn, kein Listenpunkt.
     const ausblick = START_AUSBLICK && START_VORSCHAU && START_SCHRITTE && !GEGENUEBER && !nachbarnHier();
+    // Schaltfläche zum Hundeprofil (START_PROFIL_KNOPF): nur wo Schritt 3 das Hundeprofil ist, also ohne Nachbarn und ohne Gegenüber.
+    const profilKnopf = START_PROFIL_KNOPF && START_VORSCHAU && START_SCHRITTE && !GEGENUEBER && !nachbarnHier();
+    const hatHund = !!(S.profil && S.profil.hund && !kurzProfil());
     m.innerHTML = "";
     // Die Maße stehen als Klassen in style.css (Abschnitt „Startbild“), damit sie ab 768 px Breite wachsen können
     // (Tester, 01.11.2026: am Rechner stand eine schmale Spalte mit 12-px-Schrift und halbleerer Fläche darunter).
@@ -2294,9 +2370,12 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
           : `Nachbarn finden und Hundetreffen kommen in einer späteren Version.<br>Alles bleibt auf deinem Gerät.`}</span>`}
       </div>
       ${vorschau}
-      ${ausblick ? `<p class="klein ob-start-ausblick" data-start-ausblick>${START_AUSBLICK_SATZ}</p>` : ""}
+      ${ausblick ? (START_AUSBLICK_EINLADEND
+        ? `<p class="klein ob-start-ausblick" data-start-ausblick data-einladend>${START_AUSBLICK_ZEICHEN}<span class="ob-start-ausblick-satz" data-ausblick-satz>${START_AUSBLICK_SATZ}</span></p>`
+        : `<p class="klein ob-start-ausblick" data-start-ausblick>${START_AUSBLICK_SATZ}</p>`) : ""}
       <button class="btn btn-sun btn-breit ob-start-los" id="los"${folgt ? ' aria-describedby="start-folgt"' : ""}>${losText}</button>
-      ${folgt ? `<p class="klein ob-start-folgt" id="start-folgt" data-start-folgt>${START_FOLGT}</p>` : ""}
+      ${folgt ? `<p class="klein ob-start-folgt" id="start-folgt" data-start-folgt>${startFolgt()}</p>` : ""}
+      ${profilKnopf ? `<button type="button" class="ob-start-profil" id="start-profil" data-start-profil="${hatHund ? "ansehen" : "anlegen"}">${hatHund ? START_PROFIL_ANSEHEN : START_PROFIL_ANLEGEN}</button>` : ""}
       ${DOGWALKER && !S.profil ? `<p class="klein" style="margin:16px 0 6px">Du hast keinen Hund?</p>
       <button class="btn btn-ghost btn-breit" id="dw-start">Dogwalker, ohne Hund</button>` : ""}
     </div>`));
@@ -2308,6 +2387,13 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     }
     $("#los").onclick = () => (KURZSTART && !S.profil ? zeigeKurzstart() : zeigeOnboarding(1, entwurf));
     if ($("#dw-start")) $("#dw-start").onclick = () => zeigeDogwalkerAnmeldung();
+    // Ohne Profil das bestehende Hundeformular (Schritt 1, „Zurück“ führt hierher), mit Profil aus dem Kurzstart dasselbe Formular zum
+    // Ergänzen (mit Abbrechen), mit gespeichertem Hund der Reiter Profil.
+    if ($("#start-profil")) $("#start-profil").onclick = () => {
+      if (hatHund) { $("nav.leiste").style.display = ""; S.tab = "profil"; sichern(); starteApp(); }
+      else if (kurzProfil()) zeigeOnboarding(1, { stadt: S.stadt, viertel: S.profil.viertel || "", _ergaenzen: true });
+      else zeigeOnboarding(1, entwurf);
+    };
     return;
   }
 
@@ -2489,6 +2575,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     <div class="feld"><label>Dein Viertel ${PFLICHT}</label><div id="viertel-feld">${chipGruppe("viertel", VIERTEL_VON(entwurf.stadt || STADT_STANDARD).map((v) => [v, v]), entwurf.viertel ? [entwurf.viertel] : [])}</div></div>
     <div class="feld"><label>Wann gehst du meistens los? <span class="optional">(so grob, das hilft beim Verabreden)</span></label>${chipGruppe("zeiten", ZEITEN, entwurf.zeiten || [])}</div>
     <p class="fehler" id="f-fehler" role="alert" style="display:none"></p>
+    <p class="klein" data-speichern-abgewiesen role="status" hidden></p>
     <div class="aktionen">
       <button class="btn btn-ghost" id="zurueck">Zurück</button>
       <button class="btn btn-sun" id="fertig">${aendern ? "Speichern" : `Los, ${esc(kurzName(entwurf.hund) || "dein Hund")} wartet`}</button>
@@ -2613,6 +2700,9 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     // VOR dem Setzen merken: danach gibt es immer ein Profil, und jeder Erstnutzer
     // sähe sonst die Umzugs-Meldung.
     const hatteSchonEinProfil = !!S.profil;
+    // Stand vor dem Speichern: weist das Gerät den neuen ab, kommt genau dieser zurück, und das Formular bleibt mit allen Eingaben offen.
+    const vorherS = JSON.stringify(S);
+    const alteHundFotos = JSON.stringify((S.profil && S.profil.hundFotos) || []);
     S.profil = { hund: entwurf.hund, rasse: entwurf.rasse, alter: entwurf.alter, geburt: entwurf.geburt || null,
       groesse: entwurf.groesse, energie: entwurf.energie, spiel: entwurf.spiel || [],
       vertraeglich: entwurf.vertraeglich || [],
@@ -2628,7 +2718,8 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     const zielStadt = STAEDTE[stadtWahl] ? stadtWahl : STADT_STANDARD;
     const alteStadtName = stadtName();
     const gewechselt = hatteSchonEinProfil ? stadtWechseln(zielStadt) : (S.stadt = zielStadt, false);
-    sichern();
+    const fotoGeaendert = hatteSchonEinProfil && JSON.stringify(S.profil.hundFotos) !== alteHundFotos;
+    if (!speichernBestaetigt(vorherS, m, fotoGeaendert ? SPEICHERN_ABGEWIESEN_FOTO : SPEICHERN_ABGEWIESEN_PROFIL)) return;
     entwurfLoeschen();
     starteApp();
     // VORMERKEN statt sofort zeigen. Der Kommentar hier sagte „nach starteApp()",
@@ -3947,11 +4038,12 @@ function gassiSVG(selKey, eigene, beispiele) {
     // Übersichts-Zoom verschmelzen so wenige Punkte mit großen Lücken zu grauen
     // Klecksen, die aussehen wie Rauschen und nicht wie Wege (Felix, 30.08.).
     // Jetzt durchgezogen, dünner, in einer Brandfarbe statt in Grau.
-    return `<path d="${pfad(r)}" fill="none" stroke="#FFFFFF" style="stroke-width:calc(${s(own || sel ? 5.5 : 4.2)}px * var(--kz,1))" stroke-linecap="round" stroke-linejoin="round" opacity="${own || sel ? .9 : .7}"/>
-      <path d="${pfad(r)}" data-runde="${esc(r.key)}" fill="none" stroke="${own || sel ? "var(--sun-deep)" : lebendig.has(r.key) ? "var(--meadow-deep)" : "var(--sun-deep)"}"
+    // Die Linie selbst trägt den gesprochenen Satz der Runde (Vorgang 2026-12-06-0910): Mit VoiceOver wischt man über die Karte von Runde zu Runde.
+    return `<path d="${pfad(r)}" fill="none" stroke="#FFFFFF" style="stroke-width:calc(${s(own || sel ? 5.5 : 4.2)}px * var(--kz,1))" stroke-linecap="round" stroke-linejoin="round" opacity="${own || sel ? .9 : .7}" aria-hidden="true"/>
+      <path d="${pfad(r)}" data-runde="${esc(r.key)}" role="img" aria-label="${esc(rundeSprechText(r))}" fill="none" stroke="${own || sel ? "var(--sun-deep)" : lebendig.has(r.key) ? "var(--meadow-deep)" : "var(--sun-deep)"}"
         style="stroke-width:calc(${s(own || sel ? 3.2 : 2.4)}px * var(--kz,1))" stroke-linecap="round" stroke-linejoin="round"
         ${own ? `stroke-dasharray="${s(1.2)} ${s(2.6)}"` : vorschlag ? `stroke-dasharray="${s(5)} ${s(3.5)}" data-vorschlag="1"` : ""} opacity="${own ? .55 : vorschlag ? .75 : sel ? 1 : lebendig.has(r.key) ? .9 : .7}"/>
-      ${geschafft ? `<path d="${geschafft}" fill="none" stroke="var(--sun-deep)" style="stroke-width:calc(${s(3.6)}px * var(--kz,1))" stroke-linecap="round" stroke-linejoin="round" data-geschafft="1"/>` : ""}`;
+      ${geschafft ? `<path d="${geschafft}" fill="none" stroke="var(--sun-deep)" style="stroke-width:calc(${s(3.6)}px * var(--kz,1))" stroke-linecap="round" stroke-linejoin="round" data-geschafft="1" aria-hidden="true"/>` : ""}`;
   }).join("");
   // Wo fängt die Runde an? Die Karte zeigte sieben Linien und keinen Anfang -
   // wer die Stadt nicht kennt, stand mit dem Hund da und wusste nicht, wohin.
@@ -3982,7 +4074,7 @@ function gassiSVG(selKey, eigene, beispiele) {
     `<path d="${pfad(r)}" fill="none" stroke="transparent" stroke-linecap="round" stroke-linejoin="round" pointer-events="stroke" data-route-tap="${r.key}" aria-hidden="true" style="stroke-width:calc(${s(20)}px * var(--kz,1));cursor:pointer"><title>${esc(r.name)} wählen</title></path>`).join("");
   const punkte = beispiele.map((b) => {
     const [x, y] = gassiPunkt(b.route, b.minuten + jetztMin);
-    return `<g class="gassi-punkt" data-beispiel="${esc(b.hund)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(5)}" style="r:calc(${s(5)}px * var(--kz,1))" fill="var(--meadow-deep)" class="puls"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(2.6)}" fill="var(--meadow-deep)" stroke="var(--cream)" style="r:calc(${s(2.6)}px * var(--kz,1));stroke-width:calc(${s(.9)}px * var(--kz,1))"/></g>`;
+    return `<g class="gassi-punkt" data-beispiel="${esc(b.hund)}" aria-hidden="true"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(5)}" style="r:calc(${s(5)}px * var(--kz,1))" fill="var(--meadow-deep)" class="puls"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(2.6)}" fill="var(--meadow-deep)" stroke="var(--cream)" style="r:calc(${s(2.6)}px * var(--kz,1));stroke-width:calc(${s(.9)}px * var(--kz,1))"/></g>`;
   }).join("");
   // Der eigene Punkt trägt das Hundefoto, wenn es eines gibt - auf der Karte läuft
   // dann sichtbar EUER Hund, nicht ein anonymer Kreis.
@@ -3993,7 +4085,7 @@ function gassiSVG(selKey, eigene, beispiele) {
          <image href="${esc(foto)}" x="${(x - rr).toFixed(1)}" y="${(y - rr).toFixed(1)}" width="${rr * 2}" height="${rr * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#gassi-clip)"/>
          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rr}" fill="none" stroke="var(--sun-deep)" style="stroke-width:calc(${s(1.6)}px * var(--kz,1))"/>`
       : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(3)}" fill="var(--sun-deep)" stroke="var(--cream)" style="r:calc(${s(3)}px * var(--kz,1));stroke-width:calc(${s(1)}px * var(--kz,1))"/>`;
-    return `<g class="gassi-punkt" data-eigen="1"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(foto ? 7 : 6)}" style="r:calc(${s(foto ? 7 : 6)}px * var(--kz,1))" fill="var(--sun-deep)" class="puls"/>${kopf}</g>`; })() : "";
+    return `<g class="gassi-punkt" data-eigen="1" aria-hidden="true"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${s(foto ? 7 : 6)}" style="r:calc(${s(foto ? 7 : 6)}px * var(--kz,1))" fill="var(--sun-deep)" class="puls"/>${kopf}</g>`; })() : "";
   // Die RUNDEN beschriften. Bis zum 30.08. musste man jede antippen, um zu wissen,
   // welche sie ist - auf einer Karte mit sieben Linien ist das keine Karte, sondern
   // ein Suchspiel. Der Name steht an der Mitte der Geometrie, kurz gehalten (der
@@ -4007,7 +4099,7 @@ function gassiSVG(selKey, eigene, beispiele) {
     const kurz = r.name.replace(/-?(Runde|Schleife|Weg|Tour)$/i, "").trim() || r.name;
     const ist = !eigene && r.key === selKey;
     const nurVorschlag = ist && !explizitGewaehlt;
-    return `<text class="karte-runde"${ist ? ` data-gewaehlt="1"` : ""} data-runde-label="${esc(r.key)}" x="${x.toFixed(1)}" y="${(y - s(6.5)).toFixed(1)}"
+    return `<text class="karte-runde"${ist ? ` data-gewaehlt="1"` : ""} data-runde-label="${esc(r.key)}" aria-hidden="true" x="${x.toFixed(1)}" y="${(y - s(6.5)).toFixed(1)}"
       text-anchor="middle" fill="${ist ? "var(--ink)" : "var(--ink2)"}"
       style="font-weight:${ist ? 800 : 700};font-family:-apple-system,sans-serif;font-size:calc(0.75rem * var(--kpx,1));paint-order:stroke;stroke-width:calc(1.2px * var(--kpx,1))"
       stroke="var(--cream)" stroke-opacity=".6" stroke-linejoin="round">${esc(kurz)}${nurVorschlag ? " · Vorschlag" : ""}</text>`;
@@ -4071,18 +4163,20 @@ function gassiSVG(selKey, eigene, beispiele) {
     const cx = x, cy = y;
     // Volle Deckkraft: mit opacity .85 lag der gemessene Kontrast bei 3,87:1 und
     // damit unter WCAG AA (4,5:1 für kleine Schrift). Ohne Aufhellung sind es 4,9:1.
-    return `<text class="karte-ort" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" fill="var(--ink2)" stroke="var(--cream)" stroke-opacity=".6" stroke-linejoin="round" style="font-weight:600;font-family:-apple-system,sans-serif;font-size:calc(0.75rem * var(--kpx,1));letter-spacing:.06em;paint-order:stroke;stroke-width:calc(1px * var(--kpx,1))">${esc(t)}</text>`;
+    return `<text class="karte-ort" aria-hidden="true" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" fill="var(--ink2)" stroke="var(--cream)" stroke-opacity=".6" stroke-linejoin="round" style="font-weight:600;font-family:-apple-system,sans-serif;font-size:calc(0.75rem * var(--kpx,1));letter-spacing:.06em;paint-order:stroke;stroke-width:calc(1px * var(--kpx,1))">${esc(t)}</text>`;
   }).join("");
-  return `<svg id="gassi-svg" viewBox="${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}" style="display:block;width:100%" role="img"
+  // role="group" statt "img" (Vorgang 2026-12-06-0910): Ein Bild verschluckt alles darin, die Linien der Runden mit ihrem Satz
+  // und die Spieltreffs waren für VoiceOver nicht da. Hintergrund, Ortsnamen und Kurznamen an der Linie sind stumm (aria-hidden).
+  return `<svg id="gassi-svg" viewBox="${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}" style="display:block;width:100%" role="group"
       aria-label="Karte von ${esc(stadtName())} mit Gassirunden${beispiele.length ? `, ${beispiele.length} Beispiel-${beispiele.length === 1 ? "Hund" : "Hunde"} unterwegs` : ""}${eigene ? ", deine Runde läuft" : ""}">
-    <rect x="${vb.x.toFixed(1)}" y="${vb.y.toFixed(1)}" width="${vb.w.toFixed(1)}" height="${vb.h.toFixed(1)}" fill="var(--cream)"/>
-    <g fill="var(--sun-tint)" opacity=".75">${K.bebaut.map((d) => `<path d="${d}"/>`).join("")}</g>
-    <g fill="var(--meadow)" opacity=".7">${K.gruen.map((d) => `<path d="${d}"/>`).join("")}</g>
-    <g fill="var(--sky)" opacity=".5">${K.wasser.map((d) => `<path d="${d}"/>`).join("")}</g>
-    <g stroke="#FFFFFF" style="stroke-width:calc(${s(1.1)}px * var(--kz,1))" fill="none" stroke-linecap="round" opacity=".9">${K.strassen.map((d) => `<path d="${d}"/>`).join("")}</g>
+    <rect x="${vb.x.toFixed(1)}" y="${vb.y.toFixed(1)}" width="${vb.w.toFixed(1)}" height="${vb.h.toFixed(1)}" fill="var(--cream)" aria-hidden="true"/>
+    <g fill="var(--sun-tint)" opacity=".75" aria-hidden="true">${K.bebaut.map((d) => `<path d="${d}"/>`).join("")}</g>
+    <g fill="var(--meadow)" opacity=".7" aria-hidden="true">${K.gruen.map((d) => `<path d="${d}"/>`).join("")}</g>
+    <g fill="var(--sky)" opacity=".5" aria-hidden="true">${K.wasser.map((d) => `<path d="${d}"/>`).join("")}</g>
+    <g stroke="#FFFFFF" style="stroke-width:calc(${s(1.1)}px * var(--kz,1))" fill="none" stroke-linecap="round" opacity=".9" aria-hidden="true">${K.strassen.map((d) => `<path d="${d}"/>`).join("")}</g>
     <!-- Flüsse in der Wasserfarbe und dünner als die Runden (Fertig-Bild 14.11.2026, Simulator Passau und München): Mit 2,4 px in dunklem Violett und
          Deckkraft .95 wirkten Donau, Inn und Isar wie die eigentlichen Wege, die grünen Runden traten dahinter zurück. -->
-    <g stroke="var(--sky)" style="stroke-width:calc(${s(1.5)}px * var(--kz,1))" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".4">${K.fluesse.map((d) => `<path d="${d}"/>`).join("")}</g>
+    <g stroke="var(--sky)" style="stroke-width:calc(${s(1.5)}px * var(--kz,1))" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".4" aria-hidden="true">${K.fluesse.map((d) => `<path d="${d}"/>`).join("")}</g>
     ${routen}${start}${punkte}${eigener}${rundenLabels}${labels}${eigene ? "" : tapBahnen}${treffMarken}
   </svg>`;
 }
@@ -4126,6 +4220,16 @@ function gassiAbschluss(route, minuten) {
   o.addEventListener("click", (e) => { if (e.target === o) zu(); });
   escFalle(o, zu);
   o.querySelector("#ab-zu").focus();
+}
+
+// Gesprochene Beschriftung einer Runde (Vorgang 2026-12-06-0910, Roadmap „Runden mit VoiceOver und Großschrift“): ein Satz aus
+// Name, Länge und Dauer, gleich in Rundenliste, Karte und Rundendetail. Länge und Dauer wie die App sie zeigt (Komma, Minuten
+// aus den Daten); eine einfache Strecke sagt es. Sichtbar ändert sich nichts. Englisch über zwei Muster in sprache-en-5.js.
+function rundeSprechText(r) {
+  const km = String(r.km).replace(".", ",");
+  return r.art === "strecke"
+    ? `${r.name}, ${km} Kilometer einfache Strecke, etwa ${r.minuten} Minuten je Richtung`
+    : `${r.name}, ${km} Kilometer, etwa ${r.minuten} Minuten`;
 }
 
 // Eine Quelle für die Stand-Zeile - sie wird beim Rendern UND im 60-s-Ticker
@@ -4814,6 +4918,22 @@ function gassiLabelsKlemmen(svg) {
   });
 }
 
+// Dünne Städte ehrlich benennen (Vorgang 2026-12-05-0957, Felix' Roadmap-Punkt vom 05.12.2026): Hat eine Stadt der Liste weniger als
+// DUENN_UNTER Runden, steht über dem Stapel ein ruhiger Satz mit der echten Zahl, gezählt aus derselben Liste, die die Runden zeigt.
+// Nie in München (Runden aus MUENCHEN_ROUTEN, ein Zählfehler dort soll den Satz nicht erzeugen), nie bei null Runden (dann steht der
+// Leerzustand allein), nie ab drei. Kein Aufruf, kein „bald mehr“, keine Warnfarbe, nichts zum Wegklicken.
+// Der Name trägt bewusst nicht das Wort der Nachbarn-Schwelle: die Codesuche in schwelle-messen.mjs liest jede solche Zahl in www/.
+const DUENN_UNTER = 3;
+const DUENN_OHNE = "muenchen";
+function duennSatz(n) {
+  return n === 1 ? "Hier liegt bisher 1 Runde." : `Hier liegen bisher ${n} Runden.`;
+}
+function duennSatzHtml(n) {
+  if ((S.stadt || STADT_STANDARD) === DUENN_OHNE) return "";
+  if (!(n > 0 && n < DUENN_UNTER)) return "";
+  return `<p class="klein" data-duenn-satz="${n}" style="margin:0 0 9px">${esc(duennSatz(n))}</p>`;
+}
+
 function gassiSektion() {
   // Geprüfte Gassirunden gibt es bisher nur für München. In jeder anderen Stadt
   // sagt die App das - statt die Münchner Runden auf einer Münchner Karte zu
@@ -4889,6 +5009,8 @@ function gassiSektion() {
   if (S.gassiPlan && !S.gassi.route && !gassiAktiv() && !planUebernommen && gassiRoute(S.gassiPlan.route)) {
     S.gassi = { route: S.gassiPlan.route, seit: null }; planUebernommen = true; sichern();
   }
+  // Eine Runde vom Vortag oder seit über vier Stunden, die nie beendet wurde: statt der Auswahl steht sie mit Beenden und Verwerfen da.
+  const liegen = eigene ? null : gassiLiegengeblieben();
   const beispiele = HUNDE.length ? gassiBeispiele() : [];
   const tages = gassiTagesRunde(gassiPlanZeit);
   // Ohne eigene Wahl steht die Empfehlung des Tages oben - nicht stur Route 1.
@@ -5019,6 +5141,31 @@ function gassiSektion() {
       }
       if (echt) gassiAbschluss(jetzt.route, jetzt.minuten);
     };
+  } else if (liegen) {
+    // Laufende Runde übersteht den Neustart (Vorgang 2026-12-07-1047): eine Runde, die schon vor dem heutigen Tag
+    // ausgelaufen wäre, zählt nicht still. Beenden zählt sie wie den Verfall mit der üblichen Dauer der Runde, als
+    // geschätzt markiert und mit dem Ende zwei Stunden nach dem Start; Verwerfen zählt nichts. Beides räumt die Startzeit weg.
+    steuer.innerHTML = `<div data-gassi-liegen="${esc(liegen.route.key)}">
+      <p style="margin:0;font-size:0.875rem;font-weight:700">Nicht beendet: ${esc(liegen.route.name)}</p>
+      <p class="klein" style="margin:3px 0 0" data-gassi-liegen-satz>${liegen.vortag ? "Diese Runde lief schon an einem früheren Tag." : "Diese Runde läuft schon seit über vier Stunden."}</p>
+      <p class="klein" style="margin:3px 0 0">Beenden zählt sie mit ihrer üblichen Dauer als geschätzt, Verwerfen zählt nichts.</p>
+      <button class="btn btn-ghost" style="margin-top:11px;width:100%" id="gassi-liegen-ende">Runde beenden</button>
+      <button class="btn btn-ghost" style="margin-top:7px;width:100%" id="gassi-liegen-weg">Verwerfen</button></div>`;
+    const liegenFertig = (satz) => {
+      S.gassi = { route: S.gassi.route, seit: null }; sichern(); zeigeCommunity();
+      fokusNach("#gassi-los", satz);
+      statusBand(satz);
+      const band = document.querySelector(".status-band"); if (band) { band.removeAttribute("role"); band.setAttribute("aria-hidden", "true"); }
+    };
+    steuer.querySelector("#gassi-liegen-ende").onclick = () => {
+      const jetzt = gassiLiegengeblieben();
+      if (jetzt) {
+        S.gassiGesamt += 1;
+        gassiLogSchreiben(jetzt.route.key, jetzt.route.minuten, new Date(jetzt.t + GASSI_MAX_MIN * 60000).toISOString(), true);
+      }
+      liegenFertig("Runde gezählt, die Dauer ist geschätzt.");
+    };
+    steuer.querySelector("#gassi-liegen-weg").onclick = () => liegenFertig("Runde verworfen, sie zählt nicht mit.");
   } else {
     const woche = gassiWoche();
     const alleRunden = gassiRouten();
@@ -5048,12 +5195,14 @@ function gassiSektion() {
         <p class="klein" data-nachbarviertel-satz style="margin:0 0 6px">${esc(nachbarViertelSatz(nachbarn))}</p>
         <div role="group" aria-label="Runden in der Nähe" style="display:flex;flex-direction:column;align-items:stretch;gap:6px">` +
         nachbarn.naechste.map((x) => `<button type="button" class="chip" data-nachbar-runde="${esc(x.r.key)}" data-nachbar-viertel="${esc(x.r.viertel)}" style="margin:0;text-align:left;border-radius:16px">${esc(x.r.name)} · ${esc(x.r.viertel)}${esc(fmtKm(x.km))}</button>`).join("") +
-        `</div></div>` : "") + `
+        `</div></div>` : "") +
+      // Dünne Stadt (Vorgang 2026-12-05-0957): unter DUENN_UNTER Runden ein ruhiger Satz mit der Zahl, die die Liste zeigt.
+      duennSatzHtml(alleRunden.length) + `
       <div id="gassi-stapel"></div>` +
       (alleRunden.length > 1 ? `
       <details class="auf" data-liste style="margin-top:11px"><summary>Alle ${alleRunden.length} Runden als Liste</summary>
         <div data-chips="gassiroute" role="group" aria-label="Runde wählen" style="display:flex;flex-direction:column;align-items:stretch;gap:6px;margin:6px 0 4px">` +
-        alleRunden.map((r) => `<button class="chip ${r.key === selKey ? "chip-on" : ""}" data-route="${r.key}" aria-pressed="${r.key === selKey}" style="margin:0;text-align:left;border-radius:16px">${r.key === tages.route.key ? '<span aria-hidden="true">★ </span><span class="nurlesen">Heute empfohlen: </span>' : ""}${esc(r.name)} · ${String(r.km).replace(".", ",")} km${r.art === "strecke" ? " einfach" : ""}</button>`).join("") + `</div></details>` : "") + `
+        alleRunden.map((r) => `<button class="chip ${r.key === selKey ? "chip-on" : ""}" data-route="${r.key}" aria-pressed="${r.key === selKey}" aria-label="${r.key === tages.route.key ? "Heute empfohlen: " : ""}${esc(rundeSprechText(r))}" style="margin:0;text-align:left;border-radius:16px">${r.key === tages.route.key ? '<span aria-hidden="true">★ </span><span class="nurlesen">Heute empfohlen: </span>' : ""}${esc(r.name)} · ${String(r.km).replace(".", ",")} km${r.art === "strecke" ? " einfach" : ""}</button>`).join("") + `</div></details>` : "") + `
       ${/* Name und Tageszeit in eigenen Textstücken (22.11.2026): zusammen ging „Flaucher-Schleife vormittags“ auf Englisch am Wörterbuch vorbei. */ ""}
       ${S.gassiPlan && !gassiPlanZeit ? `<div class="grund" style="margin-top:9px"><b>Vorgemerkt:</b> ${esc((gassiRoute(S.gassiPlan.route) || {}).name || "")} <span>${esc(L(GASSI_ZEITEN, S.gassiPlan.zeit) || "")}</span>
         <button class="chip" id="gassi-plan-weg" style="margin-left:6px">Verwerfen</button></div>` : ""}
@@ -5108,7 +5257,7 @@ function gassiSektion() {
       (auswahl.satz ? `<p class="klein" data-zeit-satz style="margin:0 0 8px">${esc(auswahl.satz)}</p>` : "");
       const losText = "Jetzt losgehen";
       return kopf + `
-      <div class="stapel-karte" data-stapel-karte tabindex="-1" role="group" aria-label="${esc(r.name)}">
+      <div class="stapel-karte" data-stapel-karte data-runde-name="${esc(r.name)}" tabindex="-1" role="group" aria-label="${esc(rundeSprechText(r))}">
         ${istTages ? `<p class="caps" style="margin:0 0 3px">${gassiPlanZeit ? "empfohlen " + esc(L(GASSI_ZEITEN, gassiPlanZeit)) : "heute empfohlen"}</p>` : ""}
         <p class="disp" style="margin:0;font-size:1.1875rem">${esc(r.name)}</p>
         <div class="stapel-zahlen">
@@ -5120,6 +5269,7 @@ function gassiSektion() {
         <div class="stapel-merkmale">${r.merkmale.map((mm) => `<span class="chip" style="pointer-events:none;font-size:0.75rem;padding:4px 10px;min-height:0">${esc(L(GASSI_MERKMALE, mm))}</span>`).join("")}</div>
         ${istTages && tages.grund ? `<p style="margin:4px 0 0;font-size:0.8438rem"><b>Warum:</b> ${esc(tages.grund)}</p>` : ""}
         ${leinenzeitBlock(r)}
+        ${hundeverbotHinweisBlock(r)}
         ${(() => {
           // Fertig-Bild 14.11.2026: keine leeren Angaben. „Untergrund:“ stand bei 28 Runden ohne Wert da, und 60 Runden trugen als
           // Charakter nur „Zu dieser Runde ist in OpenStreetMap nichts Besonderes eingetragen.“ Gibt es nichts zu sagen, gibt es keinen Aufklapper.
@@ -5142,6 +5292,7 @@ function gassiSektion() {
         ${highlightsBlock(r)}
         ${ortSlot("runde", r.key, r.name, false)}
         ${rundenSlot(r)}
+        ${rundeMeldenBlock(r)}
       </div>
       ${gassiPlanZeit
         ? `<button class="btn btn-sun" style="width:100%;margin-top:11px" id="gassi-vormerken">Für ${esc(L(GASSI_ZEITEN, gassiPlanZeit))} vormerken</button>
@@ -6649,6 +6800,40 @@ function leineHerkunftBlock(r) {
     </ul>` : ""}
   </div>`;
 }
+// Ungeklärte Regel für Hunde (Vorgang 2026-12-05-1429, Roadmap „Ungeklärtes Hundeverbot in der App sagen“): Berührt eine Runde eine
+// Anlage, die data/hundeverbot-sperrliste.json als „ungeklärt“ führt, steht in ihrer Karte sichtbar (nicht im Aufklapper) ein ruhiger
+// Satz: kein Verbot, keine Erlaubnis, nur dass es nicht geklärt ist. Welche Runden das sind, rechnet scripts/hundeverbot-sperre.mjs aus
+// und schreibt es nach assets/hundeverbot-hinweis.js (window.HUNDEVERBOT_HINWEIS, nach Stadt und Kennung); die App erfindet nichts dazu.
+// Englisch über das Wörterbuch (www/sprache-en-5.js). Geprüft in „Runden-Stapel: Pfeil blättert …“ (jede betroffene Runde, DE und EN).
+const HUNDEVERBOT_UNGEKLAERT_SATZ = "Ob Hunde hier erlaubt sind, ist nicht geklärt, bitte die Schilder am Eingang beachten.";
+function hundeverbotUngeklaert(stadt, key) {
+  const d = (typeof window !== "undefined" && window.HUNDEVERBOT_HINWEIS) || {};
+  return (Array.isArray(d.runden) ? d.runden : []).find((x) => x && x.stadt === stadt && x.key === key) || null;
+}
+function hundeverbotHinweisBlock(r) {
+  if (!r || !hundeverbotUngeklaert(S.stadt, r.key)) return "";
+  const satz = EN && window.ROODLE_SPRACHE ? window.ROODLE_SPRACHE.uebersetze(HUNDEVERBOT_UNGEKLAERT_SATZ) : HUNDEVERBOT_UNGEKLAERT_SATZ;
+  return `<p data-hundeverbot-ungeklaert style="margin:4px 0 0;font-size:0.8438rem">${esc(satz)}</p>`;
+}
+// Fehler an einer Runde melden (Vorgang 2026-12-05-1655, Roadmap „Fehler an einer Runde melden“): die letzte Zeile jeder Rundenkarte
+// ist ein ruhiger Textlink, der einen Mail-Entwurf an SUPPORT_KONTAKT öffnet, wie „Feedback geben“ im Profil. Im Betreff stehen nur
+// Stadt und Rundenname (der Name, wie die Karte ihn zeigt), im Text nur ein leerer Rahmen; kein Standort, keine Koordinaten, keine
+// Version, kein Gerät. Die App sendet und speichert nichts, gesendet wird erst in der Mail-App. Die Adresse steht daneben als Text, weil
+// ein Mail-Link ohne eingerichtete Mail-App nichts öffnet. Englisch: Linktext über das Wörterbuch (www/sprache-en-5.js), Betreff und
+// Text hier. Geprüft in „Runden-Stapel: Pfeil blättert …“ über jede Runde jeder Stadt (scripts/runde-melden.mjs).
+const RUNDE_MELDEN_SATZ = "Stimmt hier etwas nicht?";
+const RUNDE_MELDEN_TEXT = "Was stimmt hier nicht? Zum Beispiel Hundeverbot, gesperrter Weg oder falsche Leinenangabe.";
+const RUNDE_MELDEN_TEXT_EN = "What is wrong here? For example a dog ban, a closed path or wrong leash information.";
+function rundeMeldenMailto(adresse, stadt, runde, en) {
+  const betreff = `${MARKE} ${en ? "walk" : "Runde"}: ${stadt}, ${runde}`;
+  const text = `${en ? RUNDE_MELDEN_TEXT_EN : RUNDE_MELDEN_TEXT}\n\n`;
+  return `mailto:${adresse}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(text)}`;
+}
+function rundeMeldenBlock(r) {
+  if (!r || !r.name || !SUPPORT_KONTAKT) return "";
+  const satz = EN && window.ROODLE_SPRACHE ? window.ROODLE_SPRACHE.uebersetze(RUNDE_MELDEN_SATZ) : RUNDE_MELDEN_SATZ;
+  return `<p class="klein" data-runde-melden style="margin:10px 0 0"><a href="${esc(rundeMeldenMailto(SUPPORT_KONTAKT, stadtName(), r.name, EN))}" data-runde-melden-link style="color:var(--ink)">${esc(satz)}</a> · <span data-runde-melden-adresse>${esc(SUPPORT_KONTAKT)}</span></p>`;
+}
 // Brut- und Setzzeit an Runden (Vorgang 2026-12-04-0000, Ziel 2, Schalter LEINENZEIT_HINWEIS oben). Eine Runde darf das optionale Feld
 // `leinenzeit` tragen: { von: "TT.MM", bis: "TT.MM", quelle: { titel, url }, geprueft: "JJJJ-MM-TT" }. Der Zeitraum gilt jedes Jahr gleich,
 // Anfangs- und Endtag zählen mit, ein Zeitraum über den Jahreswechsel (von nach bis) wird richtig gerechnet. Fehlt die Quelle (Titel und
@@ -7049,6 +7234,7 @@ function hundBlatt(h) {
       <label for="h-foto" class="datei-knopf">${w.hundFoto ? "Anderes Foto wählen" : "Foto auswählen"}</label>
       <div data-h-vorschau style="margin-top:6px">${w.hundFoto ? `<img src="${esc(w.hundFoto)}" alt="Foto von ${esc(w.hund)}" style="width:72px;height:72px;border-radius:14px;object-fit:cover">` : ""}</div></div>
     <p class="fehler" id="f-fehler" role="alert" style="display:none"></p>
+    <p class="klein" data-speichern-abgewiesen role="status" hidden></p>
     <div class="aktionen"><button type="button" class="btn btn-ghost" data-h-nein>Abbrechen</button><button type="button" class="btn btn-sun" data-h-ja>Speichern</button></div>
   </div></div>`);
   document.body.appendChild(o); dialogFokus(o);
@@ -7088,9 +7274,13 @@ function hundBlatt(h) {
     if (neu && 1 + liste.length >= HUNDE_GESAMT) { zu(); statusBand(`Mehr als ${HUNDE_GESAMT} Hunde gehen nicht.`); zeigeProfil(); return; }
     if (!neu && !liste.some((x) => x.id === h.id)) { zu(); statusBand("Diesen Hund gibt es auf diesem Gerät nicht mehr."); zeigeProfil(); return; }
     const daten = { hund: name, rasse, alter, hundGeschlecht: g, kastriert: ka, groesse: gr, energie: en, hundBio: eigenText(o.querySelector("#h-bio").value, 200), hundFoto: foto };
+    const vorherS = JSON.stringify(S);
     S.weitereHunde = neu ? [...liste, { id: hundId(), spiel: [], vertraeglich: [], spielFrei: "", ...daten }]
       : liste.map((x) => (x.id === h.id ? { ...x, ...daten } : x));
-    sichern(); zu(); zeigeProfil();
+    // Nimmt das Gerät den Hund nicht an, bleibt das Blatt mit allen Eingaben offen, und auf dem Gerät steht der alte Stand.
+    const fotoGeaendert = !neu && foto !== (w.hundFoto || null);
+    if (!speichernBestaetigt(vorherS, blatt, fotoGeaendert ? SPEICHERN_ABGEWIESEN_FOTO : SPEICHERN_ABGEWIESEN_PROFIL)) return;
+    zu(); zeigeProfil();
     fokusNach(weitereHunde().length ? "#hunde-karte [data-hund-erster]" : "#main", neu ? `${name} ist dazugekommen.` : `${name} ist gespeichert.`);
     statusBand(neu ? `${name} ist dazugekommen.` : `${name} ist gespeichert.`);
   };

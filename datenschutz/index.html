@@ -279,10 +279,12 @@
     „Konto löschen“ und entfernt Profil, Fotos, Wuffs, Matches, Nachrichten und alles andere aus dem
     Konto sofort. Auf Wunsch löscht
     die Seite dabei auch, was im Browser gespeichert ist.</li>
-    <li><b>Sicherungen:</b> Was du löschst, ist sofort aus der Datenbank entfernt. Sicherungen der Datenbank,
-    die vorher entstanden sind, können es noch enthalten, bis sie ersetzt werden. Sie liegen ebenfalls bei
-    Supabase, niemand sonst hat Zugriff, und wir greifen nur darauf zurück, um die Datenbank nach einem Ausfall
-    wiederherzustellen.</li>
+    <li data-loeschfrist><b>Sicherungen:</b> Was du löschst, ist sofort aus der Datenbank entfernt. Sicherungen der
+    Datenbank, die vorher entstanden sind, können es noch enthalten, bis sie ersetzt werden. Wir sichern die
+    Datenbank jede Nacht und bewahren die letzten 14 Sicherungen auf; jede neue ersetzt die älteste. Ein
+    gelöschtes Konto ist darum nach 14 weiteren Sicherungen aus allen verschwunden, in der Regel nach 14 Tagen,
+    länger nur, wenn in einer Nacht keine Sicherung gelingt. Niemand sonst hat Zugriff auf die Sicherungen, und
+    wir greifen nur darauf zurück, um die Datenbank nach einem Ausfall wiederherzustellen.</li>
   </ul>
 
   <h2 id="verzeichnis">13. Verzeichnis von Hundeschulen, Tierheimen und Tierärzten</h2>

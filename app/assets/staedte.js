@@ -682,7 +682,7 @@ window.STAEDTE = {
    51.2254,
    6.7763
   ],
-  "runden": 7
+  "runden": 6
  },
  "leipzig": {
   "name": "Leipzig",
@@ -1960,7 +1960,7 @@ window.STAEDTE = {
    49.4893,
    8.4673
   ],
-  "runden": 7
+  "runden": 5
  },
  "augsburg": {
   "name": "Augsburg",
@@ -2218,7 +2218,7 @@ window.STAEDTE = {
    49.0069,
    8.4034
   ],
-  "runden": 7
+  "runden": 6
  },
  "gelsenkirchen": {
   "name": "Gelsenkirchen",
@@ -2562,7 +2562,7 @@ window.STAEDTE = {
    54.3227,
    10.1356
   ],
-  "runden": 7
+  "runden": 6
  },
  "magdeburg": {
   "name": "Magdeburg",
@@ -2974,7 +2974,7 @@ window.STAEDTE = {
    49.9995,
    8.2736
   ],
-  "runden": 7
+  "runden": 6
  },
  "krefeld": {
   "name": "Krefeld",
@@ -3232,7 +3232,7 @@ window.STAEDTE = {
    50.9778,
    11.0287
   ],
-  "runden": 7
+  "runden": 6
  },
  "luebeck": {
   "name": "Lübeck",

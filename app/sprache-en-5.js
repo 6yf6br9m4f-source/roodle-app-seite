@@ -11,6 +11,13 @@
     "Leinenregel:": "Leash rule:",
     "Quelle belegt": "source confirmed",
     "Quelle unbekannt, bitte vor Ort auf Schilder achten": "source unknown, please check the signs on site",
+    // Ungeklärte Regel für Hunde an einer Anlage der Runde (05.12.2026, hundeverbotHinweisBlock in app.js)
+    "Ob Hunde hier erlaubt sind, ist nicht geklärt, bitte die Schilder am Eingang beachten.": "It is not clear whether dogs are allowed here, please follow the signs at the entrance.",
+    // Abgewiesenes Speichern auf dem Gerät (07.12.2026, SPEICHERN_ABGEWIESEN_PROFIL und _FOTO in app.js)
+    "Nicht gespeichert, dein Gerät nimmt die Änderung gerade nicht an. Dein bisheriges Profil ist unverändert.": "Not saved, your device is not accepting this change right now. Your previous profile is unchanged.",
+    "Nicht gespeichert, dein Gerät nimmt das Foto gerade nicht an. Dein bisheriges Hundefoto ist unverändert.": "Not saved, your device is not accepting this photo right now. Your previous dog photo is unchanged.",
+    // Fehler an einer Runde melden (05.12.2026, rundeMeldenBlock in app.js)
+    "Stimmt hier etwas nicht?": "Something wrong here?",
     // Eigene Tagesgrenze im Profil mit Konto (30.11.2026)
     "Vorschläge am Tag": "Suggestions per day",
     "Wie viele Hunde du unter Entdecken am Tag siehst. Die Wahl bleibt auf diesem Gerät.": "How many dogs you see under Discover each day. Your choice stays on this device.",
@@ -63,8 +70,13 @@
     "Entdecke Hunde mit Passung nach Größe, Energie und Spielweise.": "Discover dogs matched by size, energy and play style.",
     "Verabrede mit deinen Matches im Chat einen Spieltreff.": "Arrange a playdate with your matches in the chat.",
     "Zuerst wählst du deine Stadt, dann siehst du die Runden dort.": "First pick your city, then you’ll see its walks.",
+    // Ablauf nach dem Knopf (Tester, 07.12.2026, START_PROFIL_KNOPF): ohne Anmeldung mit dem Satz zum Konto, dazu die Schaltfläche zum Profil
+    "Zuerst wählst du deine Stadt, dann siehst du die Runden dort, ganz ohne Konto.": "First pick your city, then you’ll see its walks, no account needed.",
+    "Hundeprofil ansehen": "View dog profile",
     // Ausblick unter den Schritten (Tester, 02.12.2026, START_AUSBLICK): ohne Datum, nur mit der Bedingung
     "Passende Hunde und Spieltreffs kommen dazu, sobald Nachbarn in deiner Stadt dabei sind.": "Matching dogs and playdates join in once neighbors in your city are on board.",
+    // Ausblick einladend (Tester, 07.12.2026, START_AUSBLICK_EINLADEND): dieselbe Bedingung, beginnt mit den Nachbarn
+    "Mit Nachbarn aus deiner Stadt findest du hier auch Hunde, die zu deinem passen, und Spieltreffs.": "With neighbors from your city, you will also find dogs that suit yours and playdates here.",
     // Knopf des Willkommens (Tester, 24.11.2026)
     "Runden entdecken": "Explore walks",
     // Match-Fenster auf das Nötige (19.11.2026)
@@ -135,8 +147,22 @@
       "When roodle brings dogs together, the match score mainly uses size, energy, play style and compatibility. Breed, sex and photo never count.",
     // Restzahl im Kopf von Entdecken (03.12.2026): die Einzahl beim letzten Vorschlag, die Mehrzahl und der Titel stehen unter muster
     "noch 1 Wischer": "1 swipe left",
+    // Dünne Stadt in der Rundenliste (05.12.2026, duennSatz in app.js): die Einzahl hier, die Mehrzahl unter muster
+    "Hier liegt bisher 1 Runde.": "So far there is 1 walk here.",
+    // Runde vom Vortag, die nie beendet wurde (07.12.2026, gassiLiegengeblieben in app.js); der Name steht unter muster
+    "Diese Runde lief schon an einem früheren Tag.": "This walk was started on an earlier day.",
+    // Runde, die seit über vier Stunden läuft (07.12.2026, gassiZuLang in app.js)
+    "Diese Runde läuft schon seit über vier Stunden.": "This walk has been running for more than four hours.",
+    "Beenden zählt sie mit ihrer üblichen Dauer als geschätzt, Verwerfen zählt nichts.": "Ending counts it with its usual length as an estimate, discarding counts nothing.",
+    "Runde gezählt, die Dauer ist geschätzt.": "Walk counted, the length is estimated.",
+    "Runde verworfen, sie zählt nicht mit.": "Walk discarded, it does not count.",
   },
   muster: [
+    // Gesprochene Beschriftung jeder Runde in Rundenliste, Karte und Rundendetail (06.12.2026, rundeSprechText in app.js)
+    ["Heute empfohlen: {0}, {n0} Kilometer einfache Strecke, etwa {n1} Minuten je Richtung", "Recommended today: {0}, {n0} kilometers one way, about {n1} minutes each way"],
+    ["Heute empfohlen: {0}, {n0} Kilometer, etwa {n1} Minuten", "Recommended today: {0}, {n0} kilometers, about {n1} minutes"],
+    ["{0}, {n0} Kilometer einfache Strecke, etwa {n1} Minuten je Richtung", "{0}, {n0} kilometers one way, about {n1} minutes each way"],
+    ["{0}, {n0} Kilometer, etwa {n1} Minuten", "{0}, {n0} kilometers, about {n1} minutes"],
     ["{0} ist dazugekommen.", "{0} has been added."], ["{0} ist gespeichert.", "{0} is saved."], ["{0} ist entfernt.", "{0} has been removed."],
     // Fertig-Bild 14.11.2026, Autobau: Zahl der Runden neben jeder Stadt im Kurzstart, Ansage nach der Wahl, Überschrift bei höchstens vier Runden
     ["{n0} Runden", "{n0} walks"], ["{n0} Runde", "{n0} walk"],
@@ -166,6 +192,12 @@
     // Restzahl im Kopf von Entdecken und ihr Titel (03.12.2026); an der Tagesgrenze steht dort nichts
     ["noch {n0} Wischer", "{n0} swipes left"],
     ["{n0} von {n1} Wischern heute übrig", "{n0} of {n1} swipes left today"],
+    // Erklärung der Tagesgrenze in den Einstellungen mit Konto (05.12.2026), die Zahl aus TAGES_WISCHER
+    ["roodle zeigt dir höchstens {n0} Vorschläge am Tag, damit die Suche kurz bleibt und mehr Zeit für deinen Hund draußen bleibt.", "roodle shows you at most {n0} suggestions a day, so the search stays short and there is more time outside with your dog."],
+    // Dünne Stadt in der Rundenliste (05.12.2026)
+    ["Hier liegen bisher {n0} Runden.", "So far there are {n0} walks here."],
+    // Runde vom Vortag, die nie beendet wurde (07.12.2026)
+    ["Nicht beendet: {0}", "Not ended: {0}"],
   ],
   regeln: [],
 });
