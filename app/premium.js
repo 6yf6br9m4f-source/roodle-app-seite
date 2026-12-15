@@ -1,0 +1,624 @@
+/* roodle plus, ausgeschaltet zurückgeholt am 13.12.2026 (Roadmap roodle, Etappe 2, erste Karte; Vorgang 2026-12-13-1658).
+ *
+ * Die Seite zum Abo und der Weg zur Kauf-Brücke (ios/App/App/RoodleKauf.swift, StoreKit 2). Alles hängt am Schalter PREMIUM_SICHTBAR in
+ * app.js: Nur wenn er an ist, setzt das Profil die Karte „roodle plus“ ein (zeigeProfil), und nur von dort öffnet die Seite. Beim Laden tut
+ * diese Datei nichts außer window.ROODLE_PREMIUM anzulegen; die Brücke wird erst gerufen, wenn die Seite offen ist.
+ *
+ * Was die Seite zeigt (Apples Pflichtangaben für ein Abo): je Produkt Name, Preis und Zeitraum so, wie StoreKit sie liefert, den Satz zur
+ * automatischen Verlängerung, Links zu Apples Standard-Lizenzvertrag und zum Datenschutz, „Käufe wiederherstellen“ und „Abo verwalten“.
+ * Liefert StoreKit nichts (Browser, kein Netz), steht dort ein ehrlicher Satz und darunter der vorgesehene Preis aus EMPFEHLUNG, ausdrücklich
+ * nicht verbindlich (seit 13.12.2026, Vorgang 2026-12-13-1712); kaufen lässt sich dann nichts. Was plus enthält, steht hier, sobald ein Vorteil
+ * gebaut ist; bis dahin sagt die Seite, dass ein Abo an der App nichts ändert.
+ *
+ * plus nur auf Wort des Servers (seit 13.12.2026, Vorgang 2026-12-13-1725, dritte Karte der Etappe): Ob plus gilt, sagt allein hatPlus(),
+ * und hatPlus() sagt nur ja, wenn der Server (hat_plus() aus schema-008) für genau das angemeldete Konto ja gesagt hat. Die Antwort liegt nur
+ * im Arbeitsspeicher dieser Seite (server), nie im Speicher des Geräts; abgemeldet oder mit einem anderen Konto gilt sie nicht mehr. Ohne
+ * Verbindung gilt plus als nicht bestätigt, eine frühere Antwort gibt es dann nicht. Ein Kauf geht so: Die Brücke kauft mit der Kennung des
+ * Kontos (appAccountToken) und gibt die signierte Transaktion zurück, diese Datei meldet sie über backend.js an die Server-Funktion
+ * kauf-pruefen und fragt danach hat_plus(); erst wenn der Server bestätigt, beendet die Brücke den Kauf („abschliessen“). Wiederherstellen
+ * meldet jeden aktiven Kauf ebenso. Ohne Anmeldung bietet die Seite keinen Kauf an. Jeder künftige Vorteil fragt nur hatPlus().
+ * Seit 14.12.2026 (Vorgang 2026-12-14-0833): Scheitert die Meldung beim Kauf am Netz, meldet nachmelden() den gültigen Kauf dieses Kontos
+ * beim nächsten Start mit Anmeldung und beim Öffnen der Seite erneut, solange der Server zu plus nicht ja sagt.
+ * Seit 14.12.2026 (Vorgang 2026-12-14-1137): Ein wartender Kauf (Kaufanfrage) sagt auf der Seite, dass noch nichts freigeschaltet ist, ein
+ * Abbruch bleibt still, ein Fehlschlag nennt einen kurzen Satz mit „Nochmal versuchen“ (kaufHtml).
+ * Seit 14.12.2026 (Vorgang 2026-12-14-2324): „Käufe wiederherstellen“ nennt jedes Ergebnis mit einem eigenen Satz unter den Knöpfen
+ * (wiederHtml): plus gilt, kein Abo gefunden, Server nicht erreichbar, abgebrochen.
+ * Seit 15.12.2026 (Vorgang 2026-12-15-0346): Liefert Apple keine Produkte oder scheitert das Laden (auch nach PRODUKTE_FRIST_MS ohne
+ * Antwort), steht der ruhige Satz mit „Nochmal versuchen“ da, es gibt keinen Kaufknopf, und kaufVorgang kauft nur ein geladenes Produkt.
+ *
+ * Nie: ein ablaufender Zeitgeber, ein durchgestrichener Preis, Prozente als Lockmittel, Wörter, die zur Eile drängen. Eine Prüfung liest die
+ * Seite in beiden Sprachen und wird rot, sobald so etwas dasteht (scripts/plus-seite.mjs, in der Prüfung „Gelöschte Funktionen …“).
+ *
+ * Alles steckt in einer Funktion, damit kein Name mit app.js zusammenstößt; Namen aus app.js (MARKE, el, esc, …) werden erst beim Aufruf gelesen.
+ */
+(function () {
+  "use strict";
+  // Die zwei Produkte, gleich denen in ios/App/roodle-plus.storekit (die Prüfung hält beide gleich).
+  var PLUS_PRODUKTE = ["com.felixgrams.roodle.plus.monat", "com.felixgrams.roodle.plus.jahr"];
+  // Die festgelegten Preise (Felix, 13.12.2026), gezeigt nur, wenn StoreKit nichts liefert, und dann als vorgesehen, nicht verbindlich.
+  // Dieselben Beträge stehen in ios/App/roodle-plus.storekit und backend/PREMIUM.md; die Prüfung „Preise von plus gleich“ hält alle drei gleich.
+  var EMPFEHLUNG = { "com.felixgrams.roodle.plus.monat": "2,99 €", "com.felixgrams.roodle.plus.jahr": "24,99 €" };
+  // Apples Standard-Lizenzvertrag (in App Store Connect bleibt er gesetzt, siehe AGENTS.md); öffnet erst auf Tipp im Browser.
+  var NUTZUNG_URL = "https://apple.com/legal/internet-services/itunes/dev/stdeula/";
+  var ZEITRAUM_EINS = { tag: "pro Tag", woche: "pro Woche", monat: "pro Monat", jahr: "pro Jahr" };
+  var ZEITRAUM_VIELE = { tag: "Tage", woche: "Wochen", monat: "Monate", jahr: "Jahre" };
+
+  // produkteFall (Vorgang 2026-12-15-0346): laedt, geladen, leer oder fehler, siehe produkteHolen.
+  var stand = { produkte: null, produkteFall: "laedt", produkteLaeuft: null, laedt: false, beschaeftigt: false, wiederLaeuft: false };
+  // So lange wartet die Seite auf die Produkte von Apple; danach gilt das Laden als gescheitert (eine hängende Brücke hält die Seite nie fest).
+  var PRODUKTE_FRIST_MS = 15000;
+  var LEER_SATZ = "Preis und Zeitraum kommen aus dem App Store. Gerade lassen sie sich nicht laden, darum kannst du hier nichts kaufen.";
+  // Die Antwort des Servers, nur im Arbeitsspeicher. stand: ungeprueft, ja, nein, offline, fehler, abgemeldet.
+  var server = { konto: null, plus: false, stand: "ungeprueft" };
+  // Die letzte Antwort, die der Server wirklich gegeben hat (ja oder nein), nur im Arbeitsspeicher. Sie gilt für nichts außer dem Hinweis
+  // beim Konto löschen: Ist der Server dort stumm, erinnert der Dialog lieber einmal zu viel an ein Abo, das er zuletzt bestätigt hat.
+  var zuletzt = { konto: null, plus: false };
+
+  function an() { return typeof PREMIUM_SICHTBAR !== "undefined" && PREMIUM_SICHTBAR === true; }
+  // Der erste Vorteil, „Vorschläge ohne Tagesgrenze“ (Vorgang 2026-12-13-1729), steht nur auf Karte und Seite, wenn sein eigener Schalter
+  // PLUS_OHNE_TAGESGRENZE in app.js an ist. Ob er für jemanden gilt, entscheidet tagesGrenze() in app.js mit hatPlus() von hier.
+  function ohneGrenzeAn() { return an() && typeof PLUS_OHNE_TAGESGRENZE !== "undefined" && PLUS_OHNE_TAGESGRENZE === true; }
+  // Der zweite Vorteil, „weitere Hunde im Profil“ (Vorgang 2026-12-13-2342), steht nur auf Karte und Seite, wenn sein eigener Schalter
+  // PLUS_MEHRERE_HUNDE in app.js an ist. Ob er für jemanden gilt, entscheidet weitererHundErlaubt() in app.js mit hatPlus() von hier.
+  function hundeAn() { return an() && typeof PLUS_MEHRERE_HUNDE !== "undefined" && PLUS_MEHRERE_HUNDE === true; }
+  function hundeSatz() {
+    return hundeAn() ? "Mit " + MARKE + " plus legst du neben deinem ersten Hund weitere Hunde im Profil an. Hunde, die du schon angelegt hast, bleiben auch ohne plus." : "";
+  }
+  // Der dritte Vorteil, „eigene Gassirunden speichern“ (Vorgang 2026-12-14-0243), steht nur auf Karte und Seite, wenn sein eigener Schalter
+  // EIGENE_RUNDEN_SICHTBAR in app.js an ist. Ob er für jemanden gilt, entscheidet eigeneRundeSpeichernErlaubt() in app.js mit hatPlus() von hier.
+  function rundenAn() { return an() && typeof EIGENE_RUNDEN_SICHTBAR !== "undefined" && EIGENE_RUNDEN_SICHTBAR === true; }
+  function rundenSatz() {
+    return rundenAn() ? "Mit " + MARKE + " plus speicherst du eigene Gassirunden in deinem Konto, nur Name und Strecke. Runden, die du schon gespeichert hast, kannst du auch ohne plus ansehen und löschen." : "";
+  }
+  var KARTE_RUNDEN_DAZU = " Dazu speicherst du eigene Gassirunden in deinem Konto.";
+  // Die Tabelle der Vorteile (Vorgang 2026-12-14-0420). Jeder Vorteil trägt seinen Schalter (an) und ob er Nachbarn braucht. Auf der Seite
+  // steht nur, was eingeschaltet ist; ein Vorteil, der Nachbarn braucht, sagt bei geschlossener oder unbekannter Stadt, dass er erst dann wirkt.
+  // Ein neuer Vorteil trägt sich hier mit einer Zeile ein und bekommt seinen Satz in inhaltSatz und karteSatz.
+  var VORTEILE = [
+    { schluessel: "grenze", titel: "Vorschläge ohne Tagesgrenze", an: ohneGrenzeAn, nachbarn: true },
+    { schluessel: "hunde", titel: "Weitere Hunde im Profil", an: hundeAn, nachbarn: false },
+    { schluessel: "runden", titel: "Eigene Gassirunden speichern", an: rundenAn, nachbarn: false },
+  ];
+  function vorteileAn() { return VORTEILE.filter(function (v) { return v.an() === true; }); }
+  function inhaltSatz() {
+    if (!vorteileAn().length) return MARKE + " plus ist vorbereitet. Welche Vorteile dazugehören, steht hier, sobald sie gebaut sind. Bis dahin ändert ein Abo an der App nichts.";
+    if (ohneGrenzeAn()) return MARKE + " plus hebt die Tagesgrenze unter Entdecken auf: Du siehst alle Hunde deiner Stadt, die " + MARKE + " dir zeigen kann, und keinen doppelt. Wählst du im Profil eine kleinere Zahl, gilt deine Wahl.";
+    if (hundeAn()) return hundeSatz();
+    return rundenSatz();
+  }
+  function karteSatz() {
+    var dazu = rundenAn() ? KARTE_RUNDEN_DAZU : "";
+    if (ohneGrenzeAn() && hundeAn()) return "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken, und du legst weitere Hunde im Profil an." + dazu;
+    if (ohneGrenzeAn()) return "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken." + dazu;
+    if (hundeAn()) return "Ein Abo über den App Store. Mit ihm legst du weitere Hunde im Profil an." + dazu;
+    if (rundenAn()) return "Ein Abo über den App Store. Mit ihm speicherst du eigene Gassirunden in deinem Konto.";
+    return "Ein Abo über den App Store, vorbereitet und noch ohne eigene Vorteile.";
+  }
+
+  // Die Brücke zu Apple, nur mit Schalter. Im Browser gibt es sie nicht, dann null.
+  function bruecke() {
+    if (!an()) return null;
+    var C = window.Capacitor;
+    if (!C) return null;
+    return (C.Plugins && C.Plugins.RoodleKauf) || (typeof C.isNativePlatform === "function" && C.isNativePlatform() && typeof C.registerPlugin === "function" ? window.Capacitor.registerPlugin("RoodleKauf") : null) || null;
+  }
+
+  // Das angemeldete Konto (www/konto.js mit www/backend.js), oder null. In Version 1.0 sind beide nicht geladen.
+  function konto() {
+    var K = window.ROODLE_KONTO, api = K && K.api;
+    if (!api || typeof api.angemeldet !== "function" || !api.angemeldet() || typeof api.hatPlus !== "function" || typeof api.kaufPruefen !== "function") return null;
+    var n = api.nutzer();
+    return n && n.id ? { api: api, id: n.id } : null;
+  }
+
+  function merken(id, plus, wie) { server = { konto: id, plus: plus === true, stand: wie }; }
+  function fehlerArt(e) { return e && e.art === "offline" ? "offline" : "fehler"; }
+
+  // Die eine Stelle, an der gefragt wird, ob plus gilt: nur die Antwort des Servers für genau dieses Konto.
+  function hatPlus() {
+    var k = konto();
+    if (!k) { if (server.konto !== null) merken(null, false, "abgemeldet"); return false; }
+    if (server.konto !== k.id) { merken(null, false, "ungeprueft"); return false; }
+    return server.plus === true;
+  }
+
+  // Fragt hat_plus() und merkt die Antwort. Liefert den Stand.
+  function serverFragen() {
+    var k = konto();
+    if (!k) { merken(null, false, "abgemeldet"); return Promise.resolve("abgemeldet"); }
+    return Promise.resolve()
+      .then(function () { return k.api.hatPlus(); })
+      .then(function (ja) { merken(k.id, ja === true, ja === true ? "ja" : "nein"); zuletzt = { konto: k.id, plus: ja === true }; }, function (e) { merken(k.id, false, fehlerArt(e)); })
+      .then(function () { return server.stand; });
+  }
+
+  // ---------- Stand der Stadt vor dem Kaufknopf (Vorgang 2026-12-14-0420, Roadmap roodle „Vom Autoflow ergänzt“) ----------
+  // Ob in der Stadt schon Nachbarn zu sehen sind, sagt nur der Server (stadt_offen, dieselbe Frage wie Entdecken). Die Antwort liegt nur im
+  // Arbeitsspeicher, je Konto und Stadt; jedes Öffnen der Seite fragt neu. Drei Stände: offen (der Server sagt ja), zu (er sagt nein) und
+  // unbekannt (nicht angemeldet, keine Verbindung, Fehler, noch keine Antwort). Unbekannt gilt nie als offen. Die Stadt ist die aus dem Profil
+  // (S.stadt), sonst die Startstadt. Die App rechnet keine Schwelle und nennt keine Zahl.
+  var stadt = { konto: null, schluessel: null, wert: "unbekannt" };
+  function stadtSchluessel() {
+    if (typeof S !== "undefined" && S && typeof S.stadt === "string" && S.stadt) return S.stadt;
+    return typeof STARTSTADT === "string" && STARTSTADT ? STARTSTADT : "muenchen";
+  }
+  function stadtNameVon(key) {
+    try { var d = typeof stadtDaten === "function" ? stadtDaten(key) : null; return d && typeof d.name === "string" ? d.name : ""; } catch (e) { return ""; }
+  }
+  function stadtWert() {
+    var k = konto();
+    if (!k || stadt.konto !== k.id || stadt.schluessel !== stadtSchluessel()) return "unbekannt";
+    return stadt.wert === "offen" || stadt.wert === "zu" ? stadt.wert : "unbekannt";
+  }
+  function stadtFragen() {
+    var k = konto(), key = stadtSchluessel();
+    if (!k || typeof k.api.stadtOffen !== "function") { stadt = { konto: null, schluessel: null, wert: "unbekannt" }; return Promise.resolve("unbekannt"); }
+    return Promise.resolve()
+      .then(function () { return k.api.stadtOffen(key); })
+      .then(function (ja) { return ja === true ? "offen" : ja === false ? "zu" : "unbekannt"; }, function () { return "unbekannt"; })
+      .then(function (w) { stadt = { konto: k.id, schluessel: key, wert: w }; return w; });
+  }
+  function stadtSatz(w) {
+    if (w === "offen") return "";
+    if (w === "zu") {
+      var name = stadtNameVon(stadtSchluessel());
+      return name ? "In " + name + " sind noch keine Nachbarn zu sehen. Sie erscheinen, sobald genug Hunde in deiner Stadt dabei sind."
+        : "In deiner Stadt sind noch keine Nachbarn zu sehen. Sie erscheinen, sobald genug Hunde dabei sind.";
+    }
+    return "Ob in deiner Stadt schon Nachbarn zu sehen sind, wissen wir gerade nicht.";
+  }
+  var WIRKT_SPAETER = ": wirkt, sobald Nachbarn zu sehen sind.";
+  var KAUF_SPAETER_SATZ = "Kaufen geht, sobald deine Stadt offen ist.";
+  // Das Kaufverbot bis zur Öffnung (Empfehlung, Felix entscheidet): nur mit PLUS_KAUF_ERST_BEI_OFFENER_STADT in app.js. Dann gibt es den Kaufknopf
+  // nur bei offener Stadt; „Käufe wiederherstellen“ und „Abo verwalten“ bleiben in jedem Stand.
+  function kaufVerbotAn() { return an() && typeof PLUS_KAUF_ERST_BEI_OFFENER_STADT !== "undefined" && PLUS_KAUF_ERST_BEI_OFFENER_STADT === true; }
+  function kaufGesperrt() { return kaufVerbotAn() && stadtWert() !== "offen"; }
+  function standHtml() {
+    var w = stadtWert(), satz = stadtSatz(w), h = "";
+    if (satz) h += '<p class="klein" data-plus-stadt-satz role="status" style="margin:0 0 10px">' + esc(satz) + "</p>";
+    if (w !== "offen") vorteileAn().forEach(function (v) {
+      if (v.nachbarn) h += '<p class="klein" data-plus-wirkt="' + esc(v.schluessel) + '" style="margin:0 0 10px">' + esc(v.titel + WIRKT_SPAETER) + "</p>";
+    });
+    if (kaufGesperrt()) h += '<p class="klein" data-plus-kauf-spaeter style="margin:0 0 10px">' + esc(KAUF_SPAETER_SATZ) + "</p>";
+    return '<div data-plus-stadt="' + w + '">' + h + "</div>";
+  }
+
+  // Meldet signierte Transaktionen nacheinander an kauf-pruefen und fragt danach hat_plus(). Liefert { ergebnisse, stand }; ergebnisse
+  // sind die Wörter des Servers (bestaetigt, abgelehnt, abgelaufen, erstattet) oder offline und fehler.
+  function melden(jwsListe) {
+    var k = konto();
+    if (!k) { merken(null, false, "abgemeldet"); return Promise.resolve({ ergebnisse: [], stand: "abgemeldet" }); }
+    var ergebnisse = [];
+    return jwsListe.reduce(function (p, jws) {
+      return p.then(function () { return k.api.kaufPruefen(jws); }).then(function (e) { ergebnisse.push(e); }, function (e) { ergebnisse.push(fehlerArt(e)); });
+    }, Promise.resolve()).then(function () {
+      var gestoert = ergebnisse.filter(function (e) { return e === "offline" || e === "fehler"; })[0];
+      // Ohne Verbindung gilt plus als nicht bestätigt, auch wenn der Server früher ja gesagt hat.
+      if (gestoert) { merken(k.id, false, gestoert); return { ergebnisse: ergebnisse, stand: gestoert }; }
+      return serverFragen().then(function (s) { return { ergebnisse: ergebnisse, stand: s }; });
+    });
+  }
+
+  function nichtAktivSatz(e) {
+    if (e === "offline") return "Der Server ist gerade nicht erreichbar, darum ist der Kauf noch nicht bestätigt. Tippe später auf „Käufe wiederherstellen“.";
+    if (e === "fehler") return "Der Server konnte den Kauf gerade nicht prüfen. Tippe später auf „Käufe wiederherstellen“.";
+    if (e === "abgelaufen") return "Das Abo ist abgelaufen. " + MARKE + " plus ist nicht aktiv.";
+    if (e === "erstattet") return "Der Kauf wurde erstattet. " + MARKE + " plus ist nicht aktiv.";
+    return "Der Kauf ließ sich nicht bestätigen. " + MARKE + " plus ist nicht aktiv.";
+  }
+  var ANMELDEN_SATZ = "Zum Abonnieren melde dich zuerst an. Der Server prüft deinen Kauf dann bei Apple und ordnet ihn deinem Konto zu.";
+  var ANMELDEN_WIEDER = "Zum Wiederherstellen melde dich zuerst an.";
+
+  function zeitraumText(p) {
+    var anzahl = Number(p.anzahl) || 0;
+    if (!ZEITRAUM_EINS[p.einheit] || anzahl < 1) return "";
+    return anzahl === 1 ? ZEITRAUM_EINS[p.einheit] : "alle " + anzahl + " " + ZEITRAUM_VIELE[p.einheit];
+  }
+
+  // Nur, was StoreKit vollständig liefert: bekannte Kennung, Preis als Text, Zeitraum. Reihenfolge wie PLUS_PRODUKTE.
+  function gueltig(liste) {
+    if (!Array.isArray(liste)) return [];
+    return PLUS_PRODUKTE.map(function (id) { return liste.find(function (p) { return p && p.id === id; }); })
+      .filter(function (p) { return p && typeof p.preis === "string" && p.preis.trim() && zeitraumText(p); });
+  }
+
+  function produktHtml(p) {
+    var knopf = konto() && !kaufGesperrt() ? '<button type="button" class="btn btn-sun" data-plus-kaufen="' + esc(p.id) + '"' + (hatPlus() ? " disabled" : "") + ">Abonnieren</button>" : "";
+    return '<div class="zeile" data-plus-produkt="' + esc(p.id) + '" style="align-items:center;gap:10px">'
+      + '<div class="t"><b data-plus-name>' + esc(p.titel || (MARKE + " plus")) + "</b>"
+      + '<span><span data-plus-preis>' + esc(p.preis) + '</span> <span data-plus-zeitraum>' + esc(zeitraumText(p)) + "</span></span></div>"
+      + knopf + "</div>";
+  }
+
+  // ---------- plus-Seite ohne Produkte von Apple (Vorgang 2026-12-15-0346, Roadmap roodle „Vom Autoflow ergänzt“) ----------
+  // Vier Fälle beim Laden der Produkte: laedt (noch keine Antwort), geladen (mindestens ein bekanntes Produkt mit Preis und Zeitraum), leer (die
+  // Brücke antwortet, aber ohne brauchbares Produkt) und fehler (die Brücke wirft, antwortet nicht innerhalb von PRODUKTE_FRIST_MS oder fehlt
+  // ganz, etwa im Browser). Leer und Fehler zeigen denselben ruhigen Satz und „Nochmal versuchen“, das nur die Produkte neu lädt; einen
+  // Kaufknopf gibt es dann nicht, und auch der Kaufweg selbst kauft nur ein geladenes Produkt (kaufVorgang). „Käufe wiederherstellen“, „Abo
+  // verwalten“ und die Pflichtangaben stehen in jedem Fall.
+  function produkteFall() {
+    if (stand.produkte === null) return "laedt";
+    if (gueltig(stand.produkte).length) return "geladen";
+    return stand.produkteFall === "fehler" ? "fehler" : "leer";
+  }
+  function produktGeladen(id) { return gueltig(stand.produkte).some(function (p) { return p.id === id; }); }
+  // Holt die Produkte von der Brücke, mit Frist. Liefert den Fall.
+  function produkteHolen() {
+    var k = bruecke();
+    stand.produkte = null; stand.produkteFall = "laedt";
+    if (!k || typeof k.produkte !== "function") { stand.produkte = []; stand.produkteFall = "fehler"; return Promise.resolve("fehler"); }
+    var uhr = null;
+    var frist = new Promise(function (_, nein) {
+      if (typeof setTimeout === "function") uhr = setTimeout(function () { nein(new Error("frist")); }, PRODUKTE_FRIST_MS);
+    });
+    return Promise.race([Promise.resolve().then(function () { return k.produkte({ ids: PLUS_PRODUKTE.slice() }); }), frist])
+      .then(function (a) {
+        var liste = a && Array.isArray(a.produkte) ? a.produkte : [];
+        stand.produkte = liste; stand.produkteFall = gueltig(liste).length ? "geladen" : "leer";
+      }, function () { stand.produkte = []; stand.produkteFall = "fehler"; })
+      .then(function () { if (uhr !== null && typeof clearTimeout === "function") clearTimeout(uhr); return produkteFall(); });
+  }
+  // „Nochmal versuchen“: nur die Produkte neu laden, ein zweiter Tipp während des Ladens hängt sich an denselben Versuch.
+  function produkteNeu() {
+    if (stand.produkteLaeuft) return stand.produkteLaeuft;
+    stand.produkteLaeuft = produkteHolen().then(function (w) { stand.produkteLaeuft = null; return w; });
+    return stand.produkteLaeuft;
+  }
+
+  function produkteHtml() {
+    var fall = produkteFall();
+    if (fall === "laedt") return '<p class="klein" data-plus-laedt style="margin:0">Preise werden aus dem App Store geladen.</p>';
+    if (fall !== "geladen") return '<p class="klein" data-plus-leer role="status" style="margin:0">' + esc(LEER_SATZ) + "</p>"
+      + '<p class="klein" data-plus-empfehlung style="margin:6px 0 0">Vorgesehen sind ' + esc(EMPFEHLUNG["com.felixgrams.roodle.plus.monat"]) + " pro Monat und "
+      + esc(EMPFEHLUNG["com.felixgrams.roodle.plus.jahr"]) + " pro Jahr. Verbindlich ist der Preis im App Store.</p>"
+      + '<button type="button" class="chip" data-plus-produkte-nochmal style="min-height:44px;margin:8px 0 0">Nochmal versuchen</button>';
+    return gueltig(stand.produkte).map(produktHtml).join("") + (konto() ? "" : '<p class="klein" data-plus-anmelden style="margin:8px 0 0">' + esc(ANMELDEN_SATZ) + "</p>");
+  }
+
+  // Was der Server zuletzt sagte, wenn er nicht erreichbar war. Ruhig, ohne Zahl, mit einem Knopf, der noch einmal fragt.
+  function serverHtml() {
+    if (!konto() || (server.stand !== "offline" && server.stand !== "fehler")) return "";
+    var satz = server.stand === "offline" ? "Der Server ist gerade nicht erreichbar. " + MARKE + " plus gilt erst, wenn er deinen Kauf bestätigt hat."
+      : "Der Server konnte gerade nicht antworten. " + MARKE + " plus gilt erst, wenn er deinen Kauf bestätigt hat.";
+    return '<p class="klein" data-plus-server role="status" style="margin:0 0 10px">' + esc(satz) + "</p>"
+      + '<button type="button" class="chip" data-plus-pruefen style="min-height:44px;margin:0 0 10px">Nochmal prüfen</button>';
+  }
+
+  function seiteHtml() {
+    return '<div class="ovl" data-plus-seite><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(MARKE) + ' plus">'
+      + '<p class="disp" style="font-size:1.1875rem;margin:0 0 6px"><span style="text-transform:none">' + esc(MARKE) + "</span> plus</p>"
+      + '<p class="klein" data-plus-inhalt' + (vorteileAn().length ? " data-plus-vorteil" : "") + (!ohneGrenzeAn() && hundeAn() ? " data-plus-hunde" : "") + (!ohneGrenzeAn() && !hundeAn() && rundenAn() ? " data-plus-runden" : "") + ' style="margin:0 0 10px">' + esc(inhaltSatz()) + "</p>"
+      // Mit beiden Vorteilen steht der zu den Hunden als eigener Satz unter dem zur Tagesgrenze.
+      + (ohneGrenzeAn() && hundeAn() ? '<p class="klein" data-plus-hunde style="margin:0 0 10px">' + esc(hundeSatz()) + "</p>" : "")
+      // Der Satz zu den eigenen Runden steht als eigener Satz da, sobald ein anderer Vorteil den ersten Absatz trägt.
+      + ((ohneGrenzeAn() || hundeAn()) && rundenAn() ? '<p class="klein" data-plus-runden style="margin:0 0 10px">' + esc(rundenSatz()) + "</p>" : "")
+      + (hatPlus() ? '<p data-plus-aktiv style="margin:0 0 10px"><b>' + esc(MARKE) + " plus ist aktiv.</b></p>" : "")
+      + serverHtml()
+      // Ein wartender oder gescheiterter Kauf steht über allem, was gekauft werden kann; ein wartender sieht nie aus wie ein gekaufter.
+      + kaufHtml()
+      // Der Stand der Stadt steht direkt über den Kaufknöpfen, nie darunter und nie eingeklappt.
+      + standHtml()
+      + '<div data-plus-produkte data-plus-produkte-fall="' + produkteFall() + '">' + produkteHtml() + "</div>"
+      + '<p class="klein" data-plus-verlaengerung style="margin:12px 0 0">Das Abo verlängert sich automatisch um denselben Zeitraum zum angezeigten Preis, wenn du es nicht spätestens 24 Stunden vor Ende des Zeitraums kündigst. Bezahlt wird über dein Apple-Konto. Kündigen kannst du in den Einstellungen deines Apple-Kontos oder hier über „Abo verwalten“.</p>'
+      + '<p class="klein" style="margin:8px 0 0"><a href="' + esc(NUTZUNG_URL) + '" target="_blank" rel="noopener" data-plus-nutzung>Nutzungsbedingungen (Apples Standard-Lizenzvertrag)</a> · '
+      + (DATENSCHUTZ_URL ? '<a href="' + esc(DATENSCHUTZ_URL) + '" target="_blank" rel="noopener" data-plus-datenschutz>Datenschutz</a>' : '<span data-plus-datenschutz>Datenschutz</span>') + "</p>"
+      + '<div class="aktionen">'
+      + '<button type="button" class="btn btn-ghost" data-plus-wiederherstellen>Käufe wiederherstellen</button>'
+      + '<button type="button" class="btn btn-ghost" data-plus-verwalten>Abo verwalten</button>'
+      + '<button type="button" class="btn btn-ghost" data-plus-zu>Schließen</button>'
+      + "</div>"
+      // Das Ergebnis von „Käufe wiederherstellen“ steht direkt unter den Knöpfen (wiederHtml).
+      + wiederHtml()
+      + "</div></div>";
+  }
+
+  var offen = null;
+  function zeichnen() {
+    if (!offen) return;
+    var neu = el(seiteHtml());
+    // Nur der Inhalt wechselt, das Blatt bleibt (Fokus und Lage).
+    offen.querySelector(".sheet").innerHTML = neu.querySelector(".sheet").innerHTML;
+    verdrahten();
+  }
+
+  function ohneBruecke() { statusBand("Das geht nur in der App auf dem iPhone."); }
+
+  // Lädt Preise (nur mit Brücke), fragt hat_plus() (nur angemeldet) und den Stand der Stadt, dann zeichnet es neu. Liefert ein Promise.
+  function laden() {
+    if (stand.laedt) return stand.laedt;
+    stand.laedt = Promise.resolve()
+      .then(produkteNeu)
+      // Sagt der Server nicht ja, meldet die Seite einen gültigen, unbestätigten Kauf dieses Kontos erneut (nachmelden).
+      .then(function () { return Promise.all([konto() ? serverFragen().then(function (s) { return s === "ja" ? s : nachmelden(s); }) : null, stadtFragen()]); })
+      .catch(function () { /* die Seite bleibt mit dem, was sie hat */ })
+      .then(function () { stand.laedt = false; zeichnen(); });
+    return stand.laedt;
+  }
+
+  // ---------- Wartender, abgebrochener und gescheiterter Kauf (Vorgang 2026-12-14-1137, Roadmap roodle „Vom Autoflow ergänzt“) ----------
+  // Apple antwortet auf einen Kauf mit gekauft, wartend (etwa eine Kaufanfrage in der Familienfreigabe), abgebrochen oder gescheitert. Nur
+  // „gekauft“ geht an den Server; plus gilt weiter allein auf sein Ja (hatPlus). Wartend: Die Seite sagt, dass noch nichts freigeschaltet ist,
+  // der Kaufknopf bleibt. Abgebrochen: still zurück zum Angebot, kein Fehler, kein Hinweis. Gescheitert (auch eine Ablehnung der Brücke oder
+  // ein unbekanntes Ergebnis): ein kurzer Satz ohne Einzelheiten von Apple und „Nochmal versuchen“. Der Stand liegt nur im Arbeitsspeicher, je
+  // Konto, und gilt nicht mehr, sobald der Server plus bestätigt.
+  // Als Funktionen, weil MARKE aus app.js erst nach dieser Datei geladen wird.
+  function wartendSatz() { return "Deine Kaufanfrage wartet noch auf eine Bestätigung, etwa durch die Familienfreigabe. " + MARKE + " plus ist noch nicht freigeschaltet, das geschieht erst, wenn der Kauf bestätigt ist und der Server ihn geprüft hat."; }
+  function gescheitertSatz() { return "Der Kauf hat nicht geklappt. " + MARKE + " plus ist nicht freigeschaltet. Du kannst es noch einmal versuchen."; }
+  var kaufStand = { konto: null, art: null, produkt: null };
+  function kaufMerken(art, id) { var c = konto(); kaufStand = { konto: c && art ? c.id : null, art: art || null, produkt: art ? id || null : null }; }
+  // Der gezeigte Stand: wartend, gescheitert oder null. Mit plus vom Server und für ein anderes Konto gilt er nicht.
+  function kaufArt() {
+    var c = konto();
+    if (!c || kaufStand.konto !== c.id || hatPlus()) return null;
+    return kaufStand.art === "wartend" || kaufStand.art === "gescheitert" ? kaufStand.art : null;
+  }
+  // Ordnet die Antwort der Brücke einem der vier Fälle zu. Alles, was nicht eindeutig gekauft, wartend oder abgebrochen ist, gilt als gescheitert.
+  function ergebnisArt(a) {
+    var e = a && a.ergebnis;
+    if (e === "gekauft" && typeof a.jws === "string" && a.jws) return "gekauft";
+    if (e === "ausstehend" || e === "wartend") return "wartend";
+    if (e === "abgebrochen") return "abgebrochen";
+    return "gescheitert";
+  }
+  function kaufHtml() {
+    var art = kaufArt();
+    if (art === "wartend") return '<p class="klein" data-plus-kauf="wartend" role="status" style="margin:0 0 10px">' + esc(wartendSatz()) + "</p>";
+    if (art === "gescheitert") return '<p class="klein" data-plus-kauf="gescheitert" role="status" style="margin:0 0 10px">' + esc(gescheitertSatz()) + "</p>"
+      + '<button type="button" class="chip" data-plus-nochmal="' + esc(kaufStand.produkt || PLUS_PRODUKTE[0]) + '" style="min-height:44px;margin:0 0 10px">Nochmal versuchen</button>';
+    return "";
+  }
+
+  // Ein Kauf: mit der Kennung des Kontos kaufen, dem Server melden, erst nach seiner Bestätigung abschließen.
+  function kaufVorgang(k, id) {
+    var c = konto();
+    if (!c) { statusBand(ANMELDEN_SATZ); return Promise.resolve(); }
+    if (kaufGesperrt()) { statusBand(KAUF_SPAETER_SATZ); return Promise.resolve(); }
+    // Ohne geladenes Produkt kein Kauf ins Leere, auch nicht über einen direkten Aufruf (Vorgang 2026-12-15-0346).
+    if (!produktGeladen(id)) { statusBand(LEER_SATZ); return Promise.resolve(); }
+    return Promise.resolve()
+      .then(function () { return k.kaufen({ id: id, konto: c.id }); })
+      // Lehnt die Brücke ab (Netz, StoreKit), ist das ein gescheiterter Kauf, kein Absturz der Seite.
+      .then(function (a) { return a; }, function () { return { ergebnis: "gescheitert" }; })
+      .then(function (a) {
+        var art = ergebnisArt(a);
+        if (art === "gekauft") {
+          kaufMerken(null);
+          return melden([a.jws]).then(function (r) {
+            var wort = r.ergebnisse[0];
+            if (wort === "bestaetigt" && hatPlus()) {
+              return Promise.resolve(k.abschliessen({ transaktion: String(a.transaktion || "") })).catch(function () { /* StoreKit liefert ihn dann erneut */ })
+                .then(function () { statusBand(MARKE + " plus ist aktiv. Danke."); });
+            }
+            statusBand(nichtAktivSatz(wort === "bestaetigt" ? r.stand : wort));
+          });
+        }
+        if (art === "wartend") { kaufMerken("wartend", id); statusBand(wartendSatz()); return; }
+        // Abgebrochen: still. Eine frühere Kaufanfrage, die noch wartet, bleibt dabei stehen; ein früherer Fehlschlag nicht.
+        if (art === "abgebrochen") { if (kaufArt() !== "wartend") kaufMerken(null); return; }
+        kaufMerken("gescheitert", id);
+        statusBand(gescheitertSatz());
+      });
+  }
+
+  // ---------- Wiederherstellen sagt jedes Ergebnis (Vorgang 2026-12-14-2324, Roadmap roodle „Vom Autoflow ergänzt“) ----------
+  // Nach „Käufe wiederherstellen“ steht genau einer von vier Sätzen direkt unter den Knöpfen, bis erneut getippt oder die Seite geschlossen
+  // wird: plus gilt (nur auf das Ja des Servers), bei Apple kein Abo gefunden (auch ein abgelaufenes, erstattetes oder abgelehntes; der Grund
+  // steht dann als zweiter Satz darunter), Server nicht erreichbar (auch wenn Apple ein Abo kennt, der Server es aber nicht bestätigt hat) und
+  // abgebrochen (Abbruch im Dialog von Apple, ein Fehler von StoreKit oder eine unlesbare Antwort der Brücke; nie „kein Abo“). Derselbe Satz
+  // kommt als Band, damit ein Bildschirmleser ihn hört. Nur im Arbeitsspeicher, je Konto. Während Apple antwortet, ist der Knopf gesperrt.
+  function wiederSatz(fall) {
+    if (fall === "plus") return MARKE + " plus ist wiederhergestellt und gilt für dein Konto.";
+    if (fall === "kein-abo") return "Bei Apple haben wir für diese Apple-ID kein gültiges Abo von " + MARKE + " plus gefunden. " + MARKE + " plus ist nicht aktiv.";
+    if (fall === "server") return "Der Server ist gerade nicht erreichbar oder antwortet nicht. Dein Kauf bleibt bei Apple erhalten. Versuch es später noch einmal.";
+    if (fall === "abgebrochen") return "Wiederherstellen abgebrochen. Es hat sich nichts geändert.";
+    return "";
+  }
+  var wieder = { konto: null, fall: null, grund: null };
+  function wiederMerken(fall, grund) {
+    var c = konto();
+    wieder = { konto: c && fall ? c.id : null, fall: fall || null, grund: fall && grund ? grund : null };
+    if (fall) statusBand(wieder.grund || wiederSatz(fall));
+  }
+  // Der gezeigte Fall oder null: nur für dieses Konto, und „plus gilt“ nur, solange der Server ja sagt.
+  function wiederFall() {
+    var c = konto();
+    if (!c || wieder.konto !== c.id || !wieder.fall) return null;
+    if (wieder.fall === "plus" && !hatPlus()) return null;
+    return wieder.fall;
+  }
+  // Solange Apple antwortet, ist „Käufe wiederherstellen“ gesperrt, auch wenn die Seite zwischendurch neu gezeichnet wird (verdrahten).
+  function wiederKnopfSperren() {
+    var wb = offen && stand.wiederLaeuft ? offen.querySelector("[data-plus-wiederherstellen]") : null;
+    if (wb) { wb.disabled = true; wb.setAttribute("aria-busy", "true"); }
+  }
+  function wiederHtml() {
+    var fall = wiederFall();
+    if (!fall) return "";
+    return '<p class="klein" data-plus-wieder="' + fall + '" role="status" aria-live="polite" style="margin:10px 0 0">' + esc(wiederSatz(fall)) + "</p>"
+      + (fall === "kein-abo" && wieder.grund ? '<p class="klein" data-plus-wieder-grund style="margin:4px 0 0">' + esc(wieder.grund) + "</p>" : "");
+  }
+
+  // Wiederherstellen: jeden aktiven Kauf, den StoreKit kennt, dem Server melden; ob plus gilt, sagt danach nur hat_plus().
+  function wiederherstellVorgang(k) {
+    if (!konto()) { statusBand(ANMELDEN_WIEDER); return Promise.resolve(); }
+    wiederMerken(null);
+    stand.wiederLaeuft = true;
+    // Nicht neu zeichnen (das nähme den Fokus): den Knopf sperren und den alten Satz wegnehmen.
+    wiederKnopfSperren();
+    if (offen) offen.querySelectorAll("[data-plus-wieder], [data-plus-wieder-grund]").forEach(function (n) { n.remove(); });
+    return Promise.resolve()
+      .then(function () { return k.wiederherstellen(); })
+      // Lehnt die Brücke ab (Abbruch im Dialog von Apple, Fehler von StoreKit), ist nichts passiert: abgebrochen, nie „kein Abo“.
+      .then(function (a) { return a; }, function () { return { ergebnis: "abgebrochen" }; })
+      .then(function (a) {
+        if (!a || !Array.isArray(a.aktiv)) { wiederMerken("abgebrochen"); return; }
+        var liste = a.aktiv
+          .filter(function (x) { return x && PLUS_PRODUKTE.indexOf(x.id) >= 0 && typeof x.jws === "string"; })
+          .map(function (x) { return x.jws; });
+        return melden(liste).then(function (r) {
+          if (hatPlus()) { wiederMerken("plus"); return; }
+          if (!liste.length) { wiederMerken("kein-abo"); return; }
+          if (r.stand === "offline" || r.stand === "fehler") { wiederMerken("server"); return; }
+          var wort = r.ergebnisse.filter(function (x) { return x !== "bestaetigt"; })[0];
+          // Alles bestätigt, aber der Server sagt nicht ja: dann hat er den Kauf nicht wirklich geprüft.
+          if (!wort) { wiederMerken("server"); return; }
+          wiederMerken("kein-abo", nichtAktivSatz(wort));
+        });
+      })
+      .then(function () { stand.wiederLaeuft = false; }, function (e) { stand.wiederLaeuft = false; throw e; });
+  }
+
+  // ---------- Bezahlten Kauf selbst nachmelden (Vorgang 2026-12-14-0833, Roadmap roodle „Vom Autoflow ergänzt“) ----------
+  // Scheitert die Meldung direkt nach dem Kauf (kein Netz, Server stumm), bleibt der Kauf bei Apple gültig und offen. Beim Start mit Anmeldung
+  // und beim Öffnen der Seite fragt diese Stelle darum: Sagt der Server zu plus nicht ja, holt sie von der Brücke die gültigen Abos des Geräts
+  // (berechtigungen, nur die mit der Kennung dieses Kontos als appAccountToken) und meldet sie erneut an kauf-pruefen. Ob plus gilt, sagt danach
+  // nur hat_plus(); erst nach dem Ja schließt die Brücke den Kauf ab. Kein Wert im Gerätespeicher, kein Hinweis, keine Schleife: je Anlass ein
+  // Versuch, ein zweiter Anlass während des Versuchs hängt sich an denselben.
+  var nachmeldung = null;
+  function gleichesKonto(a, b) { return typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase(); }
+  function nachmelden(gefragt) {
+    if (!an()) return Promise.resolve("aus");
+    if (nachmeldung) return nachmeldung;
+    var k = bruecke(), c = konto();
+    if (!k || !c || typeof k.berechtigungen !== "function") return Promise.resolve("nichts");
+    nachmeldung = Promise.resolve(typeof gefragt === "string" ? gefragt : serverFragen())
+      .then(function (s) {
+        if (s === "ja" || s === "abgemeldet") return s;
+        return Promise.resolve(k.berechtigungen({ konto: c.id })).then(function (a) {
+          var jetzt = konto();
+          if (!jetzt || jetzt.id !== c.id) return "abgemeldet";
+          var liste = (a && Array.isArray(a.aktiv) ? a.aktiv : []).filter(function (x) {
+            return x && PLUS_PRODUKTE.indexOf(x.id) >= 0 && typeof x.jws === "string" && gleichesKonto(x.konto, c.id);
+          });
+          if (!liste.length) return s;
+          return melden(liste.map(function (x) { return x.jws; })).then(function (r) {
+            if (!hatPlus()) return r.stand;
+            return liste.reduce(function (p, x, i) {
+              if (r.ergebnisse[i] !== "bestaetigt" || !x.transaktion) return p;
+              return p.then(function () { return k.abschliessen({ transaktion: String(x.transaktion) }); }).catch(function () { /* StoreKit liefert ihn dann erneut */ });
+            }, Promise.resolve()).then(function () { return "nachgemeldet"; });
+          });
+        });
+      })
+      .catch(function () { return "fehler"; })
+      .then(function (w) { nachmeldung = null; return w; });
+    return nachmeldung;
+  }
+
+  // Ein Tipp zur Zeit: ein zweiter Tipp, solange Apple antwortet, zählt nicht.
+  function einmal(fn) {
+    return function () {
+      if (stand.beschaeftigt) return;
+      var k = bruecke();
+      if (!k) { ohneBruecke(); return; }
+      stand.beschaeftigt = true;
+      var self = this;
+      Promise.resolve().then(function () { return fn.call(self, k); })
+        .catch(function () { statusBand("Das hat nicht geklappt. Versuch es später noch einmal."); })
+        .then(function () { stand.beschaeftigt = false; zeichnen(); });
+    };
+  }
+
+  function verdrahten() {
+    if (!offen) return;
+    var schliessen = function () { if (offen) { offen.remove(); offen = null; } };
+    offen.querySelector("[data-plus-zu]").onclick = schliessen;
+    offen.querySelectorAll("[data-plus-kaufen]").forEach(function (b) {
+      b.onclick = einmal(function (k) { return kaufVorgang(k, b.getAttribute("data-plus-kaufen")); });
+    });
+    var nochmal = offen.querySelector("[data-plus-nochmal]");
+    if (nochmal) nochmal.onclick = einmal(function (k) { return kaufVorgang(k, nochmal.getAttribute("data-plus-nochmal")); });
+    offen.querySelector("[data-plus-wiederherstellen]").onclick = einmal(function (k) { return wiederherstellVorgang(k); });
+    wiederKnopfSperren();
+    offen.querySelector("[data-plus-verwalten]").onclick = einmal(function (k) { return k.verwalten(); });
+    var neuLaden = offen.querySelector("[data-plus-produkte-nochmal]");
+    if (neuLaden) neuLaden.onclick = function () {
+      if (stand.laedt || stand.produkteLaeuft) return;
+      var p = produkteNeu();
+      zeichnen();
+      p.then(function () {
+        zeichnen();
+        // Der Fokus bleibt in der Nähe: auf dem ersten Kaufknopf oder wieder auf „Nochmal versuchen“.
+        var ziel = offen && (offen.querySelector("[data-plus-kaufen]") || offen.querySelector("[data-plus-produkte-nochmal]"));
+        if (ziel && typeof ziel.focus === "function") ziel.focus();
+      });
+    };
+    var pruefen = offen.querySelector("[data-plus-pruefen]");
+    if (pruefen) pruefen.onclick = function () {
+      if (stand.beschaeftigt) return;
+      stand.beschaeftigt = true;
+      Promise.all([serverFragen(), stadtFragen()]).then(function () { stand.beschaeftigt = false; zeichnen(); });
+    };
+  }
+
+  function seiteOeffnen() {
+    if (!an() || offen) return;
+    // Jedes Öffnen fragt den Stand der Stadt neu; bis zur Antwort heißt er unbekannt.
+    stadt = { konto: null, schluessel: null, wert: "unbekannt" };
+    // Das Ergebnis eines früheren Wiederherstellens gilt nur, solange die Seite offen war.
+    wieder = { konto: null, fall: null, grund: null };
+    offen = el(seiteHtml());
+    document.body.appendChild(offen);
+    if (typeof dialogFokus === "function") dialogFokus(offen);
+    offen.addEventListener("click", function (e) { if (e.target === offen) { offen.remove(); offen = null; } });
+    if (typeof escFalle === "function") escFalle(offen, function () { if (offen) { offen.remove(); offen = null; } });
+    verdrahten();
+    laden();
+  }
+
+  // Die Karte im Profil. zeigeProfil ruft sie nur mit PREMIUM_SICHTBAR auf.
+  function karte() {
+    var k = el('<section class="card" id="plus-karte" data-plus-karte style="padding:12px 16px;margin-top:13px" aria-label="' + esc(MARKE) + ' plus">'
+      + '<p class="caps" style="margin-bottom:2px"><span style="text-transform:none">' + esc(MARKE) + "</span> plus</p>"
+      + '<p class="klein" style="margin:0 0 8px">' + esc(karteSatz()) + "</p>"
+      + '<button type="button" class="btn btn-ghost" id="plus-oeffnen">' + esc(MARKE) + " plus ansehen</button></section>");
+    k.querySelector("#plus-oeffnen").onclick = seiteOeffnen;
+    return k;
+  }
+
+  // ---------- Abo-Hinweis beim Konto löschen (Vorgang 2026-12-14-0304, Roadmap „Vom Autoflow ergänzt“) ----------
+  // Wer laut Server plus hat und sein Konto löscht, liest vorher, dass das Abo bei Apple weiterläuft, und kommt mit einem Tipp zu „Abo
+  // verwalten“ (derselbe Weg wie auf der Seite). Das Löschen hängt nie davon ab. Ohne Schalter fragt loeschHinweis weder Server noch Brücke.
+  function aboLoeschenSatz() {
+    return "Dein " + MARKE + " plus läuft über Apple weiter, auch wenn du dein Konto löschst. Kündigen kannst du es in der Abo-Verwaltung von Apple.";
+  }
+  // Liefert true, wenn der Dialog den Hinweis zeigen soll: der Server sagt jetzt ja, oder er ist stumm und hat zuletzt für dieses Konto ja gesagt.
+  function loeschHinweis() {
+    if (!an()) return Promise.resolve(false);
+    var k = konto();
+    if (!k) return Promise.resolve(false);
+    return serverFragen().then(function (s) {
+      if (s === "ja") return true;
+      if (s === "offline" || s === "fehler") return zuletzt.konto === k.id && zuletzt.plus === true;
+      return false;
+    });
+  }
+  var aboVerwalten = einmal(function (k) { return k.verwalten(); });
+
+  // Beim Start mit Anmeldung hat_plus() fragen und, wenn der Server nicht ja sagt, einen gültigen Kauf nachmelden; nur mit Schalter.
+  if (typeof window.addEventListener === "function") window.addEventListener("load", function () { if (an() && konto()) nachmelden(); });
+
+  window.ROODLE_PREMIUM = {
+    karte: karte, seiteOeffnen: seiteOeffnen, produkte: PLUS_PRODUKTE.slice(),
+    hatPlus: hatPlus, serverFragen: serverFragen, serverStand: function () { return server.stand; },
+    // Derselbe Weg wie beim Start mit Anmeldung (für die Prüfung „Nachmelden“).
+    nachmelden: function () { return nachmelden(); },
+    // Die Sätze zum Vorteil, wie Karte und Seite sie zeigen (für die Prüfung „Plus ohne Tagesgrenze“).
+    inhaltSatz: inhaltSatz, karteSatz: karteSatz, hundeSatz: hundeSatz, rundenSatz: rundenSatz,
+    // Der Hinweis beim Konto löschen (www/konto.js, loeschenDialog) und der Weg zu Apples Abo-Verwaltung, derselbe wie der Knopf der Seite.
+    loeschHinweis: loeschHinweis, aboLoeschenSatz: aboLoeschenSatz, aboVerwalten: aboVerwalten,
+    // Stand der Stadt vor dem Kaufknopf (für die Prüfung „Stand der Stadt auf der plus-Seite“): fragen, ablesen, die Seite als Text.
+    stadtFragen: stadtFragen, stadtStand: stadtWert, laden: laden, seiteHtml: seiteHtml,
+    // Die Produkte von Apple (für die Prüfung „plus-Seite ohne Produkte von Apple“): der Fall (laedt, geladen, leer, fehler), derselbe Weg
+    // wie „Nochmal versuchen“ und der Satz ohne Produkte.
+    produkteFall: produkteFall, produkteLaden: function () { return produkteNeu(); }, leerSatz: function () { return LEER_SATZ; },
+    // Dieselben Wege wie die Knöpfe Abonnieren und Käufe wiederherstellen, ohne den Schutz gegen Doppeltippen (für die Prüfung).
+    kaufen: function (id) { var k = bruecke(); return k ? kaufVorgang(k, id) : Promise.resolve(); },
+    // Der Stand nach dem letzten Kauf (wartend, gescheitert oder null) und die zwei Sätze dazu (für die Prüfung „Wartender Kauf“).
+    kaufStand: kaufArt, wartendSatz: wartendSatz, gescheitertSatz: gescheitertSatz,
+    wiederherstellen: function () { var k = bruecke(); return k ? wiederherstellVorgang(k) : Promise.resolve(); },
+    // Das Ergebnis von „Käufe wiederherstellen“ (plus, kein-abo, server, abgebrochen oder null), seine Sätze und ob Apple noch antwortet
+    // (für die Prüfung „Wiederherstellen sagt jedes Ergebnis“).
+    wiederFall: wiederFall, wiederSatz: wiederSatz, wiederLaeuft: function () { return stand.wiederLaeuft === true; },
+  };
+})();

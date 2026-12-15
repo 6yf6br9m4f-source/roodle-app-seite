@@ -7,6 +7,9 @@
     // Filter der Rundenliste ohne Treffer (02.12.2026, FILTER_LEER_SATZ in app.js)
     "Keine Runde passt zu diesen Filtern.": "No walk matches these filters.",
     "Filter zurücksetzen": "Reset filters",
+    // Runden nach Merkmal eingrenzen (13.12.2026, gassiMerkmal in app.js); die Merkmale selbst stehen in sprache-en-1.js
+    "Merkmal?": "Feature?",
+    "Runden nach Merkmal eingrenzen": "Narrow walks by feature",
     // Leinenquelle an den Runden außerhalb Münchens (02.12.2026, leineHerkunftBlock in app.js)
     "Leinenregel:": "Leash rule:",
     "Quelle belegt": "source confirmed",
@@ -54,6 +57,8 @@
     "Starte die Runde, am Ende siehst du Zeit und ungefähre Strecke.": "Start the walk, at the end you’ll see the time and rough distance.",
     // Strecke ehrlich als geschätzt (Tester, 02.12.2026, START_STRECKE_GESCHAETZT): die Strecke kommt aus der Zeit, nicht aus einer Ortung
     "Starte die Runde, am Ende siehst du die Zeit und eine daraus geschätzte Strecke.": "Start the walk; at the end you see the time and a distance estimated from it.",
+    // Strecken-Schritt kurz (Tester, 13.12.2026, START_SCHRITT_KURZ); „the time“, weil „your time“ auf dem Startbild nur einmal stehen darf
+    "Starte die Runde. Danach siehst du Zeit und geschätzte Strecke.": "Start the walk. Afterwards you see the time and an estimated distance.",
     "Leg ein Hundeprofil an, wenn du magst, ohne Konto.":"Add a dog profile if you like, no account needed.",
     // Der Kern einmal (Tester, 29.11.2026, START_EIN_SATZ): der erste Schritt fragt nach der Zeit
     "Sag, wie viel Zeit ihr habt, und sieh passende Runden.": "Tell us how much time you have and see walks that fit.",
@@ -62,10 +67,13 @@
     "Wähl eine Gassirunde, die zu eurer Zeit passt.": "Pick a dog walk that fits your time.",
     "Ein Hundeprofil ist freiwillig und bleibt auf deinem Gerät.": "A dog profile is optional and stays on your device.",
     "Ein Hundeprofil ist freiwillig.": "A dog profile is optional.",
+    // Stadt als erster Schritt (Tester, 10.12.2026, START_SCHRITTE_STADT); der Profilsatz steht seither unter „Hundeprofil anlegen“
+    "Wähl deine Stadt.": "Choose your city.",
     // Unterzeile nennt den Nutzen (Tester, 30.11.2026, START_NUTZEN)
-    "Neue Wege für euch beide, direkt in deiner Stadt.": "New walks for you both, right in your city.",
+    // Seit 13.12.2026 nennen beide Untertitel den Hund statt „euch beide“ (Tester: Dating-Lesart)
+    "Neue Wege für dich und deinen Hund, direkt in deiner Stadt.": "New walks for you and your dog, right in your city.",
     // Untertitel nennt, was heute geht (Tester, 04.12.2026, START_UNTERZEILE_HEUTE)
-    "Gassirunden für euch beide, direkt in deiner Stadt.": "Dog walks for you both, right in your city.",
+    "Gassirunden für dich und deinen Hund, direkt in deiner Stadt.": "Walks for you and your dog, right in your city.",
     "Wähl eine Gassirunde in deiner Stadt, mit Karte.": "Pick a dog walk in your city, with a map.",
     "Entdecke Hunde mit Passung nach Größe, Energie und Spielweise.": "Discover dogs matched by size, energy and play style.",
     "Verabrede mit deinen Matches im Chat einen Spieltreff.": "Arrange a playdate with your matches in the chat.",
@@ -156,8 +164,147 @@
     "Beenden zählt sie mit ihrer üblichen Dauer als geschätzt, Verwerfen zählt nichts.": "Ending counts it with its usual length as an estimate, discarding counts nothing.",
     "Runde gezählt, die Dauer ist geschätzt.": "Walk counted, the length is estimated.",
     "Runde verworfen, sie zählt nicht mit.": "Walk discarded, it does not count.",
+    // Beschädigter Gerätespeicher (07.12.2026, speicherHinweisHtml in app.js); die Liste der Einträge steht unter muster
+    "Deine gespeicherten Angaben ließen sich nicht lesen.": "Your saved data could not be read.",
+    "Die Runden sind trotzdem da.": "Your walks are still here.",
+    "dein Profil": "your profile", "deine Stadt": "your city", "deine laufende Runde": "your current walk",
+    // Gespeicherte laufende Runde, die es nach einem Update nicht mehr gibt (12.12.2026, rundeEntferntEinsetzen in app.js)
+    "Die Runde, die du begonnen hattest, gibt es nicht mehr.": "The walk you had started is no longer available.",
+    "Sie ist beendet und zählt nicht mit.": "It has ended and does not count.",
+    "Deine Stadt und dein Profil sind geblieben.": "Your city and your profile are still here.",
+    "Deine Stadt ist geblieben.": "Your city is still here.",
+    // Runde merken (12.12.2026, rundeMerkenUmschalten in app.js); die Beschriftung der Liste steht unter muster
+    "Runde merken": "Save walk", "Merkung lösen": "Unsave walk",
+    "gemerkt": "saved", "Gemerkt": "Saved",
+    "Gemerkt auf diesem Gerät, steht oben in der Liste.": "Saved on this device, shown at the top of the list.",
+    "Runde gemerkt. Sie steht jetzt oben in der Liste.": "Walk saved. It is now at the top of the list.",
+    "Merkung gelöst.": "Walk unsaved.",
+    // Gemerkte Runde, die nach einem Update nicht mehr in den Daten steht (13.12.2026, gemerktFehltEinsetzen in app.js); die Mehrzahl unter muster
+    "Eine gemerkte Runde ist in dieser Stadt nicht mehr dabei.": "A saved walk in this city is no longer available.",
+    "Verstanden": "Got it",
+    "Verstanden, Hinweis zu entfernten Runden schließen": "Got it, close the note about removed walks",
+    // Gemerkte Runden anderer Städte (13.12.2026, gemerktAnderswoHtml in app.js); die Beschriftung je Stadt steht unter muster
+    "Gemerkt auch in:": "Also saved in:",
+    "Städte mit gemerkten Runden": "Cities with saved walks",
+    // Runde weitergeben (12.12.2026, rundeWeitergebenText in app.js; den geteilten Text schreibt die Funktion selbst englisch)
+    "Runde weitergeben": "Share walk",
+    "Text kopiert. Du kannst ihn jetzt in eine Nachricht einfügen.": "Text copied. You can now paste it into a message.",
+    "Weitergeben ging nicht, der Text ließ sich auch nicht kopieren.": "Sharing did not work, and the text could not be copied either.",
+    // Lieblingsrouten im Profil und ihre Rundenansicht (13.12.2026, lieblingsroutenHtml und lieblingsrundeOeffnen in app.js); Sätze mit Stadt unter muster
+    "Unsere Lieblingsrouten": "Our favorite walks",
+    "Lieblingsrouten wählen": "Choose favorite walks", "Lieblingsrouten ändern": "Change favorite walks",
+    "Lieblingsroute": "Favorite walk",
+    "Entfernt.": "Removed.",
+    // roodle plus, Karte im Profil und Seite (13.12.2026, www/premium.js; nur sichtbar mit PREMIUM_SICHTBAR). Zeiträume mit Zahl stehen unter muster.
+    "Ein Abo über den App Store, vorbereitet und noch ohne eigene Vorteile.": "A subscription via the App Store, prepared and without benefits of its own yet.",
+    "roodle plus ansehen": "View roodle plus",
+    "roodle plus ist vorbereitet. Welche Vorteile dazugehören, steht hier, sobald sie gebaut sind. Bis dahin ändert ein Abo an der App nichts.":
+      "roodle plus is prepared. The benefits it includes will appear here once they are built. Until then, a subscription changes nothing in the app.",
+    "roodle plus ist aktiv.": "roodle plus is active.",
+    "Preise werden aus dem App Store geladen.": "Prices are being loaded from the App Store.",
+    "Preis und Zeitraum kommen aus dem App Store. Gerade lassen sie sich nicht laden, darum kannst du hier nichts kaufen.":
+      "Price and period come from the App Store. They cannot be loaded right now, so you cannot buy anything here.",
+    "roodle plus, Monat": "roodle plus, month", "roodle plus, Jahr": "roodle plus, year",
+    "pro Tag": "per day", "pro Woche": "per week", "pro Monat": "per month", "pro Jahr": "per year",
+    "Abonnieren": "Subscribe",
+    "Das Abo verlängert sich automatisch um denselben Zeitraum zum angezeigten Preis, wenn du es nicht spätestens 24 Stunden vor Ende des Zeitraums kündigst. Bezahlt wird über dein Apple-Konto. Kündigen kannst du in den Einstellungen deines Apple-Kontos oder hier über „Abo verwalten“.":
+      "The subscription renews automatically for the same period at the price shown unless you cancel it at least 24 hours before the end of the period. Payment is charged to your Apple account. You can cancel in your Apple account settings or here via “Manage subscription”.",
+    "Nutzungsbedingungen (Apples Standard-Lizenzvertrag)": "Terms of use (Apple's standard license agreement)",
+    "Käufe wiederherstellen": "Restore purchases", "Abo verwalten": "Manage subscription",
+    "Das geht nur in der App auf dem iPhone.": "This only works in the app on the iPhone.",
+    "Das hat nicht geklappt. Versuch es später noch einmal.": "That did not work. Please try again later.",
+    "roodle plus ist aktiv. Danke.": "roodle plus is active. Thank you.",
+    // Wartender und gescheiterter Kauf (14.12.2026, Vorgang 2026-12-14-1137, www/premium.js kaufHtml); ein Abbruch zeigt keinen Text.
+    "Deine Kaufanfrage wartet noch auf eine Bestätigung, etwa durch die Familienfreigabe. roodle plus ist noch nicht freigeschaltet, das geschieht erst, wenn der Kauf bestätigt ist und der Server ihn geprüft hat.":
+      "Your purchase request is still waiting for approval, for example through Family Sharing. roodle plus is not unlocked yet; that only happens once the purchase is approved and the server has checked it.",
+    "Der Kauf hat nicht geklappt. roodle plus ist nicht freigeschaltet. Du kannst es noch einmal versuchen.":
+      "The purchase did not go through. roodle plus is not unlocked. You can try again.",
+    // Ergebnis von „Käufe wiederherstellen“, je einer von vier Sätzen unter den Knöpfen (14.12.2026, Vorgang 2026-12-14-2324, wiederSatz in www/premium.js)
+    "roodle plus ist wiederhergestellt und gilt für dein Konto.": "roodle plus has been restored and applies to your account.",
+    "Bei Apple haben wir für diese Apple-ID kein gültiges Abo von roodle plus gefunden. roodle plus ist nicht aktiv.":
+      "Apple has no valid roodle plus subscription for this Apple ID. roodle plus is not active.",
+    "Der Server ist gerade nicht erreichbar oder antwortet nicht. Dein Kauf bleibt bei Apple erhalten. Versuch es später noch einmal.":
+      "The server cannot be reached right now or is not answering. Your purchase remains with Apple. Please try again later.",
+    "Wiederherstellen abgebrochen. Es hat sich nichts geändert.": "Restore canceled. Nothing has changed.",
+    // roodle plus nur auf Wort des Servers (13.12.2026, Vorgang 2026-12-13-1725, www/premium.js)
+    "Zum Abonnieren melde dich zuerst an. Der Server prüft deinen Kauf dann bei Apple und ordnet ihn deinem Konto zu.":
+      "To subscribe, sign in first. The server then checks your purchase with Apple and links it to your account.",
+    "Zum Wiederherstellen melde dich zuerst an.": "To restore, sign in first.",
+    "Der Server ist gerade nicht erreichbar. roodle plus gilt erst, wenn er deinen Kauf bestätigt hat.":
+      "The server cannot be reached right now. roodle plus only applies once it has confirmed your purchase.",
+    "Der Server konnte gerade nicht antworten. roodle plus gilt erst, wenn er deinen Kauf bestätigt hat.":
+      "The server could not answer right now. roodle plus only applies once it has confirmed your purchase.",
+    "Nochmal prüfen": "Check again",
+    "Der Server ist gerade nicht erreichbar, darum ist der Kauf noch nicht bestätigt. Tippe später auf „Käufe wiederherstellen“.":
+      "The server cannot be reached right now, so the purchase is not confirmed yet. Tap “Restore purchases” later.",
+    "Der Server konnte den Kauf gerade nicht prüfen. Tippe später auf „Käufe wiederherstellen“.":
+      "The server could not check the purchase right now. Tap “Restore purchases” later.",
+    "Das Abo ist abgelaufen. roodle plus ist nicht aktiv.": "The subscription has expired. roodle plus is not active.",
+    "Der Kauf wurde erstattet. roodle plus ist nicht aktiv.": "The purchase was refunded. roodle plus is not active.",
+    "Der Kauf ließ sich nicht bestätigen. roodle plus ist nicht aktiv.": "The purchase could not be confirmed. roodle plus is not active.",
+    // Abo-Hinweis beim Konto löschen (14.12.2026, Vorgang 2026-12-14-0304; nur mit PREMIUM_SICHTBAR und plus laut Server, www/konto.js)
+    "Dein roodle plus läuft über Apple weiter, auch wenn du dein Konto löschst. Kündigen kannst du es in der Abo-Verwaltung von Apple.":
+      "Your roodle plus keeps running through Apple, even if you delete your account. You can cancel it in Apple's subscription management.",
+    // roodle plus ohne Tagesgrenze (13.12.2026, Vorgang 2026-12-13-1729; nur sichtbar mit PLUS_OHNE_TAGESGRENZE und PREMIUM_SICHTBAR)
+    "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken.": "A subscription via the App Store. With it, the daily limit in Discover no longer applies.",
+    "roodle plus hebt die Tagesgrenze unter Entdecken auf: Du siehst alle Hunde deiner Stadt, die roodle dir zeigen kann, und keinen doppelt. Wählst du im Profil eine kleinere Zahl, gilt deine Wahl.":
+      "roodle plus removes the daily limit in Discover: you see every dog in your city that roodle can show you, and none twice. If you choose a smaller number in your profile, your choice applies.",
+    "Mit roodle plus gibt es unter Entdecken keine Tagesgrenze. Wählst du eine kleinere Zahl, gilt deine Wahl.":
+      "With roodle plus there is no daily limit in Discover. If you choose a smaller number, your choice applies.",
+    "Ohne Grenze": "No limit",
+    // roodle plus: weitere Hunde im Profil (14.12.2026, Vorgang 2026-12-13-2342; nur sichtbar mit PLUS_MEHRERE_HUNDE und PREMIUM_SICHTBAR)
+    "Ein Abo über den App Store. Mit ihm legst du weitere Hunde im Profil an.": "A subscription via the App Store. With it, you can add more dogs to your profile.",
+    "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken, und du legst weitere Hunde im Profil an.":
+      "A subscription via the App Store. With it, the daily limit in Discover no longer applies, and you can add more dogs to your profile.",
+    "Mit roodle plus legst du neben deinem ersten Hund weitere Hunde im Profil an. Hunde, die du schon angelegt hast, bleiben auch ohne plus.":
+      "With roodle plus, you can add more dogs to your profile next to your first dog. Dogs you have already added stay, even without plus.",
+    "Weitere Hunde gehören zu roodle plus. Hunde, die du schon angelegt hast, bleiben.": "More dogs are part of roodle plus. Dogs you have already added stay.",
+    "Weiteren Hund hinzufügen, gehört zu roodle plus": "Add another dog, part of roodle plus",
+    // roodle plus: eigene Gassirunden speichern (14.12.2026, Vorgang 2026-12-14-0243; nur sichtbar mit EIGENE_RUNDEN_SICHTBAR und PREMIUM_SICHTBAR)
+    "Mit roodle plus speicherst du eigene Gassirunden in deinem Konto, nur Name und Strecke. Runden, die du schon gespeichert hast, kannst du auch ohne plus ansehen und löschen.":
+      "With roodle plus, you can store your own walks in your account, only name and route. Walks you have already stored can be viewed and deleted even without plus.",
+    "Ein Abo über den App Store. Mit ihm speicherst du eigene Gassirunden in deinem Konto.": "A subscription via the App Store. With it, you can store your own walks in your account.",
+    "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken. Dazu speicherst du eigene Gassirunden in deinem Konto.":
+      "A subscription via the App Store. With it, the daily limit in Discover no longer applies. You can also store your own walks in your account.",
+    "Ein Abo über den App Store. Mit ihm legst du weitere Hunde im Profil an. Dazu speicherst du eigene Gassirunden in deinem Konto.":
+      "A subscription via the App Store. With it, you can add more dogs to your profile. You can also store your own walks in your account.",
+    "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken, und du legst weitere Hunde im Profil an. Dazu speicherst du eigene Gassirunden in deinem Konto.":
+      "A subscription via the App Store. With it, the daily limit in Discover no longer applies, and you can add more dogs to your profile. You can also store your own walks in your account.",
+    "Eigene Gassirunden zu speichern gehört zu roodle plus. Runden, die du schon gespeichert hast, kannst du weiter ansehen und löschen.":
+      "Storing your own walks is part of roodle plus. Walks you have already stored can still be viewed and deleted.",
+    // „Store“, nicht „Save“: „Save walk“ ist schon „Runde merken“ an derselben Karte, und „save“ steht in DRUCK_PLUS.
+    "Runde speichern, gehört zu roodle plus": "Store walk, part of roodle plus",
+    "Runde speichern": "Store walk",
+    // roodle plus: Stand der Stadt vor dem Kaufknopf (14.12.2026, Vorgang 2026-12-14-0420, standHtml in www/premium.js); der Satz mit Stadt unter muster
+    "In deiner Stadt sind noch keine Nachbarn zu sehen. Sie erscheinen, sobald genug Hunde dabei sind.":
+      "No neighbors are visible in your city yet. They will appear once enough dogs have joined.",
+    "Ob in deiner Stadt schon Nachbarn zu sehen sind, wissen wir gerade nicht.": "We don't know right now whether neighbors are already visible in your city.",
+    "Vorschläge ohne Tagesgrenze: wirkt, sobald Nachbarn zu sehen sind.": "Suggestions without a daily limit: takes effect once neighbors are visible.",
+    "Kaufen geht, sobald deine Stadt offen ist.": "You can buy once your city is open.",
   },
   muster: [
+    // roodle plus: Zeitraum eines Abos mit mehr als einer Einheit (13.12.2026, zeitraumText in www/premium.js)
+    // roodle plus: vorgesehener Preis ohne StoreKit (13.12.2026, EMPFEHLUNG in www/premium.js)
+    ["Vorgesehen sind {0} pro Monat und {1} pro Jahr. Verbindlich ist der Preis im App Store.", "Planned are {0} per month and {1} per year. The price in the App Store is binding."],
+    // roodle plus: Stand der Stadt, geschlossen (14.12.2026, stadtSatz in www/premium.js); der Name der Stadt bleibt
+    ["In {0} sind noch keine Nachbarn zu sehen. Sie erscheinen, sobald genug Hunde in deiner Stadt dabei sind.", "No neighbors are visible in {0} yet. They will appear once enough dogs in your city have joined."],
+    ["alle {n0} Tage", "every {n0} days"], ["alle {n0} Wochen", "every {n0} weeks"], ["alle {n0} Monate", "every {n0} months"], ["alle {n0} Jahre", "every {n0} years"],
+    // Gesprochene Beschriftung der Knöpfe Merken und Weitergeben an der Rundenkarte (13.12.2026, merkenBeschriftung in app.js)
+    ["Merkung lösen: {0}, gemerkt", "Unsave walk: {0}, saved"],
+    ["Runde merken: {0}", "Save walk: {0}"],
+    ["Runde weitergeben: {0}", "Share walk: {0}"],
+    // Lieblingsrouten im Profil (13.12.2026, lieblingBeschriftung, lieblingFehltSatz, lieblingWegBeschriftung, lieblingStadtBleibtSatz in app.js)
+    ["{0}, Rundenansicht öffnen", "{0}, open walk view"],
+    ["Eine Lieblingsroute in {0} ist nicht mehr dabei.", "A favorite walk in {0} is no longer available."],
+    ["Entfernen: Lieblingsroute in {0}", "Remove: favorite walk in {0}"],
+    ["Deine gewählte Stadt bleibt {0}.", "Your selected city stays {0}."],
+    // Beschriftung je Stadt in der Zeile „Gemerkt auch in:“ (13.12.2026, gemerktAnderswoLabel in app.js)
+    ["Gemerkt auch in {0}, dorthin wechseln", "Also saved in {0}, switch there"],
+    // Gesprochene Beschriftung einer gemerkten Runde in der Rundenliste (12.12.2026)
+    ["Gemerkt: Heute empfohlen: {0}, {n0} Kilometer einfache Strecke, etwa {n1} Minuten je Richtung", "Saved: Recommended today: {0}, {n0} kilometers one way, about {n1} minutes each way"],
+    ["Gemerkt: Heute empfohlen: {0}, {n0} Kilometer, etwa {n1} Minuten", "Saved: Recommended today: {0}, {n0} kilometers, about {n1} minutes"],
+    ["Gemerkt: {0}, {n0} Kilometer einfache Strecke, etwa {n1} Minuten je Richtung", "Saved: {0}, {n0} kilometers one way, about {n1} minutes each way"],
+    ["Gemerkt: {0}, {n0} Kilometer, etwa {n1} Minuten", "Saved: {0}, {n0} kilometers, about {n1} minutes"],
     // Gesprochene Beschriftung jeder Runde in Rundenliste, Karte und Rundendetail (06.12.2026, rundeSprechText in app.js)
     ["Heute empfohlen: {0}, {n0} Kilometer einfache Strecke, etwa {n1} Minuten je Richtung", "Recommended today: {0}, {n0} kilometers one way, about {n1} minutes each way"],
     ["Heute empfohlen: {0}, {n0} Kilometer, etwa {n1} Minuten", "Recommended today: {0}, {n0} kilometers, about {n1} minutes"],
@@ -196,8 +343,17 @@
     ["roodle zeigt dir höchstens {n0} Vorschläge am Tag, damit die Suche kurz bleibt und mehr Zeit für deinen Hund draußen bleibt.", "roodle shows you at most {n0} suggestions a day, so the search stays short and there is more time outside with your dog."],
     // Dünne Stadt in der Rundenliste (05.12.2026)
     ["Hier liegen bisher {n0} Runden.", "So far there are {n0} walks here."],
+    // Mehrere gemerkte Runden, die nach einem Update nicht mehr in den Daten stehen (13.12.2026)
+    ["{n0} gemerkte Runden sind in dieser Stadt nicht mehr dabei.", "{n0} saved walks in this city are no longer available."],
     // Runde vom Vortag, die nie beendet wurde (07.12.2026)
     ["Nicht beendet: {0}", "Not ended: {0}"],
+    // Lage einer erzeugten Runde an ihrem Viertel (ortsZusatz in app.js: Start höchstens 1,5 km vom Viertel). Gefunden am 13.12.2026
+    // von der Prüfung „Englisch für die Runden aller Städte“: In 74 Städten stand auf Englisch „nahe <Viertel>“.
+    ["nahe {0}", "near {0}"],
+    // Beschädigter Gerätespeicher (07.12.2026): ein, zwei oder drei Einträge, jeder aus dem Teil exakt
+    ["Ein Teil deiner gespeicherten Angaben ließ sich nicht lesen: {0}, {1} und {2}.", "Part of your saved data could not be read: {0}, {1} and {2}."],
+    ["Ein Teil deiner gespeicherten Angaben ließ sich nicht lesen: {0} und {1}.", "Part of your saved data could not be read: {0} and {1}."],
+    ["Ein Teil deiner gespeicherten Angaben ließ sich nicht lesen: {0}.", "Part of your saved data could not be read: {0}."],
   ],
   regeln: [],
 });

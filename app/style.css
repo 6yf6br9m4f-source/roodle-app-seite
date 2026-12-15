@@ -174,6 +174,8 @@ main{ flex:1; padding:4px 16px max(calc(92px + env(safe-area-inset-bottom)), cal
 /* Alle Merkmale einer Runde (22.11.2026): die Chips brechen in weitere Zeilen um, ein langer Chip in sich, nichts wird abgeschnitten. */
 .stapel-merkmale{ display:flex; flex-wrap:wrap; max-width:100%; }
 .stapel-merkmale .chip{ max-width:100%; white-space:normal; overflow-wrap:anywhere; text-overflow:clip; }
+/* Lieblingsroute im Profil (13.12.2026): ein Tipp öffnet ihre Rundenansicht; lange Namen brechen um statt abzuschneiden. */
+.lieblingsrunde-knopf{ margin:0; text-align:left; border-radius:16px; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 /* Satzanfänge im Onboarding sind Textbausteine, keine Auswahl: gestrichelter Rand, kein Füllton,
    kursiv und ein Auslassungszeichen am Ende. Sie sehen so nicht mehr aus wie die Chips darüber,
    die man an- und abwählt. */
@@ -234,6 +236,13 @@ main{ flex:1; padding:4px 16px max(calc(92px + env(safe-area-inset-bottom)), cal
 body.auf-start header.kopf .marke{ visibility:hidden; }
 .ob-start-logo{ width:150px; max-width:100%; height:auto; max-height:18vh; max-height:18svh; object-fit:contain; margin:4px auto 8px; display:block; }
 .claim.ob-start-claim{ margin:0 0 10px; }
+/* Wortmarke auf dem Startbild (Tester 10.12.2026, „App-Name fehlt beim ersten Start“, Bild 01-handy-start.png): Unter dem Zeichen steht der
+   Name roodle als Text in der Schrift der Wortmarke (.disp, Nunito 800, mit Schalter League Spartan) und der Textfarbe, gut doppelt so groß
+   wie der Leitspruch darunter. Das Zeichen rückt dafür näher heran (Rand darunter 2 px), und auf kleinen Handys zahlt das Zeichen die Höhe
+   (Blöcke darunter), damit Knopf und Stadthinweis im Bild bleiben. „Willkommen …“ in qa-lauf.mjs misst Lage, Größe und Stummheit
+   (startMarkeMessen), „Die System-Textgröße kommt an“ dasselbe bei 200 Prozent. */
+.ob-start-marke{ margin:0 0 8px; font-size:1.625rem; line-height:1.1; color:var(--ink); text-transform:lowercase; }
+.ob-start .ob-start-logo{ margin-bottom:2px; }
 /* Untertitel (Tester 02.12.2026, „Untertitel zu blass und klein“, Bild 01-handy-start.png): Der Satz unter dem Slogan stand in der
    Hilfsschrift (12,5 px, --ink2, 6,4:1 auf Cream) und war draußen schwer lesbar. Jetzt so groß wie die Sätze der Schritte (.8125rem, im
    Rahmen 0.9412rem, wächst mit der Systemschrift) und in der Textfarbe --ink (auf Cream und dem grünen Verlauf über 11:1). Zeilenhöhe 1,3
@@ -262,6 +271,15 @@ body.auf-start header.kopf .marke{ visibility:hidden; }
    auseinander; am Handy bleiben die Abstände, weil dort die Höhe kleiner iPhones knapp ist. „Willkommen …“ in qa-lauf.mjs misst Rand,
    frühe Umbrüche und Abstand (schrittBreiteMessen). */
 .ob-start-schritte .ob-start-satz{ flex:1 1 auto; min-width:0; }
+/* Hängender Einzug (Tester 14.12.2026, „Schritttexte bündig unter Text“, Bild 01-handy-start.png): Die Ziffer stand im Satz, und die zweite
+   Zeile von Schritt 2 und 3 („Zeit passt.“, „und geschätzte Strecke.“) rutschte unter die Ziffer. Jetzt ist der Satz zweispaltig: links die
+   Ziffer in einer festen Spalte (Breite an einer Stelle, --schritt-nr-breite, gleich für alle Schritte, wächst mit der Schrift), rechts der
+   Text, der beim Umbruch in seiner Spalte bleibt. Das Leerzeichen zwischen Ziffer und Text zählt im Raster nicht, die Spalte trägt den
+   Abstand; vorgelesen wird weiter „Ziffer, Text“. Schrift und Zeilenabstand bleiben. „Willkommen …“ in qa-lauf.mjs misst, dass jede
+   Folgezeile an der Kante der ersten Textzeile beginnt und die Ziffer links davon in ihrer Spalte steht (schrittBreiteMessen). */
+.ob-start-schritte{ --schritt-nr-breite:1.15em; }
+.ob-start-schritte .ob-start-satz{ display:grid; grid-template-columns:var(--schritt-nr-breite) minmax(0, 1fr); align-items:start; }
+.ob-start-schritte .ob-start-nr{ white-space:nowrap; }
 /* Der Abstand im Rahmen (18 px, bis 960 px Höhe 16 px) steht seit 07.12.2026 als --block-luecke im Block „Handyrahmen“. */
 /* Zeichen der Schritte (SCHRITT_ZEICHEN, Tester 30.11.2026: „Schritt-Symbole passen nicht zum Text“): Die Größe hängt an der Schrift des
    Schritts (1,75 em, am Handy etwa 23 px bei 13 px Schrift, im Rahmen 28 px), wächst also mit der Systemschrift, und alle drei sind gleich
@@ -288,6 +306,11 @@ body.auf-start header.kopf .marke{ visibility:hidden; }
 .klein.ob-start-folgt{ margin:8px auto 0; max-width:340px; text-align:center; line-height:1.3; font-size:max(14px, 0.875rem); color:#4A463E; }
 .ob-start-profil{ display:block; margin:2px auto 0; min-height:44px; padding:0 12px; background:none; border:0; box-shadow:none;
   color:var(--sun-strong); font:inherit; font-size:max(15px, 0.9375rem); font-weight:700; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+/* Profilhinweis (Tester 10.12.2026, „Dritter Schritt ist kein Schritt“, START_SCHRITTE_STADT in app.js): Der Satz „Ein Hundeprofil ist
+   freiwillig.“ ist kein Schritt mehr, er steht als ruhige Fußnote direkt unter „Hundeprofil anlegen“. Er trägt die Klasse der Fußnote am
+   Knopf (Größe, Farbe, Umbruch und alle Fenster wie oben), nur ohne Abstand nach oben, weil die Schaltfläche schon 44 px Tippfläche hat.
+   Die höhere Gewichtung gewinnt gegen die margin-top-Regeln der kleineren Fenster weiter unten. */
+.klein.ob-start-folgt.ob-start-profil-hinweis{ margin-top:0; }
 /* Ausblick (START_AUSBLICK, Tester 02.12.2026: „Versprechen und Schritte passen nicht“): Unter Schritt 3 der Fassung ohne Nachbarn eine Zeile,
    was mit Nachbarn dazukommt. Kein Schritt: keine Nummer, kein Zeichen (bis 02.12.2026 mittig in der Schrift der Unterzeile). Am Handy nimmt sie statt der Liste den übrigen Platz (Block „Startbild ohne Lücke in der Mitte“), steht also direkt unter Schritt 3;
    auf kleinen Handys werden Logo und Abstand etwas kleiner, damit Knopf und Zeile darunter ohne Scrollen im Bild bleiben.
@@ -328,6 +351,9 @@ h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
   .btn.ob-start-los{ margin-top:10px; }
   .klein.ob-start-folgt{ margin-top:6px; }
   .ob-start:has(.ob-start-ausblick) .ob-start-logo{ max-height:9vh; max-height:9svh; }
+  /* Wortmarke (10.12.2026): etwas kleiner und enger; ihre Höhe zahlt das Zeichen (mit Ausblick 6 statt 9 Prozent der Höhe). */
+  .ob-start-marke{ font-size:1.375rem; line-height:1; margin-bottom:4px; }
+  .ob-start:has(.ob-start-ausblick):has(.ob-start-marke) .ob-start-logo{ max-height:6vh; max-height:6svh; }
 }
 /* Knopf in Daumenreichweite (Tester 23.11.2026): Am iPhone endete der Inhalt mit „Los geht’s“ bei etwa 60 Prozent der Höhe, darunter
    blieb ein Drittel leer, weil main unten Platz für die Leiste hält, die es auf dem Startbild nicht gibt. Bis 767 px ist das Startbild
@@ -385,6 +411,8 @@ h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
   .ob-start{ --block-luecke:clamp(6px, 1.2vh, 10px); --block-abstand:calc(2 * clamp(6px, 1.2vh, 10px) + 4px); }
   @supports (height: 1svh) { .ob-start{ --block-luecke:clamp(6px, 1.2svh, 10px); --block-abstand:calc(2 * clamp(6px, 1.2svh, 10px) + 4px); } }
   .ob-start:has(.ob-start-ausblick) .ob-start-logo{ max-height:15vh; max-height:15svh; }
+  /* Wortmarke (10.12.2026): Das Zeichen gibt ihr 2 Prozent der Höhe ab (13 statt 15 Prozent mit Ausblick). */
+  .ob-start:has(.ob-start-ausblick):has(.ob-start-marke) .ob-start-logo{ max-height:13vh; max-height:13svh; }
 }
 /* Sehr kleines Handy (bis 600 px hoch, etwa 320 × 568): Das Zeichen wird um ein Viertel kleiner als bis 700 px (10,5 statt 14 Prozent der
    Höhe), der Rand unter dem Block schmaler. Schrift und Knopf bleiben, wie sie sind; Logo, alle Schritte, Knopf und Zeile stehen ohne Scrollen
@@ -404,6 +432,11 @@ h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
      Zeilen; das zahlen Logo (6 statt 9 Prozent der Höhe, 4 px Rand darunter) und die Abstände über Kasten und Schritten, nicht Knopf und Hinweis. */
   .ob-start:has(.ob-start-ausblick) .ob-start-logo{ max-height:5vh; max-height:5svh; margin-bottom:4px; }
   .ob-start:has(.ob-start-ausblick) .banner.ob-start-kasten{ margin-top:8px; }
+  /* Wortmarke (10.12.2026): 20 px (gerade noch anderthalb mal der Leitspruch), ohne Rand darunter; das Zeichen 4 statt 5 Prozent der
+     Höhe ohne Rand, der Leitspruch 4 statt 6 px über dem Untertitel. */
+  .ob-start-marke{ font-size:1.25rem; margin-bottom:2px; }
+  .ob-start:has(.ob-start-ausblick):has(.ob-start-marke) .ob-start-logo{ max-height:4vh; max-height:4svh; margin-bottom:0; }
+  .ob-start:has(.ob-start-marke) .claim.ob-start-claim{ margin-bottom:4px; }
 }
 /* Handyrahmen ab 768 px Breite und 560 px Höhe (iPad, Mac, Tester 24.11.2026, Bild 02-gross-start.png): Am Rechner stand die
    App als schmale Spalte mitten auf leerer Fläche, die Schrift in den Zeilen bei etwa 15 px. Jetzt steht die Spalte .app als
@@ -465,6 +498,26 @@ h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
   .banner.ob-start-kasten{ margin-top:10px; line-height:1.4; }
   .btn.ob-start-los{ margin-top:10px; }
   .klein.ob-start-folgt{ margin-top:6px; }
+}
+/* Kompaktes Startbild (Tester 10.12.2026, „Startbildschirm hat zu viel Text“, Bild 02-gross-start.png; START_KOMPAKT in app.js, data-kompakt
+   an .ob-start): Die Zusage steht nicht mehr über den Schritten, sondern als ruhiger Satz direkt unter „Runden entdecken“ (höchstens 12 px
+   darunter, Schrift, Farbe, Schloss und Textkante wie die ruhige Zusage oben), darunter die Schaltfläche zum Hundeprofil. Die Schritte stehen
+   18 px unter dem Untertitel (bis 700 px Höhe 12 px), der Knopf hält mindestens 24 px Abstand zu Schritt 3, im Handyrahmen 32 px. Die Höhe
+   dafür gibt auf kleinen Handys das Logo ab (12 statt 14, bis 600 px Höhe 8 statt 10,5 Prozent der Höhe), nie Knopf, Satz oder Schaltfläche.
+   Die höhere Gewichtung (Attribut) gewinnt gegen die margin-Regeln der Fenster weiter oben. „Willkommen …“ in qa-lauf.mjs misst Reihenfolge,
+   Abstand zum Knopf und Lage des Satzes in allen acht Fenstern und auf Englisch (blockMessen). */
+.ob-start[data-kompakt] > .ob-start-vorschau{ margin-top:18px; }
+.ob-start[data-kompakt] > .btn.ob-start-los{ margin-top:24px; }
+.banner.ob-start-kasten[data-start-zusage="unten"]{ margin:8px 0 0; }
+@media (max-width: 767px) and (max-height: 700px) {
+  .ob-start[data-kompakt] > .ob-start-vorschau{ margin-top:12px; }
+  .ob-start[data-kompakt] .ob-start-logo{ max-height:12vh; max-height:12svh; }
+}
+@media (max-width: 767px) and (max-height: 600px) {
+  .ob-start[data-kompakt] .ob-start-logo{ max-height:8vh; max-height:8svh; }
+}
+@media (min-width: 768px) and (min-height: 560px) {
+  .ob-start[data-kompakt] > .btn.ob-start-los{ margin-top:32px; }
 }
 
 /* Deck */
@@ -939,6 +992,16 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
   padding-left:calc(10px + 1.75 * var(--schritt-schrift)); }
 .ob-start-kasten[data-zusage="ruhig"] .zusage-schloss{ width:calc(1.75 * var(--schritt-schrift)); height:calc(1.75 * var(--schritt-schrift));
   top:calc((1.3em - 1.75 * var(--schritt-schrift)) / 2); }
+/* Zusage mittig unter dem Knopf (Tester 13.12.2026, „Datenschutzhinweis unter dem Knopf zentrieren“, Bild 01-handy-start.png): Im kompakten
+   Startbild (data-start-zusage="unten") stand die Zusage linksbündig an der Kante der Schritte, Knopf, Profillink und Profilhinweis darunter
+   mittig. Jetzt steht sie mittig wie diese: Das Schloss ist ein Zeichen in der Zeile direkt vor dem ersten Wort (so hoch wie die Zeile,
+   damit die erste Zeile nicht höher wird), bricht der Satz um, stehen auch die Folgezeilen mittig unter dem ganzen Block, nicht eingerückt.
+   Schrift, Farbe und Wortlaut bleiben. Diese Regeln stehen hinter der ruhigen Zeile, weil sie gleich gewichtet sind und gewinnen müssen.
+   „Willkommen …“ in qa-lauf.mjs misst in allen acht Fenstern und auf Englisch je Zeile die Mitte, die Mitte gegen den Knopf und das Schloss
+   in der ersten Zeile vor dem ersten Wort (blockBefunde); „Bedienhilfen“ misst das Schloss vor dem Satz. */
+.ob-start-kasten[data-start-zusage="unten"] .banner-hinweis[data-zusage]{ padding-left:0; padding-right:0; text-align:center; text-wrap:balance; }
+.ob-start-kasten[data-start-zusage="unten"] .zusage-schloss{ position:static; display:inline-block; width:1.3em; height:1.3em;
+  vertical-align:top; margin-right:.45em; }
 .hinweis{ background:var(--meadow-tint); border:1px solid var(--edge); border-radius:16px;
   padding:11px 13px; font-size:0.8125rem; margin:0 0 12px; }
 /* OBEN, nicht unten: unten lag das Band auf dem iPhone SE genau auf

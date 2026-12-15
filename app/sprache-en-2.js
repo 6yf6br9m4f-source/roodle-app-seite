@@ -20,7 +20,7 @@
     "Änderungen verworfen. Dein Profil ist unverändert.": "Changes discarded. Your profile is unchanged.",
     // Seitentitel
     "Willkommen": "Welcome", "Dein Hund": "Your dog", "Du": "You", "Fast fertig": "Almost done", "Profil anlegen": "Create profile",
-    "Zwei Hunde formen ein Herz": "Two dogs forming a heart",
+    "roodle: Zwei Hunde formen ein Herz": "roodle: Two dogs forming a heart",
     // Willkommen
     "Gassirunden für glückliche Hunde und ihre Menschen.": "Dog walks for happy dogs and their people.",
     "Das ist echt:": "This is real:",

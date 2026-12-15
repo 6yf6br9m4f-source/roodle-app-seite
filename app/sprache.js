@@ -24,7 +24,9 @@
     try {
       var eigen = W.localStorage.getItem("roodle-sprache");
       if (EIGEN) return eigen;
-      var s = JSON.parse(W.localStorage.getItem("roodle-app") || "null");
+      // Ein unlesbarer Stand der App nimmt der Wahl der Landingpage nicht die Sprache (Vorgang 2026-12-07-1357).
+      var s = null;
+      try { s = JSON.parse(W.localStorage.getItem("roodle-app") || "null"); } catch (e2) { s = null; }
       var w = s && typeof s === "object" ? s.sprache : null;
       return w === "en" || w === "de" ? w : eigen;
     } catch (e) { return null; }

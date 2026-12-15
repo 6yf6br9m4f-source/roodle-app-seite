@@ -147,14 +147,22 @@
       return aus.join(", ");
     }],
     // Untergrund aus zwei erzeugten Bezeichnungen: „Asphalt und Naturboden"
+    // Auch zweiteilige Bezeichnungen mit großem zweitem Wort („feiner Kies“, „wassergebundene Decke“): Bis 13.12.2026 ließ das
+    // Muster nur ein kleines zweites Wort zu, und „Naturboden und wassergebundene Decke“ blieb auf Englisch deutsch stehen
+    // (gefunden von der Prüfung „Englisch für die Runden aller Städte“, Vorgang 2026-12-13-1201).
+    // „Asphalt“ und „Sand“ heißen englisch gleich: Bis 13.12.2026 galt eine Bezeichnung nur als bekannt, wenn ihre Übersetzung sich
+    // unterschied, und „Asphalt und Kies“ blieb deutsch stehen (gleicher Vorgang).
     [/^(.+) und (.+)$/, function (t, kern) {
+      var gleich = { "Asphalt": 1, "Sand": 1 };
       var a = kern(t[1]), b = kern(t[2]);
-      return a !== t[1] && b !== t[2] && /^[A-ZÄÖÜa-zäöü]+( [a-zäöü]+)?$/.test(t[1]) && /^[A-ZÄÖÜa-zäöü]+( [a-zäöü]+)?$/.test(t[2]) ? a + " and " + b.charAt(0).toLowerCase() + b.slice(1) : null;
+      return (a !== t[1] || gleich[t[1]]) && (b !== t[2] || gleich[t[2]]) && /^[A-ZÄÖÜa-zäöü]+( [A-ZÄÖÜa-zäöü]+)?$/.test(t[1]) && /^[A-ZÄÖÜa-zäöü]+( [A-ZÄÖÜa-zäöü]+)?$/.test(t[2]) ? a + " and " + b.charAt(0).toLowerCase() + b.slice(1) : null;
     }],
     // Rundenbeschreibung aus Bausteinen: „Wasser am Weg, viel Schatten und eine Einkehr unterwegs · laut OpenStreetMap."
     [/^(.+) · laut OpenStreetMap\.$/, function (t) {
       var teile = {
-        "Wasser am Weg": "water along the way", "viel Schatten": "plenty of shade", "eine Hundewiese in der Nähe": "a dog meadow nearby",
+        // Der erste Baustein wird vor dem Nachschlagen kleingeschrieben; „Wasser“ steht darum auch klein da (bis 13.12.2026 blieb jede
+        // Beschreibung, die mit „Wasser am Weg“ beginnt, deutsch stehen; gleicher Vorgang).
+        "Wasser am Weg": "water along the way", "wasser am Weg": "water along the way", "viel Schatten": "plenty of shade", "eine Hundewiese in der Nähe": "a dog meadow nearby",
         "eine Einkehr unterwegs": "a place to stop on the way", "keine Hauptstraße in der Nähe": "no main road nearby"
       };
       var roh = t[1].replace(/^./, function (c) { return c.toLowerCase(); }).split(/, | und /), aus = [];

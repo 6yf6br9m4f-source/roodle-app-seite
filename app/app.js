@@ -99,10 +99,35 @@ const MITTEILUNG_TEXTE = { "chat-antwort": "Neue Antwort in einem deiner Chats."
 function mitteilungsText(anlass) { return typeof anlass === "string" && Object.hasOwn(MITTEILUNG_TEXTE, anlass) ? MITTEILUNG_TEXTE[anlass] : null; }
 /** Die eine Entscheidungsstelle vor jedem späteren Versand: Text nur mit Schalter UND ausdrücklicher Zustimmung, sonst null (nichts senden). */
 function mitteilungFuer(anlass) { return MITTEILUNGEN_ERLAUBT && S.mitteilungen === true ? mitteilungsText(anlass) : null; }
-// Eigene Gassirunden speichern (Roadmap roodle; backend/schema-013-eigene-runden.sql, www/konto.js `runden`).
-// Aus, bis Felix und Laura ihn umlegen: Die Datei muss eingespielt und die Datenschutzseite um Name und Strecke gespeicherter Runden
-// ergänzt sein. Aus ist weder „Meine Runden“ im Profil noch „Runde speichern“ an der Karte zu sehen, und nichts wird geschrieben.
+// Eigene Gassirunden speichern (Roadmap roodle; backend/schema-013-eigene-runden.sql, www/konto.js `runden`), seit 14.12.2026 ein Vorteil
+// von roodle plus (Vorgang 2026-12-14-0243). Aus, bis Felix und Laura ihn umlegen: schema-013 muss eingespielt sein, und wer ihn umlegt, setzt
+// im selben Commit den Absatz aus backend/DATENSCHUTZ-EIGENE-RUNDEN.md in store/datenschutz.html ein (die Prüfung verlangt ihn dann und
+// verbietet ihn, solange der Schalter aus ist). Sichtbar wird alles nur, wenn dieser Schalter UND PREMIUM_SICHTBAR an sind (eigeneRundenAn);
+// speichern darf dann nur, wer laut Server plus hat (eigeneRundeSpeichernErlaubt, hatPlus in www/premium.js, nur im Arbeitsspeicher).
+// Gespeicherte Runden verschwinden nie wegen plus: Ansehen und Löschen gehen ohne plus. Kein Aufzeichnen, kein Standort.
 const EIGENE_RUNDEN_SICHTBAR = false;
+// roodle plus (Roadmap roodle, Etappe 2, erste Karte; zurückgeholt am 13.12.2026): Abo über Apple, Seite und Weg zur Kauf-Brücke in www/premium.js,
+// die Brücke in ios/App/App/RoodleKauf.swift. Aus, bis Felix ihn umlegt (Produkte in App Store Connect, Preise, Vorteile, Datenschutz). Aus steht im
+// Profil keine Karte, keine Seite öffnet, und die Kauf-Brücke wird nie gerufen. Die Seite zeigt nur Pflichtangaben, nie Druck (Prüfung „Gelöschte Funktionen …“).
+const PREMIUM_SICHTBAR = false;
+// plus ohne Tagesgrenze (Roadmap roodle, Etappe 2, vierte Karte; Vorgang 2026-12-13-1729; Felix, 13.12.2026: „Ganz aufheben“). Aus, bis Felix ihn
+// umlegt. Nur wenn dieser Schalter UND PREMIUM_SICHTBAR an sind UND der Server plus für das angemeldete Konto bestätigt hat (hatPlus in
+// www/premium.js, nur im Arbeitsspeicher), entfällt die Tagesgrenze in tagesGrenze(). Kein Wert im Gerätespeicher schaltet sie frei. Der Stapel
+// endet auch dann am letzten Nachbarn der Stadt: nichts wird wiederholt, nichts erfunden. Gezählt wird weiter wie bisher (nur auf dem Gerät).
+const PLUS_OHNE_TAGESGRENZE = false;
+// Der Satz im Block „Vorschläge am Tag“ (konto.js, grenzeZeigen), nur wenn die Grenze mit plus wirklich entfällt.
+const PLUS_GRENZE_SATZ = `Mit ${MARKE} plus gibt es unter Entdecken keine Tagesgrenze. Wählst du eine kleinere Zahl, gilt deine Wahl.`;
+// Weitere Hunde als plus-Vorteil (Roadmap roodle, „Vom Autoflow ergänzt“; Vorgang 2026-12-13-2342). Aus, bis Felix ihn umlegt. Nur wenn dieser
+// Schalter UND PREMIUM_SICHTBAR an sind, legt einen weiteren Hund (neben dem ersten in S.profil) nur an, wer laut Server plus hat (hatPlus in
+// www/premium.js, nur im Arbeitsspeicher); kein Wert im Gerätespeicher schaltet frei. Die Entscheidung fällt allein in weitererHundErlaubt()
+// und hundNeu() unter „Deine Hunde“. Vorhandene Hunde bleiben immer: ansehen, bearbeiten, entfernen gehen ohne plus wie bisher, auch nach dem
+// Ende von plus. Aus (oder PREMIUM_SICHTBAR aus) legt jeder weitere Hunde an wie vorher.
+const PLUS_MEHRERE_HUNDE = false;
+// Kaufverbot bis zur Öffnung der Stadt (Vorgang 2026-12-14-0420, Empfehlung hinter Schalter; Felix entscheidet). Aus, bis Felix ihn umlegt. Nur wenn
+// dieser Schalter UND PREMIUM_SICHTBAR an sind, zeigt die plus-Seite den Knopf „Abonnieren“ erst, wenn der Server die Stadt als offen meldet
+// (stadt_offen, www/premium.js); bei geschlossener oder unbekannter Stadt steht dort „Kaufen geht, sobald deine Stadt offen ist.“. „Käufe
+// wiederherstellen“ und „Abo verwalten“ bleiben in jedem Stand. Den Satz zum Stand der Stadt zeigt die Seite auch mit Schalter aus.
+const PLUS_KAUF_ERST_BEI_OFFENER_STADT = false;
 // Match beenden im Konto-Chat (Roadmap roodle; backend/schema-018-match-beenden.sql, www/konto.js `matchBeendenDialog`). Aus, bis Felix die Datei
 // eingespielt hat. Dann steht im Chatmenü „Match beenden“ mit Rückfrage: das Match verschwindet bei beiden, niemand wird blockiert. Aus ist der
 // Eintrag nicht da, und nichts wird gelesen oder geschrieben.
@@ -176,13 +201,15 @@ const START_EIN_SATZ = true;
 // „Sag, wie viel Zeit ihr habt, und sieh passende Runden.“). An heißt: unter dem Logo steht in jeder Fassung ohne Gegenüber START_UNTERZEILE,
 // ohne Zeit und ohne Nachbarn oder Treffen (die gibt es in 1.0 nicht). Aus heißt: der Satz vom 29.11.2026.
 const START_NUTZEN = true;
-const START_UNTERZEILE = "Neue Wege für euch beide, direkt in deiner Stadt.";
+// Seit 13.12.2026 (Tester „Ersten Satz eindeutig auf Hund beziehen“) nennen beide Untertitel den Hund statt „euch beide“, das sich als zwei
+// Menschen und damit als Dating lesen ließ.
+const START_UNTERZEILE = "Neue Wege für dich und deinen Hund, direkt in deiner Stadt.";
 // Untertitel nennt, was heute geht (Tester, 04.12.2026: „Versprechen und Inhalt passen nicht“): Unter „Finde dein Rudel.“ versprach „Neue Wege
 // für euch beide …“ mehr, als die Schritte der Fassung ohne Nachbarn einlösen. An heißt: Ohne Nachbarn (nachbarnHier nein, ohne Gegenüber) steht
 // START_UNTERZEILE_HEUTE, das nennt nur die Gassirunden; die Fassung mit Nachbarn behält START_UNTERZEILE, weil ihre Schritte Passung und
 // Spieltreffs nennen. Was mit Nachbarn dazukommt, sagt die Zeile START_AUSBLICK_SATZ unter den Schritten. Aus heißt: der Satz vom 30.11.2026.
 const START_UNTERZEILE_HEUTE_AN = true;
-const START_UNTERZEILE_HEUTE = "Gassirunden für euch beide, direkt in deiner Stadt.";
+const START_UNTERZEILE_HEUTE = "Gassirunden für dich und deinen Hund, direkt in deiner Stadt.";
 // Schritte klar und freiwillig (Tester, 01.12.2026: „Schritt 3 klingt nach Pflicht“): „Leg ein Hundeprofil an, wenn du magst, ohne Konto.“ las
 // sich als Aufforderung, „Konto.“ stand allein in der letzten Zeile, und „Runde“ erklärte sich nicht. An heißt, in der Fassung ohne Nachbarn:
 // Schritt 1 nennt die Gassirunde, Schritt 3 sagt, dass das Hundeprofil freiwillig ist und auf dem Gerät bleibt, und in jedem Schritt sind die
@@ -193,6 +220,14 @@ const START_SCHRITTE_KLAR = true;
 const START_SCHRITT_RUNDE = "Wähl eine Gassirunde, die zu eurer Zeit passt.";
 const START_SCHRITT_PROFIL = "Ein Hundeprofil ist freiwillig und bleibt auf deinem Gerät.";
 const START_SCHRITT_PROFIL_KONTO = "Ein Hundeprofil ist freiwillig.";
+// Stadt als erster Schritt (Tester, 10.12.2026: „Dritter Schritt ist kein Schritt“, Bild 01-handy-start.png): Schritt 3 „Ein Hundeprofil ist
+// freiwillig.“ war ein Hinweis, keine Handlung, und die Stadtwahl, die nach „Runden entdecken“ als Erstes kommt, stand nur klein unter dem
+// Knopf. An heißt, in der Fassung ohne Nachbarn: Die Schritte lauten Stadt wählen, Gassirunde wählen, Runde starten (Reihenfolge der App);
+// der Profilsatz steht als ruhige Fußnote direkt unter „Hundeprofil anlegen“ (#start-profil-hinweis, aria-describedby der Schaltfläche);
+// die Zeile unter dem Knopf entfällt, weil Schritt 1 die Stadtwahl sagt und „ohne Konto“ schon in der Zusage steht. Die Fassung mit Nachbarn
+// behält ihre Schritte. Aus heißt: Startbild wie am 07.12.2026.
+const START_SCHRITTE_STADT = true;
+const START_SCHRITT_STADT = "Wähl deine Stadt.";
 // Zusage ruhig (Tester, 04.12.2026: „Datenschutzkasten wirkt wie Knopf“): Der weiße Kasten mit grünem Rand und Schloss vom 30.11.2026 sah aus
 // wie ein bedienbares Element, war aber nur Text, und Schritt 3 sagte „bleibt auf deinem Gerät“ ein zweites Mal. An heißt: Die Zusage
 // „Ohne Konto, ohne Standort …“ steht als ruhige Textzeile ohne Rahmen und ohne Fläche, dunkel, halbfett, mit dem Schloss links
@@ -200,11 +235,24 @@ const START_SCHRITT_PROFIL_KONTO = "Ein Hundeprofil ist freiwillig.";
 // START_SCHRITT_PROFIL_KONTO. Wo die Zusage nicht steht (Fassung mit Nachbarn, Altfassung), bleibt Schritt 3. Aus heißt: Kasten und
 // Schritt 3 wie am 30.11. und 01.12.2026.
 const ZUSAGE_RUHIG = true;
+// Kompaktes Startbild (Tester, 10.12.2026: „Startbildschirm hat zu viel Text“, Bild 02-gross-start.png): Zwischen Logo und Knopf standen
+// Untertitel, Zusage, drei Schritte und darunter weitere Zeilen; in der großen Ansicht drängte sich alles bis an den Knopf. An heißt, überall
+// wo die Zusage steht (ohne Gegenüber, schlank, ohne Nachbarn): Zwischen Logo und Knopf stehen nur Untertitel und die drei Schritte, die
+// Zusage „Ohne Konto, ohne Standort: alles bleibt auf deinem Gerät.“ steht als einziger kurzer Datenschutzsatz direkt unter „Runden
+// entdecken“ (derselbe ruhige Kasten mit Schloss, data-start-zusage="unten"), darunter die Schaltfläche zum Hundeprofil. Der Knopf hält
+// Abstand zu den Schritten (style.css, Block „Kompaktes Startbild“). Aus heißt: Zusage oben über den Schritten wie am 12.12.2026.
+const START_KOMPAKT = true;
 // Strecke ehrlich als geschätzt (Tester, 02.12.2026: „Standort-Versprechen widerspricht der Strecke“): Neben „Ohne Konto, ohne Standort“ klang
 // „am Ende siehst du Zeit und ungefähre Strecke“ nach Ortung. gassiAbschluss rechnet die Strecke aus der Zeit („Die Strecke ist aus der Zeit
 // geschätzt.“), also nennt Schritt 2 genau diese Herkunft. Aus heißt: der Wortlaut vom 29.11.2026.
 const START_STRECKE_GESCHAETZT = true;
-const START_SCHRITT_STRECKE = START_STRECKE_GESCHAETZT
+// Strecken-Schritt kurz (Tester, 13.12.2026: „Schritt drei kürzer formulieren“): „… und eine daraus geschätzte Strecke“ las sich in der ersten
+// Minute wie ein Vorbehalt. An heißt: zwei kurze Sätze, die Strecke heißt weiter „geschätzt“ (die Regel „Strecke mit Herkunft“ neben „ohne
+// Standort“ bleibt erfüllt); woraus geschätzt wird, sagt die Rückschau am Ende der Runde. Aus heißt: der Wortlaut vom 02.12.2026.
+const START_SCHRITT_KURZ = true;
+const START_SCHRITT_STRECKE = START_STRECKE_GESCHAETZT && START_SCHRITT_KURZ
+  ? "Starte die Runde. Danach siehst du Zeit und geschätzte Strecke."
+  : START_STRECKE_GESCHAETZT
   ? "Starte die Runde, am Ende siehst du die Zeit und eine daraus geschätzte Strecke."
   : "Starte die Runde, am Ende siehst du Zeit und ungefähre Strecke.";
 // Ausblick unter den Schritten (Tester, 02.12.2026: „Versprechen und Schritte passen nicht“): „Finde dein Rudel.“ verspricht Hunde, die
@@ -213,6 +261,7 @@ const START_SCHRITT_STRECKE = START_STRECKE_GESCHAETZT
 // Fassung ohne Nachbarn (nachbarnHier nein, ohne Gegenüber) eine Zeile ohne Nummer und Zeichen, was mit Nachbarn dazukommt; ohne Datum und ohne
 // Zahl, weil es keinen Termin gibt. Die Fassung mit Nachbarn nennt Passung und Spieltreffs schon in ihren Schritten und bekommt die Zeile nicht.
 // Aus heißt: das Willkommen ohne Zeile wie am 02.12.2026 vor diesem Bau.
+// Seit 12.12.2026 steht die Zeile nur mit GEGENUEBER (Bedingung in zeigeOnboarding): ohne echte Nachbarn kein Versprechen auf sie.
 const START_AUSBLICK = true;
 // Ausblick einladend (Tester, 07.12.2026: „Matching-Versprechen fehlt im Einstieg“): Der Satz „… kommen dazu, sobald …“ las sich als lose
 // Fußnote, dass noch nichts da ist. An heißt: Der Satz beginnt mit dem, was Nachbarn aus der eigenen Stadt mitbringen, und vor ihm steht ein
@@ -1041,8 +1090,8 @@ function gassiTeilPfad(route, anteil) {
 // Für welche Tageszeit gerade geplant wird. null = jetzt.
 let gassiPlanZeit = null;
 // Wie viel Zeit man HAT. Keine Runde ist kürzer als 35 Minuten - wer vor dem
-// Büro 20 hat, bekam bisher nichts. Bewusst nicht gespeichert: eine Planungshilfe
-// für den Moment, kein Ziel und keine Vorgabe (HUMANE-TECH).
+// Büro 20 hat, bekam bisher nichts. Eine Planungshilfe, kein Ziel und keine Vorgabe (HUMANE-TECH).
+// Seit Vorgang 2026-12-13-0203 bleibt die Wahl auf dem Gerät (S.zeitBudget, siehe „Gewähltes Zeitbudget“ unten).
 let gassiBudgetMin = null;
 const GASSI_BUDGETS = [20, 30, 45];
 // Zeitbudget ohne Sackgasse (Vorgang 2026-11-21-1742): Passen weniger als so viele Runden in die gewählte Zeit,
@@ -1050,10 +1099,13 @@ const GASSI_BUDGETS = [20, 30, 45];
 const GASSI_ZEIT_PLAETZE = 3;
 // Die Auswahl für ein Zeitbudget: erst alle passenden Runden, dann (falls zu wenige) die nächstkürzeren, beides
 // aufsteigend nach Dauer. `satz` erklärt einmal über dem Stapel, warum längere dabei sind; ohne Auffüllen ist er leer.
+// Gemerkte Runden (Vorgang 2026-12-13-0005): Mit Budget wird zuerst nach Dauer gefiltert, erst danach rücken die gemerkten unter
+// den passenden nach vorn, untereinander nach Dauer. Aufgefüllt wird nur nach Dauer aus den Daten: Der Aufrufer gibt mit Budget die
+// Runden ungemerkt herein, damit eine gemerkte zu lange Runde auch bei gleicher Dauer nicht in die Auswahl rückt.
 function gassiZeitAuswahl(runden, budget) {
   if (!budget) return { liste: runden, passen: runden.length, satz: "" };
   const nachDauer = [...runden].sort((a, b) => a.minuten - b.minuten);
-  const passend = nachDauer.filter((r) => r.minuten <= budget);
+  const passend = gemerktZuerst(nachDauer.filter((r) => r.minuten <= budget));
   if (passend.length >= GASSI_ZEIT_PLAETZE) return { liste: passend, passen: passend.length, satz: "" };
   const laenger = nachDauer.filter((r) => r.minuten > budget).slice(0, GASSI_ZEIT_PLAETZE - passend.length);
   const liste = passend.concat(laenger);
@@ -1069,6 +1121,20 @@ function gassiZeitAuswahl(runden, budget) {
 // dieser Satz mit einem Knopf, der die Filter zurücksetzt; ohne Zahl, ohne Aufforderung. Heute ist der einzige Filter die Zeit,
 // und die füllt mit den kürzesten Runden auf; der Satz ist das Netz für den Fall, dass ein Filter doch einmal leer bleibt.
 const FILTER_LEER_SATZ = "Keine Runde passt zu diesen Filtern.";
+// Runden nach Merkmal eingrenzen (Vorgang 2026-12-13-1520, Roadmap „Vom Autoflow ergänzt“): genau ein Merkmal oder keines, seit
+// Vorgang 2026-12-13-1616 über den Neustart gemerkt (S.merkmal, siehe „Gewähltes Merkmal“ unten). Zur Wahl steht nur, was eine Runde der Stadt trägt, nach
+// Häufigkeit in der Stadt, bei Gleichstand in der Reihenfolge von GASSI_MERKMALE. Eingegrenzt wird erst nach Merkmal, dann nach
+// Zeit; das Auffüllen des Zeitbudgets greift damit nur unter Runden mit dem Merkmal. Die Daten der Runden bleiben unberührt.
+let gassiMerkmal = null;
+function gassiMerkmaleDerStadt(runden) {
+  const zahl = new Map();
+  for (const r of runden) for (const m of new Set(r.merkmale || [])) zahl.set(m, (zahl.get(m) || 0) + 1);
+  return GASSI_MERKMALE.map(([k], i) => ({ k, i, n: zahl.get(k) || 0 })).filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || a.i - b.i).map((x) => x.k);
+}
+function gassiNachMerkmal(runden, merkmal) {
+  return merkmal ? runden.filter((r) => (r.merkmale || []).includes(merkmal)) : runden;
+}
 // „Später" aufgeklappt, ohne dass schon eine Tageszeit gewählt ist. Wie das Budget nicht gespeichert.
 let gassiSpaeterOffen = false;
 // Ab so vielen Pixeln seitwärts (und deutlich mehr seitwärts als senkrecht) ist ein Wisch ein Blättern.
@@ -1233,8 +1299,42 @@ const LEER = { profil: null, gesehen: [], matches: {}, wischTag: heuteISO(), wis
   gassi: { route: null, seit: null }, gassiGesamt: 0, gassiLog: [], chatEntwurf: {},
   dogwalker: null, dwGesuch: null, dwChats: {} };
 let S;
-try { S = Object.assign({}, LEER, JSON.parse(localStorage.getItem("roodle-app") || "{}")); }
-catch { S = { ...LEER }; }
+// Beschädigter Gerätespeicher sperrt keine Runden (Vorgang 2026-12-07-1357, Felix' Roadmap-Punkt „Unlesbarer Gerätespeicher sperrt
+// die Runden nicht“). Alles liegt in einem Schlüssel; die drei Einträge Profil, Stadt und laufende Runde sind Felder darin. Lässt sich
+// der Schlüssel nicht lesen (abgeschnitten, kein JSON, kein Objekt) oder hat einer der drei Einträge eine falsche Form, startet die App
+// mit dem Grundzustand dieses Eintrags (Profil ohne Hund, Grundstadt, keine laufende Runde) und zeigt die Runden. Der unlesbare Stand
+// bleibt im Gerät liegen: sichern() schreibt an seiner Stelle den rohen Wert zurück, solange die Person den Eintrag nicht selbst ändert
+// (speicherSchutz). Über den Runden steht ein ruhiger Satz, was nicht gelesen werden konnte (speicherHinweisHtml).
+const SPEICHER_EINTRAEGE = ["profil", "stadt", "gassi"];
+const SPEICHER_NAMEN = { profil: "dein Profil", stadt: "deine Stadt", gassi: "deine laufende Runde" };
+let speicherGanzRoh = null;          // der ganze rohe Text, wenn der Schlüssel unlesbar war
+const speicherRohFeld = {};          // Eintrag -> roher Wert als JSON-Text, wenn nur dieser Eintrag eine falsche Form hatte
+const speicherErsatz = {};           // Eintrag -> JSON-Text des Grundzustands, den die App an seine Stelle gesetzt hat
+let speicherHinweisWeg = false;      // die Person hat den Satz für diesen Start geschlossen
+{
+  let roh = null, gelesen;
+  try { roh = localStorage.getItem("roodle-app"); } catch { roh = null; }
+  try { gelesen = JSON.parse(roh || "{}"); } catch { gelesen = undefined; }
+  if (gelesen && typeof gelesen === "object" && !Array.isArray(gelesen)) {
+    S = Object.assign({}, LEER, gelesen);
+    // Die rohen Werte der drei Einträge festhalten, bevor das Säubern unten sie anfasst (das Profil wird an Ort und Stelle geändert).
+    for (const k of SPEICHER_EINTRAEGE) if (k in gelesen) speicherRohFeld[k] = JSON.stringify(gelesen[k]);
+  } else {
+    S = { ...LEER, gassi: { route: null, seit: null } };
+    if (roh) speicherGanzRoh = roh;
+    // Auch hier die Runden statt des Willkommens: Zustand ohne Hundeprofil wie nach dem Kurzstart.
+    if (roh && KURZSTART) S.profil = kurzProfilLeer();
+  }
+}
+// Ein Eintrag hatte eine falsche Form: Die Stelle, die ihn säubert, meldet ihn hier. Nur ein gemeldeter Eintrag bleibt roh im Gerät.
+const speicherDefekt = new Set();
+const speicherMelden = (k) => { if (k in speicherRohFeld) speicherDefekt.add(k); };
+// Die Person hat den Eintrag selbst gesetzt (Stadt gewählt, Profil angelegt, Sprache gewählt): ab dann gilt ihr neuer Wert, der rohe fällt weg.
+// Bei einem ganz unlesbaren Schlüssel ersetzt das erste solche Speichern den ganzen Text.
+function speicherFreigeben(k) {
+  speicherDefekt.delete(k);
+  if (speicherGanzRoh !== null) speicherGanzRoh = null;
+}
 // Schema-Schutz (Härtung vor Release): localStorage überlebt jedes App-Update. Ein
 // State mit falschen Typen (Restore, künftige Migration) darf die App nie töten -
 // feldweise normalisieren, kaputtes Profil heißt sauber zurück ins Onboarding.
@@ -1246,11 +1346,11 @@ if (!Array.isArray(S.gesehen)) S.gesehen = [];
 // Stände von vor dem Städte-Umbau kennen keine Stadt - sie wurden in München
 // angelegt, also bekommen sie München. Ein unbekannter Schlüssel (Stadt später
 // entfernt) fällt auf den Standard zurück, statt die App leerlaufen zu lassen.
-if (typeof S.stadt !== "string" || !STAEDTE[S.stadt]) S.stadt = STADT_STANDARD;
+if (typeof S.stadt !== "string" || !STAEDTE[S.stadt]) { if (S.stadt !== undefined) speicherMelden("stadt"); S.stadt = STADT_STANDARD; }
 // Sprachwahl (22.10.2026): "en" oder "de". Fehlt sie, hat der Mensch nie gewählt, und sprache.js bleibt bei Deutsch (oder nimmt die
 // Wahl der Landingpage unter derselben Adresse). Der Schalter im Kopf ruft speichern() und lädt neu; alles Übersetzen steht in sprache.js.
 if (S.sprache !== "en" && S.sprache !== "de") delete S.sprache;
-if (window.ROODLE_SPRACHE) window.ROODLE_SPRACHE.speichern = (l) => { S.sprache = l; sichern(); };
+if (window.ROODLE_SPRACHE) window.ROODLE_SPRACHE.speichern = (l) => { S.sprache = l; speicherFreigeben("sprache"); sichern(); };
 
 // ---------- Was zu EINER Stadt gehört ----------
 // Die Beispiel-Profile jeder Stadt tragen die IDs 1 bis 30. Ein Match auf id 22
@@ -1264,6 +1364,9 @@ if (window.ROODLE_SPRACHE) window.ROODLE_SPRACHE.speichern = (l) => { S.sprache 
 // alte Stand beiseitegelegt statt gelöscht - wer zurückwechselt, findet ihn wieder.
 const STADT_GEBUNDEN = ["matches", "gesehen", "beendet", "rsvp", "gassi", "gassiGesamt",
   "gassiLog", "gassiPlan", "chatEntwurf", "spontanBis", "eigeneSpontan", "eigeneTreffs"];
+// Gemerkte Runden gehören ebenfalls zur Stadt; eigene Zeile, damit die Liste oben wortgleich bleibt (Prüfung „Eigene Einträge“).
+// „gemerkt“ fehlt in LEER_JE_STADT mit Absicht: Eine Stadt ohne gemerkte Runde trägt den Eintrag gar nicht (siehe „Gemerkte Runden“ unten).
+STADT_GEBUNDEN.push("gemerkt");
 const LEER_JE_STADT = () => ({ matches: {}, gesehen: [], beendet: [], rsvp: [],
   gassi: { route: null, seit: null }, gassiGesamt: 0, gassiLog: [], gassiPlan: null,
   chatEntwurf: {}, spontanBis: null, eigeneSpontan: [], eigeneTreffs: [] });
@@ -1278,9 +1381,62 @@ function stadtWechseln(neu) {
   for (const k of STADT_GEBUNDEN) S[k] = kommt[k] !== undefined ? kommt[k] : LEER_JE_STADT()[k];
   delete S.proStadt[neu];
   S.stadt = neu;
+  speicherFreigeben("stadt");
   return true;
 }
 if (!Array.isArray(S.beendet)) S.beendet = [];
+// Gemerkte Runden (Vorgang 2026-12-12-1905, Felix' Roadmap-Punkt „Runde merken“): In der Rundenkarte lässt sich eine Runde auf dem
+// Gerät merken und wieder lösen; gemerkte Runden der gewählten Stadt stehen vorn in der Liste, untereinander in der Reihenfolge der
+// Daten. Gespeichert sind nur Kennungen in S.gemerkt (im Schlüssel roodle-app, je Stadt über STADT_GEBUNDEN, weil Kennungen wie
+// „stadtpark“ in mehreren Städten vorkommen). Kein Konto, kein Netz, kein Zähler. Den Eintrag gibt es erst, wenn eine Runde gemerkt ist;
+// ein fehlender oder kaputter Eintrag heißt „nichts gemerkt“, ein älterer Gerätestand bleibt unverändert lesbar. Eine Kennung, die es in
+// den Runden der Stadt nicht mehr gibt, nennt seit Vorgang 2026-12-13-0103 ein ruhiger Satz über den Runden (gemerktFehltEinsetzen).
+// „Alles zurücksetzen“ nimmt roodle-app und damit die Merkung mit.
+const GEMERKT_MAX = 50;
+const gemerktSaeubern = (v) => Array.isArray(v)
+  ? [...new Set(v.filter((k) => typeof k === "string" && k && k.length <= 80))].slice(0, GEMERKT_MAX) : [];
+if ("gemerkt" in S) { S.gemerkt = gemerktSaeubern(S.gemerkt); if (!S.gemerkt.length) delete S.gemerkt; }
+const gemerktKeys = () => gemerktSaeubern(S.gemerkt);
+const istGemerkt = (key) => gemerktKeys().includes(key);
+// Merkt die Runde oder löst die Merkung; gibt zurück, ob sie danach gemerkt ist. Speichern macht die Stelle, die es aufruft.
+function rundeMerkenUmschalten(key) {
+  const alt = gemerktKeys();
+  const war = alt.includes(key);
+  const neu = war ? alt.filter((k) => k !== key) : [...alt, key].slice(-GEMERKT_MAX);
+  if (neu.length) S.gemerkt = neu; else delete S.gemerkt;
+  return !war;
+}
+// Gewähltes Zeitbudget (Vorgang 2026-12-13-0203, Felix' Roadmap-Punkt unter „Vom Autoflow ergänzt“): Die Wahl bei den Runden liegt
+// in S.zeitBudget im Schlüssel roodle-app und gilt für alle Städte. „egal“ nimmt den Eintrag weg, statt „egal“ zu speichern; einen
+// Eintrag gibt es also nur mit einem Budget aus GASSI_BUDGETS. Ein anderer Wert (kaputt oder aus einer späteren Version) fällt beim
+// Start still weg, die Ansicht zeigt dann „egal“. „Alles zurücksetzen“ nimmt roodle-app und damit die Wahl mit. Kein Konto, kein Netz.
+const zeitBudgetSaeubern = (v) => GASSI_BUDGETS.includes(v) ? v : null;
+if ("zeitBudget" in S) { const b = zeitBudgetSaeubern(S.zeitBudget); if (b) S.zeitBudget = b; else delete S.zeitBudget; }
+gassiBudgetMin = zeitBudgetSaeubern(S.zeitBudget);
+// Setzt die Wahl und hält den Eintrag gleich; speichern macht die Stelle, die es aufruft.
+function zeitBudgetSetzen(b) {
+  gassiBudgetMin = zeitBudgetSaeubern(b);
+  if (gassiBudgetMin) S.zeitBudget = gassiBudgetMin; else delete S.zeitBudget;
+}
+// Gewähltes Merkmal (Vorgang 2026-12-13-1616, Felix' Roadmap-Punkt „Gewähltes Merkmal bleibt“): wie das Zeitbudget in S.merkmal im
+// Schlüssel roodle-app, für alle Städte, gespeichert als Kennung aus GASSI_MERKMALE (sprachunabhängig). Ein Tipp, der die Wahl löst,
+// und „Filter zurücksetzen“ nehmen den Eintrag weg; einen Eintrag gibt es also nur mit einem bekannten Merkmal. Ein anderer Wert fällt
+// beim Start still weg. Kennt die gewählte Stadt das Merkmal nicht (geprüft erst mit geladenen Runden), fällt die Wahl samt Eintrag
+// weg, damit nie eine leere Liste ohne sichtbare Wahl entsteht. „Alles zurücksetzen“ nimmt roodle-app mit. Kein Konto, kein Netz.
+const merkmalSaeubern = (v) => typeof v === "string" && GASSI_MERKMALE.some(([k]) => k === v) ? v : null;
+if ("merkmal" in S) { const m = merkmalSaeubern(S.merkmal); if (m) S.merkmal = m; else delete S.merkmal; }
+gassiMerkmal = merkmalSaeubern(S.merkmal);
+// Setzt die Wahl und hält den Eintrag gleich; speichern macht die Stelle, die es aufruft.
+function merkmalSetzen(m) {
+  gassiMerkmal = merkmalSaeubern(m);
+  if (gassiMerkmal) S.merkmal = gassiMerkmal; else delete S.merkmal;
+}
+// Gemerkte zuerst, sonst unverändert; ohne Merkung dieselbe Liste wie vorher.
+function gemerktZuerst(runden) {
+  const g = new Set(gemerktKeys());
+  if (!g.size) return runden;
+  return [...runden.filter((r) => g.has(r.key)), ...runden.filter((r) => !g.has(r.key))];
+}
 // Weitere Hunde auf dem Gerät (S.weitereHunde, S.aktiverHund; nur mit HUNDE_IM_KONTO abgeglichen). Es entsteht nie ein Schlüssel, der
 // nicht schon da ist; Kaputtes fliegt raus, und ein aktiver Hund, den es nicht gibt, heißt wieder der erste Hund.
 if ("weitereHunde" in S) {
@@ -1336,7 +1492,15 @@ const ungelesenZahl = (mt) => {
 };
 if (typeof S.wischZahl !== "number" || !Number.isFinite(S.wischZahl)) S.wischZahl = 0;
 S.wischZahl = Math.max(0, Math.floor(S.wischZahl)); // "21.3 von 25" ist kein Zähler
-if (!S.gassi || typeof S.gassi !== "object" || Array.isArray(S.gassi)) S.gassi = { route: null, seit: null };
+// Laufende Runde: ein Objekt mit Runde (Text oder leer) und Startzeit (lesbarer Zeitpunkt oder leer). Alles andere, auch eine Runde mit
+// einer Startzeit, die keine Zeit ist, gilt als beschädigt (Vorgang 2026-12-07-1357): keine laufende Runde, der rohe Wert bleibt im Gerät.
+{
+  const g = S.gassi;
+  const form = g && typeof g === "object" && !Array.isArray(g)
+    && (g.route === null || g.route === undefined || typeof g.route === "string")
+    && (g.seit === null || g.seit === undefined || (typeof g.seit === "string" && Number.isFinite(Date.parse(g.seit))));
+  if (!form) { speicherMelden("gassi"); S.gassi = { route: null, seit: null }; }
+}
 if (typeof S.gassiGesamt !== "number" || !Number.isFinite(S.gassiGesamt) || S.gassiGesamt < 0) S.gassiGesamt = 0;
 S.gassiGesamt = Math.floor(S.gassiGesamt);
 // Runden-Rückschau: die letzten 30 Einträge, feldweise gesäubert. Bewusst KEIN
@@ -1423,7 +1587,7 @@ function geburtAlterText(s, jetzt = new Date()) {
 }
 const HUND_FOTOS_MAX = 5; // Obergrenze der Hundefotos im Profil (19.10.2026), seit 23.10.2026 auch der Halterfotos
 const LIEBLING_MAX = 5;   // Obergrenze der Lieblingsrouten im Profil (23.10.2026)
-if (S.profil) {
+if (S.profil !== null && S.profil !== undefined) {
   const p = S.profil;
   // Pflichtfelder müssen echte, nicht-leere STRINGS sein (Flotten-Fund: ein Objekt
   // als hund rutschte durch den Truthy-Check und stand als "[object Object]" im UI).
@@ -1433,7 +1597,13 @@ if (S.profil) {
   // Schalter; ist er aus, fällt es weg wie jedes unvollständige Profil, und das Willkommen kommt wieder.
   const kurz = KURZSTART && p && typeof p === "object" && !Array.isArray(p) && p.kurz === true && !str(p.hund);
   if (kurz) { S.profil = { ...kurzProfilLeer(), viertel: typeof p.viertel === "string" && VIERTEL_VON(S.stadt).includes(p.viertel) ? p.viertel : "" }; }
-  else if (!pflicht) S.profil = null;
+  // Ein Profil, das sich nicht lesen lässt, heißt Zustand ohne Hundeprofil mit den Runden (wie nach dem Kurzstart), nicht zurück ins
+  // Willkommen (Vorgang 2026-12-07-1357). Ein Kurzstart-Profil bei ausgeschaltetem Schalter ist nicht beschädigt und fällt still weg.
+  else if (!pflicht) {
+    const kurzOhneSchalter = p && typeof p === "object" && !Array.isArray(p) && p.kurz === true;
+    if (!kurzOhneSchalter) speicherMelden("profil");
+    S.profil = !kurzOhneSchalter && KURZSTART ? kurzProfilLeer() : null;
+  }
   else {
     for (const feld of ["spiel", "vertraeglich", "zeiten"]) if (!Array.isArray(p[feld])) p[feld] = [];
     // Zahlen ZWINGEN statt vertrauen - ein String an dieser Stelle wäre nicht nur
@@ -1523,15 +1693,311 @@ const playUngelesen = () => Object.values(S.matches).filter((mt) => ungelesenZah
 // Ein fehlgeschlagenes Speichern darf nicht still sein: sonst „gelingt" das
 // Onboarding, und nach dem nächsten Start ist alles weg (Flotten-Fund HOCH -
 // reproduziert mit vollem localStorage). Der Nutzer erfährt es sofort.
+// Beschädigter Gerätespeicher (Vorgang 2026-12-07-1357): Der Lesestand ist fertig. Für jeden beschädigten Eintrag merkt sich die App den
+// Grundzustand, den sie an seine Stelle gesetzt hat; solange S dort noch genau diesen Wert trägt, hat die Person nichts geändert, und
+// sichern() schreibt den rohen Wert zurück. Die App öffnet dann bei den Runden.
+for (const k of SPEICHER_EINTRAEGE) speicherErsatz[k] = JSON.stringify(S[k]);
+if (speicherGanzRoh !== null || speicherDefekt.size) { S.tab = "community"; S.cReiter = "runden"; }
+// Der Text, den sichern() ins Gerät schreibt, solange ein beschädigter Eintrag unverändert ist: S, aber an seiner Stelle der rohe Wert
+// (bei einem ganz unlesbaren Schlüssel der ganze rohe Text). Ohne geschützten Eintrag null, dann schreibt sichern() S wie immer.
+function speicherSchutzText() {
+  if (speicherGanzRoh !== null) {
+    if (SPEICHER_EINTRAEGE.every((k) => JSON.stringify(S[k]) === speicherErsatz[k])) return speicherGanzRoh;
+    speicherGanzRoh = null;
+  }
+  for (const k of [...speicherDefekt]) if (JSON.stringify(S[k]) !== speicherErsatz[k]) speicherDefekt.delete(k);
+  if (!speicherDefekt.size) return null;
+  const raus = { ...S };
+  for (const k of speicherDefekt) raus[k] = JSON.parse(speicherRohFeld[k]);
+  return JSON.stringify(raus);
+}
+// Der ruhige Satz über den Runden: was nicht gelesen werden konnte. Keine Alarmfarbe, keine Zahl; „Schließen“ nimmt ihn für diesen Start weg.
+const SPEICHER_SATZ_GANZ = "Deine gespeicherten Angaben ließen sich nicht lesen.";
+const SPEICHER_SATZ_RUNDEN = "Die Runden sind trotzdem da.";
+function speicherSatzTeil(namen) {
+  const liste = namen.length < 2 ? namen[0] : `${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}`;
+  return `Ein Teil deiner gespeicherten Angaben ließ sich nicht lesen: ${liste}.`;
+}
+function speicherHinweisHtml() {
+  if (speicherHinweisWeg) return "";
+  const ganz = speicherGanzRoh !== null;
+  const keys = ganz ? [] : SPEICHER_EINTRAEGE.filter((k) => speicherDefekt.has(k));
+  if (!ganz && !keys.length) return "";
+  const satz = ganz ? SPEICHER_SATZ_GANZ : speicherSatzTeil(keys.map((k) => SPEICHER_NAMEN[k]));
+  return `<div data-speicher-unlesbar="${ganz ? "ganz" : keys.join(" ")}" role="status" style="margin:0 0 11px">
+    <p class="klein" style="margin:0"><span data-speicher-satz>${esc(satz)}</span> <span>${esc(SPEICHER_SATZ_RUNDEN)}</span></p>
+    <button type="button" class="btn btn-ghost" data-speicher-zu style="margin-top:6px;min-height:44px">Schließen</button></div>`;
+}
+function speicherHinweisEinsetzen(sektion) {
+  const html = speicherHinweisHtml();
+  if (!html || !sektion) return sektion;
+  const h = el(html);
+  h.querySelector("[data-speicher-zu]").onclick = () => { speicherHinweisWeg = true; h.remove(); };
+  const kopf = sektion.querySelector(".caps");
+  if (kopf) kopf.after(h); else sektion.prepend(h);
+  return sektion;
+}
+// Update behält den Gerätestand (Vorgang 2026-12-12-1705, Felix' Roadmap-Punkt „Update behält den Gerätestand“): Ein Gerät aus einem
+// früheren Paket kann eine laufende Runde gespeichert haben, die es heute nicht mehr gibt (etwa eine der Runden, die wegen Hundeverbot
+// herausgenommen wurden). Profil und Stadt bleiben wie gespeichert. Sobald die Runden der Stadt geladen sind und die gespeicherte Runde
+// darunter fehlt, endet sie ohne Eintrag (zählt nicht mit, kommt nicht als Anzeige zurück), und über den Runden steht ein ruhiger Satz,
+// bis die Person ihn schließt. Nur im Speicher der Seite gemerkt, kein neuer Schlüssel im Gerät.
+const RUNDE_ENTFERNT_SATZ = "Die Runde, die du begonnen hattest, gibt es nicht mehr.";
+const RUNDE_ENTFERNT_FOLGE = "Sie ist beendet und zählt nicht mit.";
+const RUNDE_ENTFERNT_BLEIBT = "Deine Stadt und dein Profil sind geblieben.";
+const RUNDE_ENTFERNT_BLEIBT_STADT = "Deine Stadt ist geblieben.";
+let rundeEntfernt = false;
+function rundeEntferntPruefen() {
+  const g = S.gassi;
+  if (!gassiGibtEs() || !g || typeof g !== "object" || !g.seit || typeof g.route !== "string" || !g.route || gassiRoute(g.route)) return;
+  S.gassi = { route: null, seit: null };
+  rundeEntfernt = true;
+  sichern();
+}
+function rundeEntferntEinsetzen(sektion) {
+  if (!rundeEntfernt || !sektion) return sektion;
+  const mitProfil = !!(S.profil && !kurzProfil() && typeof S.profil.hund === "string" && S.profil.hund.trim());
+  const h = el(`<div data-runde-entfernt role="status" style="margin:0 0 11px">
+    <p class="klein" style="margin:0"><span data-runde-entfernt-satz>${esc(RUNDE_ENTFERNT_SATZ)}</span> <span>${esc(RUNDE_ENTFERNT_FOLGE)}</span>
+    <span data-runde-entfernt-bleibt>${esc(mitProfil ? RUNDE_ENTFERNT_BLEIBT : RUNDE_ENTFERNT_BLEIBT_STADT)}</span></p>
+    <button type="button" class="btn btn-ghost" data-runde-entfernt-zu style="margin-top:6px;min-height:44px">Schließen</button></div>`);
+  h.querySelector("[data-runde-entfernt-zu]").onclick = () => { rundeEntfernt = false; h.remove(); };
+  const kopf = sektion.querySelector(".caps");
+  if (kopf) kopf.after(h); else sektion.prepend(h);
+  return sektion;
+}
+// Entfernte gemerkte Runde (Vorgang 2026-12-13-0103, Felix' Roadmap-Punkt unter „Vom Autoflow ergänzt“): Steht eine gemerkte Kennung nach
+// einem Update nicht mehr unter den Runden der gewählten Stadt, sagt ein ruhiger Satz über den Runden, dass sie nicht mehr dabei ist, ohne
+// Grund (die App kennt keinen) und ohne Namen (der ist mit den Daten weg). Gezählt wird nur, wenn die Runden der Stadt vollständig geladen
+// sind (gassiGibtEs), und nur in S.gemerkt, also nur für die gewählte Stadt (die Merkung anderer Städte liegt in S.proStadt). „Verstanden“
+// nimmt die verwaisten Kennungen aus der Merkung; damit bleibt der Satz nach einem Neustart weg, ohne eigenen Merker im Gerät.
+function gemerktVerwaist() {
+  if (!gassiGibtEs()) return [];
+  const da = new Set(gassiRouten().map((r) => r.key));
+  return gemerktKeys().filter((k) => !da.has(k));
+}
+const gemerktFehltSatz = (n) => n === 1
+  ? "Eine gemerkte Runde ist in dieser Stadt nicht mehr dabei."
+  : `${n} gemerkte Runden sind in dieser Stadt nicht mehr dabei.`;
+// VoiceOver (Vorgang 2026-12-13-0825): Merken und Weitergeben nennen die Runde, Merken dazu den Zustand (zusätzlich aria-pressed). Der
+// sichtbare Text steht vorn in der Beschriftung, damit Sprachsteuerung den Knopf unter seinem sichtbaren Namen findet. Englisch über muster.
+const merkenBeschriftung = (name, gemerkt) => gemerkt ? `Merkung lösen: ${name}, gemerkt` : `Runde merken: ${name}`;
+const weitergebenBeschriftung = (name) => `Runde weitergeben: ${name}`;
+const GEMERKT_FEHLT_OK_LABEL = "Verstanden, Hinweis zu entfernten Runden schließen";
+// Der Satz wird beim ersten Erscheinen einmal über den Ansagebereich (melde) vorgelesen: ein Bereich mit role="status", der samt Text neu in
+// die Seite kommt, wird von Bildschirmlesern oft nicht angesagt. Jeder Neuaufbau der Runden setzt den Satz neu ein; angesagt wird nur, wenn
+// sich der Satz seit der letzten Ansage geändert hat (nur im Speicher der Seite, kein Eintrag im Gerät).
+let gemerktFehltGesagt = "";
+function gemerktFehltEinsetzen(sektion) {
+  const weg = gemerktVerwaist();
+  if (!weg.length || !sektion) return sektion;
+  const satz = gemerktFehltSatz(weg.length);
+  const h = el(`<div data-gemerkt-fehlt="${weg.length}" role="status" aria-live="polite" style="margin:0 0 11px">
+    <p class="klein" style="margin:0"><span data-gemerkt-fehlt-satz>${esc(satz)}</span></p>
+    <button type="button" class="btn btn-ghost" data-gemerkt-fehlt-ok aria-label="${GEMERKT_FEHLT_OK_LABEL}" style="margin-top:6px;min-height:44px">Verstanden</button></div>`);
+  if (gemerktFehltGesagt !== satz) {
+    gemerktFehltGesagt = satz;
+    // melde() liest den Text aus dem Ansagebereich; englisch übersetzt der Beobachter ihn dort wie jeden anderen Text.
+    setTimeout(() => { if (document.contains(h)) melde(satz); }, 300);
+  }
+  h.querySelector("[data-gemerkt-fehlt-ok]").onclick = () => {
+    const bleibt = gemerktKeys().filter((k) => !weg.includes(k));
+    if (bleibt.length) S.gemerkt = bleibt; else delete S.gemerkt;
+    sichern();
+    gemerktFehltGesagt = "";
+    h.remove();
+  };
+  const kopf = sektion.querySelector(".caps");
+  if (kopf) kopf.after(h); else sektion.prepend(h);
+  return sektion;
+}
+// Gemerkte Runden anderer Städte (Vorgang 2026-12-13-0955, Felix' Roadmap-Punkt unter „Vom Autoflow ergänzt“): Unter den Runden der
+// gewählten Stadt nennt eine ruhige Zeile die anderen Städte, in denen eine Runde gemerkt ist; ein Tipp auf eine Stadt wechselt dorthin.
+// Gelesen wird nur, was schon im Gerät liegt (die Merkung anderer Städte in S.proStadt), kein neuer Schlüssel, kein Netz: die Runden
+// einer anderen Stadt kommen bei Bedarf aus der Rundendatei im Paket (assets/stadt/), nur im Speicher der Seite gehalten. Eine Stadt
+// zählt nur, wenn mindestens eine ihrer gemerkten Kennungen in ihren Runden noch steht; nur verwaiste Kennungen nennt weiter erst der
+// Satz in der Stadt selbst. Ohne solche Städte steht nichts da. Reihenfolge nach dem Namen, keine Zahl.
+const GEMERKT_ANDERSWO_SATZ = "Gemerkt auch in:";
+const gemerktAnderswoLabel = (name) => `Gemerkt auch in ${name}, dorthin wechseln`;
+const RUNDEN_KEYS_FREMD = {};
+function rundenKeysVon(k) {
+  if (STADT_ROUTEN[k]) return new Set(STADT_ROUTEN[k].map((r) => r.key));
+  return RUNDEN_KEYS_FREMD[k] || null;
+}
+async function rundenKeysLaden(k) {
+  if (rundenKeysVon(k)) return;
+  if (!((STAEDTE[k] && STAEDTE[k].runden) > 0)) { RUNDEN_KEYS_FREMD[k] = new Set(); return; }
+  try {
+    const rr = await fetch(`assets/stadt/${k}-runden.json`);
+    const liste = rr.ok ? await rr.json() : null;
+    RUNDEN_KEYS_FREMD[k] = new Set(Array.isArray(liste) ? liste.filter((r) => r && typeof r.key === "string").map((r) => r.key) : []);
+  } catch { RUNDEN_KEYS_FREMD[k] = new Set(); }
+}
+// Städte außer der gewählten, deren gespeicherte Merkung nicht leer ist (noch ohne Abgleich mit den Runden).
+function gemerktAnderswoRoh() {
+  const p = S.proStadt && typeof S.proStadt === "object" ? S.proStadt : {};
+  return Object.keys(p).filter((k) => k !== S.stadt && STAEDTE[k] && p[k] && typeof p[k] === "object" && gemerktSaeubern(p[k].gemerkt).length);
+}
+// Davon die Städte, in denen eine gemerkte Kennung noch in den Runden steht; Städte mit unbekannten Runden zählen (noch) nicht.
+function gemerktAnderswo() {
+  const staedte = gemerktAnderswoRoh().filter((k) => { const da = rundenKeysVon(k); return !!da && gemerktSaeubern(S.proStadt[k].gemerkt).some((x) => da.has(x)); });
+  return staedte.sort((a, b) => STAEDTE[a].name.localeCompare(STAEDTE[b].name, "de"));
+}
+function gemerktAnderswoHtml(staedte) {
+  if (!staedte.length) return "";
+  return `<div data-gemerkt-anderswo="${esc(staedte.join(" "))}" style="margin-top:11px">
+    <p class="klein" style="margin:0 0 6px"><span data-gemerkt-anderswo-satz>${esc(GEMERKT_ANDERSWO_SATZ)}</span></p>
+    <div role="group" aria-label="Städte mit gemerkten Runden" style="display:flex;gap:6px;flex-wrap:wrap">` +
+    staedte.map((k) => `<button type="button" class="chip" data-gemerkt-stadt="${esc(k)}" aria-label="${esc(gemerktAnderswoLabel(STAEDTE[k].name))}" style="margin:0">${esc(STAEDTE[k].name)}</button>`).join("") +
+    `</div></div>`;
+}
+// Derselbe Wechsel wie „Stadt ändern“ im Profil (stadtWechseln, sichern, starteApp, Band nach dem Wechsel). Passt das Viertel nicht zur
+// Zielstadt und ist es Pflicht (Hundeprofil), öffnet der gewohnte Dialog mit der Stadt vorgewählt, statt ein Viertel zu raten.
+function gemerktStadtWechseln(k) {
+  if (!STAEDTE[k] || k === S.stadt || !S.profil) return;
+  const v = VIERTEL_VON(k).includes(S.profil.viertel) ? S.profil.viertel : "";
+  if (!v && !kurzProfil()) return stadtAendernDialog(k);
+  const alteStadtName = stadtName();
+  S.profil.viertel = v;
+  stadtWechseln(k);
+  sichern(); starteApp();
+  bandNachWechsel = `Willkommen in ${stadtName()}. Deine ${GEGENUEBER ? "Matches und Runden" : "Runden und deine Rückschau"} aus ${alteStadtName} bleiben gespeichert, sie sind wieder da, wenn du zurückwechselst.`;
+}
+function gemerktAnderswoEinsetzen(platz) {
+  if (!platz || !S.profil) return;
+  const roh = gemerktAnderswoRoh();
+  if (!roh.length) return;
+  const zeichne = () => {
+    platz.innerHTML = gemerktAnderswoHtml(gemerktAnderswo());
+    platz.querySelectorAll("[data-gemerkt-stadt]").forEach((b) => b.onclick = () => gemerktStadtWechseln(b.dataset.gemerktStadt));
+  };
+  const fehlen = roh.filter((k) => !rundenKeysVon(k));
+  zeichne();
+  if (fehlen.length) Promise.all(fehlen.map(rundenKeysLaden)).then(() => { if (document.contains(platz)) zeichne(); });
+}
+// Lieblingsrunde aus dem Profil öffnen (Vorgang 2026-12-13-1346, Felix' Roadmap-Punkt unter „Vom Autoflow ergänzt“): Ein Tipp auf eine Runde
+// unter „Unsere Lieblingsrouten“ öffnet ihre Rundenansicht (dieselbe Karte wie im Runden-Stapel, rundeKarteInnen) als Blatt über dem Profil,
+// auch wenn sie in einer anderen Stadt liegt. Die gewählte Stadt bleibt, „Zurück“ schließt das Blatt; gemerkt wird nichts, und die Auswahl
+// der Lieblingsrouten ändert sich nicht. Gespeichert ist ein Eintrag seit dem 13.12.2026 als „<stadt>:<kennung>“ im selben Feld wie
+// vorher (kein neuer Schlüssel), weil Kennungen wie „stadtpark“ in mehreren Städten vorkommen; ein älterer Eintrag ohne Stadt gilt wie
+// bisher für die gewählte Stadt und bleibt still weg, wenn sie ihn nicht kennt. Die Runden einer anderen Stadt kommen aus der Rundendatei
+// im Paket (assets/stadt/), nur im Speicher der Seite gehalten, kein Netz nach außen. Steht eine Lieblingsroute nach einem Update nicht
+// mehr in den gelesenen Runden ihrer Stadt, sagt der Eintrag ruhig, dass sie nicht mehr dabei ist, ohne Grund und ohne Namen.
+const lieblingSchluessel = (stadt, key) => `${stadt}:${key}`;
+function lieblingLesen(e) {
+  if (typeof e !== "string" || !e) return null;
+  const i = e.indexOf(":");
+  if (i > 0 && STAEDTE[e.slice(0, i)] && e.length > i + 1) return { stadt: e.slice(0, i), key: e.slice(i + 1), alt: false };
+  return { stadt: S.stadt, key: e, alt: true };
+}
+const RUNDEN_VOLL_FREMD = {};
+function rundenVollVon(k) {
+  if (STADT_ROUTEN[k]) return STADT_ROUTEN[k];
+  return RUNDEN_VOLL_FREMD[k] || null;
+}
+async function rundenVollLaden(k) {
+  if (rundenVollVon(k) || RUNDEN_VOLL_FREMD[k] === false) return;
+  if (!((STAEDTE[k] && STAEDTE[k].runden) > 0)) { RUNDEN_VOLL_FREMD[k] = []; return; }
+  try {
+    const rr = await fetch(`assets/stadt/${k}-runden.json`);
+    const liste = rr.ok ? await rr.json() : null;
+    // Unlesbar heißt „unbekannt“ (false), nicht „leer“: sonst stünde jede Lieblingsroute dieser Stadt fälschlich als entfernt da.
+    RUNDEN_VOLL_FREMD[k] = Array.isArray(liste) ? liste.filter((r) => r && typeof r.key === "string").map(rundeOhneStrich) : false;
+  } catch { RUNDEN_VOLL_FREMD[k] = false; }
+}
+// Jeder Eintrag mit Stand: „da“ (Runde gefunden), „fehlt“ (Stadt gelesen, Runde nicht darunter), „laden“ (Runden der Stadt noch nicht da)
+// oder „unbekannt“ (älterer Eintrag ohne Stadt, den die gewählte Stadt nicht kennt, oder unlesbare Rundendatei). Doppelte zählen einmal.
+function lieblingEintraege(liste) {
+  const gesehen = new Set();
+  return (Array.isArray(liste) ? liste : []).map(lieblingLesen).filter((e) => {
+    if (!e || gesehen.has(lieblingSchluessel(e.stadt, e.key))) return false;
+    gesehen.add(lieblingSchluessel(e.stadt, e.key)); return true;
+  }).map((e) => {
+    const routen = rundenVollVon(e.stadt);
+    if (routen === null) return { ...e, stand: RUNDEN_VOLL_FREMD[e.stadt] === false ? "unbekannt" : "laden" };
+    const r = routen.find((x) => x.key === e.key);
+    if (r) return { ...e, stand: "da", r };
+    return { ...e, stand: e.alt ? "unbekannt" : "fehlt" };
+  });
+}
+const LIEBLINGSRUNDE_KOPF = "Lieblingsroute";
+// Der sichtbare Text steht vorn in der Beschriftung (wie bei Merken), damit Sprachsteuerung den Knopf unter seinem Namen findet.
+const lieblingBeschriftung = (name, stadt) => `${stadt ? `${name} · ${stadt}` : name}, Rundenansicht öffnen`;
+const lieblingFehltSatz = (stadt) => `Eine Lieblingsroute in ${stadt} ist nicht mehr dabei.`;
+const lieblingWegBeschriftung = (stadt) => `Entfernen: Lieblingsroute in ${stadt}`;
+const lieblingStadtBleibtSatz = (stadt) => `Deine gewählte Stadt bleibt ${stadt}.`;
+function lieblingsroutenHtml(p) {
+  const zeigen = lieblingEintraege(p && p.lieblingsrouten).filter((e) => e.stand === "da" || e.stand === "fehlt");
+  if (!zeigen.length) return "";
+  return `<div id="profil-lieblingsrouten"><h3 class="disp" style="font-size:1.0625rem;margin:12px 0 4px">Unsere Lieblingsrouten</h3>
+    <ul data-lieblingsrouten-liste style="margin:0;padding:0;list-style:none">${zeigen.map((e) => {
+      const sk = lieblingSchluessel(e.stadt, e.key);
+      const sn = STAEDTE[e.stadt] ? STAEDTE[e.stadt].name : e.stadt;
+      if (e.stand === "fehlt") return `<li data-lieblingsrunde-fehlt="${esc(sk)}" style="margin:6px 0 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+        <span class="klein" data-lieblingsrunde-fehlt-satz>${esc(lieblingFehltSatz(sn))}</span>
+        <button type="button" class="chip" data-lieblingsrunde-weg="${esc(sk)}" aria-label="${esc(lieblingWegBeschriftung(sn))}" style="margin:0">Entfernen</button></li>`;
+      const fremd = e.stadt !== S.stadt;
+      return `<li style="margin:6px 0 0"><button type="button" class="chip lieblingsrunde-knopf" data-lieblingsrunde="${esc(sk)}" aria-label="${esc(lieblingBeschriftung(e.r.name, fremd ? sn : ""))}"><span>${esc(e.r.name)}</span>${fremd ? ` · <span data-lieblingsrunde-stadt>${esc(sn)}</span>` : ""}</button></li>`;
+    }).join("")}</ul></div>`;
+}
+// Das Blatt mit der Rundenansicht. Eine Runde einer anderen Stadt bekommt als Kopie _stadt und _stadtName (Hundeverbot-Hinweis, Betreff
+// beim Fehler melden); an den Daten und an S ändert sich nichts.
+function lieblingsrundeOeffnen(sk) {
+  const e = lieblingLesen(sk);
+  const routen = e && rundenVollVon(e.stadt);
+  const r0 = routen && routen.find((x) => x.key === e.key);
+  if (!r0) return null;
+  const fremd = e.stadt !== S.stadt;
+  const sn = STAEDTE[e.stadt] ? STAEDTE[e.stadt].name : stadtName();
+  const r = fremd ? { ...r0, _stadt: e.stadt, _stadtName: sn } : r0;
+  const o = el(`<div class="ovl" data-lieblingsrunde-ansicht="${esc(lieblingSchluessel(e.stadt, e.key))}"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(rundeSprechText(r))}">
+    <p class="caps" style="margin:0 0 6px"><span>${esc(LIEBLINGSRUNDE_KOPF)}</span> · <span data-lieblingsrunde-stadtname>${esc(sn)}</span></p>
+    <div class="stapel-karte" data-lieblingsrunde-karte data-runde-name="${esc(r.name)}">${rundeKarteInnen(r, { aktionen: false })}</div>
+    ${fremd ? `<p class="klein" data-lieblingsrunde-bleibt style="margin:10px 0 0">${esc(lieblingStadtBleibtSatz(stadtName()))}</p>` : ""}
+    <div class="aktionen"><button type="button" class="btn btn-ghost" data-lieblingsrunde-zurueck style="width:100%;margin-top:10px;min-height:44px">Zurück</button></div>
+  </div></div>`);
+  const zu = () => {
+    o.remove();
+    const k = document.querySelector(`[data-lieblingsrunde="${CSS.escape(lieblingSchluessel(e.stadt, e.key))}"]`);
+    if (k) k.focus({ preventScroll: true });
+  };
+  o.querySelector("[data-lieblingsrunde-zurueck]").onclick = zu;
+  o.addEventListener("click", (ev) => { if (ev.target === o) zu(); });
+  document.body.appendChild(o); dialogFokus(o);
+  escFalle(o, zu);
+  return o;
+}
+// Liste zeichnen, Tipps verdrahten und Runden anderer Städte nachladen; danach wird nur der Platz neu gezeichnet.
+function lieblingsroutenEinsetzen(platz, p) {
+  if (!platz || !p) return;
+  const zeichne = () => {
+    platz.innerHTML = lieblingsroutenHtml(p);
+    platz.querySelectorAll("[data-lieblingsrunde]").forEach((b) => b.onclick = () => lieblingsrundeOeffnen(b.dataset.lieblingsrunde));
+    platz.querySelectorAll("[data-lieblingsrunde-weg]").forEach((b) => b.onclick = () => {
+      const weg = b.dataset.lieblingsrundeWeg;
+      p.lieblingsrouten = (p.lieblingsrouten || []).filter((x) => { const e = lieblingLesen(x); return !(e && lieblingSchluessel(e.stadt, e.key) === weg); });
+      sichern(); zeichne();
+      melde("Entfernt.");
+    });
+  };
+  zeichne();
+  const laden = [...new Set(lieblingEintraege(p.lieblingsrouten).filter((e) => e.stand === "laden").map((e) => e.stadt))];
+  if (laden.length) Promise.all(laden.map(rundenVollLaden)).then(() => { if (document.contains(platz)) zeichne(); });
+}
 let speicherWarnung = false;
 // Abgewiesenes Speichern ehrlich (Vorgang 2026-12-07-1243): sichern() sagt, ob das Gerät den Stand angenommen hat. Mit { pruefen: true }
 // liest es ihn danach zurück (ein Speicher, der still nichts annimmt, zählt wie ein voller), mit { still: true } zeigt es kein Band;
 // Profil und weiterer Hund melden den Fehlschlag dann selbst im Formular (speichernAbgewiesen) und legen den alten Stand zurück.
 const sichern = (opt) => {
   let ok = true;
+  // speicherSchutzText(): an der Stelle eines beschädigten, von der Person noch nicht geänderten Eintrags bleibt der rohe Wert
+  // (Vorgang 2026-12-07-1357). Ohne beschädigten Eintrag ist er null, und es gilt die gewohnte Zeile darunter.
+  const schutz = speicherSchutzText();
+  if (schutz !== null) { try { localStorage.setItem("roodle-app", schutz); } catch { ok = false; } }
+  else
   try { localStorage.setItem("roodle-app", JSON.stringify(S)); }
   catch { ok = false; }
-  if (ok && opt && opt.pruefen) { try { ok = localStorage.getItem("roodle-app") === JSON.stringify(S); } catch { ok = false; } }
+  if (ok && opt && opt.pruefen) { try { ok = localStorage.getItem("roodle-app") === (schutz !== null ? schutz : JSON.stringify(S)); } catch { ok = false; } }
   if (!ok && !(opt && opt.still)) {
     if (!speicherWarnung) {
       speicherWarnung = true;
@@ -1570,7 +2036,11 @@ function speichernAbgewiesen(kasten, satz) {
 const wischTagSpaeter = () => typeof S.wischTag === "string" && /^\d{4}-\d{2}-\d{2}$/.test(S.wischTag) && S.wischTag > heuteISO();
 // Eigene Tagesgrenze (Vorgang 2026-11-30-1359): Wer mit Konto Vorschläge bekommt, senkt die Zahl am Tag im Profil auf 10 oder 5. Die Wahl liegt
 // nur in S auf dem Gerät. Gelesen wird sie nur hier: alles außer 5 und 10 gilt als 25, und das Ergebnis ist nie größer als TAGES_WISCHER.
-function tagesGrenze() { const w = S.tagesGrenze; return Math.min(TAGES_WISCHER, w === 5 || w === 10 ? w : TAGES_WISCHER); }
+// Die Tagesgrenze wird nur über tagesGrenze() gefragt (Vorgang 2026-12-13-1729). Einzige Ausnahme vom Deckel: plus ohne Tagesgrenze
+// (plusOhneGrenze, beide Schalter an und plus vom Server bestätigt) und keine eigene Wahl; dann gibt es keine Grenze (Infinity). Eine eigene
+// Wahl von 10 oder 5 gilt auch mit plus weiter.
+function plusOhneGrenze() { return PLUS_OHNE_TAGESGRENZE === true && PREMIUM_SICHTBAR === true && typeof window !== "undefined" && !!window.ROODLE_PREMIUM && typeof window.ROODLE_PREMIUM.hatPlus === "function" && window.ROODLE_PREMIUM.hatPlus() === true; }
+function tagesGrenze() { const w = S.tagesGrenze; if (w !== 5 && w !== 10 && plusOhneGrenze()) return Infinity; return Math.min(TAGES_WISCHER, w === 5 || w === 10 ? w : TAGES_WISCHER); }
 function tagesGrenzeSetzen(n) { if (n === 5 || n === 10) S.tagesGrenze = n; else delete S.tagesGrenze; sichern(); }
 function wischStand() {
   if (S.wischTag !== heuteISO() && !wischTagSpaeter()) { S.wischTag = heuteISO(); S.wischZahl = 0; sichern(); }
@@ -2288,6 +2758,8 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
         pfote: svg(`<circle cx="7" cy="9" r="1.8"/><circle cx="10.5" cy="5.8" r="1.8"/><circle cx="14.5" cy="5.8" r="1.8"/><circle cx="18" cy="9" r="1.8"/><path d="M12.5 11.5c-3 0-5.5 2.6-5.5 5.2 0 1.8 1.4 3 3.1 3 1 0 1.6-.5 2.4-.5s1.4.5 2.4.5c1.7 0 3.1-1.2 3.1-3 0-2.6-2.5-5.2-5.5-5.2z"/>`),
         // Weg (SCHRITT_ZEICHEN): Startpunkt unten links, eine Strecke in zwei Kehren, Zielpunkt oben rechts.
         weg: svg(`<circle cx="5" cy="18.5" r="2"/><path d="M7 18.5h8a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8"/><circle cx="19" cy="6.5" r="2"/>`),
+        // Ortsmarke (START_SCHRITTE_STADT): eine Nadel mit Kreis, für „Wähl deine Stadt.“
+        ort: svg(`<path d="M12 21s-6.5-6.2-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.4"/>`),
         // Hundekopf von der Seite (SCHRITT_ZEICHEN): Stirn, lange Schnauze mit Nase nach rechts, ein Schlappohr hängt hinten herab. Der Hund
         // von vorn (aus) las sich auf dem Gerät wie ein Affengesicht.
         hund: SCHRITT_ZEICHEN
@@ -2304,7 +2776,9 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
         ? (START_SCHRITTE
           ? [["karte", "Wähl eine Gassirunde in deiner Stadt, mit Karte."], ["herz", "Entdecke Hunde mit Passung nach Größe, Energie und Spielweise."], ["sprechblase", "Verabrede mit deinen Matches im Chat einen Spieltreff."]]
           : [["karte", "Gassirunden in deiner Stadt mit Karte"], ["herz", "Passung nach Größe, Energie, Spielweise"], ["sprechblase", "Spieltreffs mit deinen Matches im Chat"]])
-        : (START_SCHRITTE && START_SCHRITTE_KLAR
+        : (START_SCHRITTE && START_SCHRITTE_KLAR && START_SCHRITTE_STADT
+          ? [["ort", START_SCHRITT_STADT], ["uhr", START_SCHRITT_RUNDE], [SCHRITT_ZEICHEN ? "weg" : "pfote", START_SCHRITT_STRECKE]]
+          : START_SCHRITTE && START_SCHRITTE_KLAR
           ? [["uhr", START_SCHRITT_RUNDE], [SCHRITT_ZEICHEN ? "weg" : "pfote", START_SCHRITT_STRECKE], ["hund", kontoAngemeldet() || (ZUSAGE_RUHIG && !GEGENUEBER && SCHLANK) ? START_SCHRITT_PROFIL_KONTO : START_SCHRITT_PROFIL]]
           : START_SCHRITTE
           ? [["uhr", START_EIN_SATZ ? "Sag, wie viel Zeit ihr habt, und sieh passende Runden." : "Wähl eine Runde, die zu eurer Zeit passt."], [SCHRITT_ZEICHEN ? "weg" : "pfote", START_SCHRITT_STRECKE], ["hund", "Leg ein Hundeprofil an, wenn du magst, ohne Konto."]]
@@ -2322,25 +2796,40 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     const losText = START_KNOPF_RUNDEN && KURZSTART && !GEGENUEBER && !S.profil && !nachbarnHier() ? "Runden entdecken" : "Los geht’s";
     // Die Zeile unter dem Knopf (START_SCHRITTE) steht nur bei „Runden entdecken“: Genau dann öffnet der Tipp den Kurzstart (Stadt wählen,
     // „Runden zeigen“, danach die Runden). Bei „Los geht’s“ steht keine Zeile.
-    const folgt = START_SCHRITTE && losText === "Runden entdecken";
+    // Seit 10.12.2026 (START_SCHRITTE_STADT) sagt Schritt 1 die Stadtwahl; in der Fassung ohne Nachbarn entfällt die Zeile dann.
+    const folgt = START_SCHRITTE && losText === "Runden entdecken" && !(START_SCHRITTE_STADT && START_SCHRITTE_KLAR && !nachbarnHier());
     // Darunter stand der Schriftzug noch einmal groß, und das Zeichen nahm am Handy fast die halbe Höhe (Tester, 01.11.2026).
     // Seit 23.11.2026 (Tester) trägt hier nur das große Zeichen die Marke: Die Kopfzeilenmarke blendet style.css auf dem
     // Startbild aus (body.auf-start), das Zeichen nimmt höchstens 18 Prozent der Höhe.
+    // Tester 10.12.2026 („App-Name fehlt beim ersten Start“): Herz und Leitspruch allein ließen offen, wo man gelandet ist, und das Herz
+    // erinnerte an Dating. Jetzt steht die Wortmarke (MARKE, als Text) einmal unter dem Zeichen und über dem Leitspruch, die Kopfzeilenmarke
+    // bleibt ausgeblendet. Vorgelesen wird der Name über die Beschriftung des Zeichens, die Wortmarke ist stumm (aria-hidden).
     // Tester 30.11.2026 („Datenschutzhinweis sieht wie Fehlerfeld aus“): Steht im Kasten das Versprechen der schlanken Fassung, ist er eine
     // Zusage: heller Grund, grüner Rand, dunkle halbfette Schrift und ein Schloss links (style.css, Block „Zusage im Startbild“). Das
     // Schloss ist stumm für Vorleseprogramme, der Satz bleibt Wort für Wort derselbe. „Bedienhilfen“ in qa-lauf.mjs misst es.
     // Seit 04.12.2026 (ZUSAGE_RUHIG) ohne Rahmen und ohne Fläche: data-zusage="ruhig" am Kasten.
     const zusage = !GEGENUEBER && SCHLANK && !nachbarnHier();
+    // Kompakt (START_KOMPAKT, Tester 10.12.2026): die Zusage unter dem Knopf statt über den Schritten.
+    const kompakt = START_KOMPAKT && zusage && START_VORSCHAU && START_SCHRITTE;
     // Ausblick (START_AUSBLICK): nur unter den Schritten der Fassung ohne Nachbarn, kein Listenpunkt.
-    const ausblick = START_AUSBLICK && START_VORSCHAU && START_SCHRITTE && !GEGENUEBER && !nachbarnHier();
+    // Seit 12.12.2026 (Tester 10.12.2026, „Nachbarn-Versprechen widerspricht ‚alles bleibt lokal‘“) nur mit Gegenüber: In 1.0
+    // (GEGENUEBER aus) gibt es weder Entdecken noch Treffs, der Satz versprach also eine Funktion ohne Mechanismus, direkt unter
+    // „Ohne Konto, ohne Standort: alles bleibt auf deinem Gerät.“ Mit dem Schalter kommt er von selbst zurück.
+    const ausblick = START_AUSBLICK && GEGENUEBER && START_VORSCHAU && START_SCHRITTE && !nachbarnHier();
     // Schaltfläche zum Hundeprofil (START_PROFIL_KNOPF): nur wo Schritt 3 das Hundeprofil ist, also ohne Nachbarn und ohne Gegenüber.
     const profilKnopf = START_PROFIL_KNOPF && START_VORSCHAU && START_SCHRITTE && !GEGENUEBER && !nachbarnHier();
     const hatHund = !!(S.profil && S.profil.hund && !kurzProfil());
+    // Profilhinweis (START_SCHRITTE_STADT): der Satz, der bis 07.12.2026 Schritt 3 war, steht unter „Hundeprofil anlegen“ (nicht bei
+    // „ansehen“, dann ist der Hund schon da). Dieselbe Regel wie zuvor im Schritt: „bleibt auf deinem Gerät“ nur, wo die Zusage es nicht
+    // schon sagt und niemand angemeldet ist.
+    const profilHinweis = profilKnopf && !hatHund && START_SCHRITTE_STADT && START_SCHRITTE_KLAR
+      ? (kontoAngemeldet() || (ZUSAGE_RUHIG && !GEGENUEBER && SCHLANK) ? START_SCHRITT_PROFIL_KONTO : START_SCHRITT_PROFIL) : "";
     m.innerHTML = "";
     // Die Maße stehen als Klassen in style.css (Abschnitt „Startbild“), damit sie ab 768 px Breite wachsen können
     // (Tester, 01.11.2026: am Rechner stand eine schmale Spalte mit 12-px-Schrift und halbleerer Fläche darunter).
-    m.appendChild(el(`<div class="ob-schritt ob-start">
-      <img src="assets/logo.png" alt="Zwei Hunde formen ein Herz" class="ob-start-logo">
+    m.appendChild(el(`<div class="ob-schritt ob-start"${kompakt ? " data-kompakt" : ""}>
+      <img src="assets/logo.png" alt="${MARKE}: Zwei Hunde formen ein Herz" class="ob-start-logo">
+      <p class="disp ob-start-marke" data-start-marke aria-hidden="true">${MARKE}</p>
       <p class="claim ob-start-claim">Finde dein Rudel<span class="punkt">.</span></p>
       <p class="klein ob-start-unter">${GEGENUEBER ? "Die Community für glückliche Hunde und ihre Menschen. Reale Treffen, reale Runden: dein Rudel in deinem Viertel." : START_NUTZEN ? (START_UNTERZEILE_HEUTE_AN && !nachbarnHier() ? START_UNTERZEILE_HEUTE : START_UNTERZEILE) : START_EIN_SATZ ? "Gassirunden für dich und deinen Hund, passend zu eurer Zeit." : "Gassirunden für glückliche Hunde und ihre Menschen."}</p>
       <div class="banner ob-start-kasten"${zusage ? (ZUSAGE_RUHIG ? ' data-zusage="ruhig"' : " data-zusage") : ""}>
@@ -2375,7 +2864,8 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
         : `<p class="klein ob-start-ausblick" data-start-ausblick>${START_AUSBLICK_SATZ}</p>`) : ""}
       <button class="btn btn-sun btn-breit ob-start-los" id="los"${folgt ? ' aria-describedby="start-folgt"' : ""}>${losText}</button>
       ${folgt ? `<p class="klein ob-start-folgt" id="start-folgt" data-start-folgt>${startFolgt()}</p>` : ""}
-      ${profilKnopf ? `<button type="button" class="ob-start-profil" id="start-profil" data-start-profil="${hatHund ? "ansehen" : "anlegen"}">${hatHund ? START_PROFIL_ANSEHEN : START_PROFIL_ANLEGEN}</button>` : ""}
+      ${profilKnopf ? `<button type="button" class="ob-start-profil" id="start-profil" data-start-profil="${hatHund ? "ansehen" : "anlegen"}"${profilHinweis ? ' aria-describedby="start-profil-hinweis"' : ""}>${hatHund ? START_PROFIL_ANSEHEN : START_PROFIL_ANLEGEN}</button>` : ""}
+      ${profilHinweis ? `<p class="klein ob-start-folgt ob-start-profil-hinweis" id="start-profil-hinweis" data-start-profil-hinweis>${profilHinweis}</p>` : ""}
       ${DOGWALKER && !S.profil ? `<p class="klein" style="margin:16px 0 6px">Du hast keinen Hund?</p>
       <button class="btn btn-ghost btn-breit" id="dw-start">Dogwalker, ohne Hund</button>` : ""}
     </div>`));
@@ -2384,6 +2874,13 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     if (zusageHinweis) {
       zusageHinweis.setAttribute("data-zusage", "");
       zusageHinweis.insertAdjacentHTML("afterbegin", `<svg class="zusage-schloss" data-zusage-zeichen viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10.5" rx="2.2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></svg>`);
+    }
+    // Kompakt (START_KOMPAKT): Der Kasten mit der Zusage wandert direkt unter „Runden entdecken“, vor die Schaltfläche zum Hundeprofil.
+    // Verschoben nach dem Einfügen, damit Wortlaut und Zeilen des Kastens im Muster unverändert bleiben.
+    const zusageKasten = kompakt ? m.querySelector(".ob-start-kasten") : null;
+    if (zusageKasten && $("#los")) {
+      zusageKasten.setAttribute("data-start-zusage", "unten");
+      $("#los").after(zusageKasten);
     }
     $("#los").onclick = () => (KURZSTART && !S.profil ? zeigeKurzstart() : zeigeOnboarding(1, entwurf));
     if ($("#dw-start")) $("#dw-start").onclick = () => zeigeDogwalkerAnmeldung();
@@ -2718,6 +3215,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     const zielStadt = STAEDTE[stadtWahl] ? stadtWahl : STADT_STANDARD;
     const alteStadtName = stadtName();
     const gewechselt = hatteSchonEinProfil ? stadtWechseln(zielStadt) : (S.stadt = zielStadt, false);
+    speicherFreigeben("stadt"); // die Person hat die Stadt selbst gewählt, auch wenn es die Grundstadt ist (Vorgang 2026-12-07-1357)
     const fotoGeaendert = hatteSchonEinProfil && JSON.stringify(S.profil.hundFotos) !== alteHundFotos;
     if (!speichernBestaetigt(vorherS, m, fotoGeaendert ? SPEICHERN_ABGEWIESEN_FOTO : SPEICHERN_ABGEWIESEN_PROFIL)) return;
     entwurfLoeschen();
@@ -2786,6 +3284,7 @@ function zeigeKurzstart() {
     S.profil = { ...kurzProfilLeer(), viertel: viertel || "" };
     S.stadt = STAEDTE[stadtWahl] ? stadtWahl : STADT_STANDARD;
     S.tab = "community"; S.cReiter = "runden";
+    speicherFreigeben("profil"); speicherFreigeben("stadt");
     sichern(); entwurfLoeschen(); starteApp();
   };
 }
@@ -2877,6 +3376,8 @@ function zeigeDeck() {
   const amEnde = stand.rest <= 0;
   $("#kopfrechts").textContent = amEnde ? "" : `noch ${stand.rest} Wischer`;
   $("#kopfrechts").title = amEnde ? "" : `${stand.rest} von ${stand.limit} Wischern heute übrig`;
+  // plus ohne Tagesgrenze: keine Grenze heißt keine Restzahl im Kopf (gezählt wird weiter, gezeigt nicht).
+  if (!Number.isFinite(stand.rest)) $("#kopfrechts").textContent = $("#kopfrechts").title = "";
   m.innerHTML = "";
   // Fest nur, solange eine Karte da ist (siehe style.css, body.deck-fest). Die
   // Leer- und Fehlerzustände unten sind normale Seiten. Ein liegengebliebenes
@@ -4231,6 +4732,70 @@ function rundeSprechText(r) {
     ? `${r.name}, ${km} Kilometer einfache Strecke, etwa ${r.minuten} Minuten je Richtung`
     : `${r.name}, ${km} Kilometer, etwa ${r.minuten} Minuten`;
 }
+// Der Inhalt einer Rundenkarte: Name, Dauer und Länge, Lage, Merkmale, Leinenregel, Hinweise, Highlights, Fehler melden. Der Runden-Stapel
+// setzt ihn mit aktionen (Merken, Weitergeben, Plätze des Kontos) in seine Karte; die Lieblingsrouten im Profil öffnen damit dieselbe Ansicht
+// ohne Aktionen (Vorgang 2026-12-13-1346). Eine Runde einer anderen Stadt trägt dafür im Speicher der Seite _stadt und _stadtName, damit
+// Hundeverbot-Hinweis und Mail-Betreff ihre eigene Stadt nennen; die gewählte Stadt bleibt unberührt.
+function rundeKarteInnen(r, o) {
+  const { istTages, gemerkt, tages, mehrOffen, aktionen } = o || {};
+  const strecke = r.art === "strecke";
+  const kmText = String(r.km).replace(".", ",");
+      // Wenn hin UND zurück länger dauert als das 2-Stunden-Fenster, gehört das VOR das Losgehen
+      // (Zielnutzer-Fund 06.09.). Über ein Drittel derselbe Weg zurück ist kein Rundweg mehr
+      // (Zielnutzer-Fund Tobias, 30.08.): die Länge stimmt, nur „Rundweg" wäre gelogen.
+      const zeilen = [];
+      if (strecke) zeilen.push(`Einfache Strecke, kein Rundweg: zurück geht es denselben Weg${
+        r.minuten * 2 > GASSI_MAX_MIN
+          ? `. Hin und zurück ca. ${r.minuten * 2} Min · länger als die ${GASSI_MAX_MIN / 60} Stunden, nach denen die Runde von selbst endet`
+          : ""}`);
+      else if (typeof r.doppeltAnteil === "number" && r.doppeltAnteil >= 0.35) zeilen.push("Ein gutes Stück davon denselben Weg zurück");
+      const ort = ortsZusatz(r).replace(/^ · /, "");
+      if (ort) zeilen.push(ort);
+  return `
+        ${istTages ? `<p class="caps" style="margin:0 0 3px">${gassiPlanZeit ? "empfohlen " + esc(L(GASSI_ZEITEN, gassiPlanZeit)) : "heute empfohlen"}</p>` : ""}
+        ${gemerkt ? `<p class="caps" data-gemerkt-marke style="margin:0 0 3px">gemerkt</p>` : ""}
+        <p class="disp" style="margin:0;font-size:1.1875rem">${esc(r.name)}</p>
+        <div class="stapel-zahlen">
+          <div><b>${r.minuten}</b><span>${strecke ? "Min je Richtung" : "Min"}</span></div>
+          <div><b>${esc(kmText)}</b><span>${strecke ? "km einfach" : "km"}</span></div>
+        </div>
+        ${zeilen.length ? `<p class="klein" style="margin:0 0 6px">${zeilen.join(" · ")}</p>` : ""}
+        ${/* Alle Merkmale (22.11.2026, Roadmap „München zuerst“): vorher schnitt slice(0, 3) bei der Aubinger Lohe „Ruhig“ weg. Die Zeile bricht um (.stapel-merkmale). */ ""}
+        <div class="stapel-merkmale">${r.merkmale.map((mm) => `<span class="chip" style="pointer-events:none;font-size:0.75rem;padding:4px 10px;min-height:0">${esc(L(GASSI_MERKMALE, mm))}</span>`).join("")}</div>
+        ${istTages && tages.grund ? `<p style="margin:4px 0 0;font-size:0.8438rem"><b>Warum:</b> ${esc(tages.grund)}</p>` : ""}
+        ${/* Runde merken (Vorgang 2026-12-12-1905): ein Umschalter, der Zustand steht als „gemerkt“ über dem Namen. */ ""}
+        ${/* VoiceOver (Vorgang 2026-12-13-0825): Beschriftung mit Runde und Zustand, der sichtbare Text steht vorn darin. */ ""}
+        ${aktionen ? `
+        <button type="button" class="btn btn-ghost" data-runde-merken="${esc(r.key)}" aria-pressed="${gemerkt ? "true" : "false"}" aria-label="${esc(merkenBeschriftung(r.name, gemerkt))}" style="width:100%;margin-top:8px;min-height:44px">${gemerkt ? "Merkung lösen" : "Runde merken"}</button>
+        ${gemerkt ? `<p class="klein" data-gemerkt-satz style="margin:4px 0 0">Gemerkt auf diesem Gerät, steht oben in der Liste.</p>` : ""}
+        ${/* Runde weitergeben (Vorgang 2026-12-12-2316): Text an das Teilen-Blatt, sonst in die Zwischenablage. */ ""}
+        <button type="button" class="btn btn-ghost" data-runde-weiter="${esc(r.key)}" aria-label="${esc(weitergebenBeschriftung(r.name))}" style="width:100%;margin-top:6px;min-height:44px">${RUNDE_TEILEN_KNOPF}</button>` : ""}
+        ${leinenzeitBlock(r)}
+        ${hundeverbotHinweisBlock(r)}
+        ${(() => {
+          // Fertig-Bild 14.11.2026: keine leeren Angaben. „Untergrund:“ stand bei 28 Runden ohne Wert da, und 60 Runden trugen als
+          // Charakter nur „Zu dieser Runde ist in OpenStreetMap nichts Besonderes eingetragen.“ Gibt es nichts zu sagen, gibt es keinen Aufklapper.
+          const charakter = r.charakter && !/nichts Besonderes eingetragen/.test(r.charakter) ? r.charakter : "";
+          // Runden aus den Stadtdateien tragen `leineQuelle` und zeigen genau eine Zeile zur Leinenquelle (auch die nachgefüllten,
+          // deren OpenStreetMap-Fläche keine Leinenregel belegt); München behält leineBlock (Vorgang 2026-12-02-0735).
+          const leine = r.leineQuelle !== undefined ? leineHerkunftBlock(r) : leineBlock(r);
+          if (!charakter && !r.boden && !r.hinweis && !leine) return "";
+          return `<details class="auf" data-mehr ${mehrOffen ? "open" : ""} style="margin-top:8px"><summary>Mehr zur Runde</summary>
+          <div style="padding-bottom:8px">
+            ${charakter ? `<p style="margin:0;font-size:0.8438rem">${esc(charakter)}</p>` : ""}
+            ${r.boden ? `<p class="klein" style="margin:${charakter ? 8 : 0}px 0 0"><b>Untergrund:</b> ${esc(r.boden)}</p>` : ""}
+            ${r.hinweis ? `<div class="hinweis" style="margin:9px 0 0;font-size:0.7812rem"><b>Gut zu wissen:</b> ${esc(r.hinweis)}
+              ${/* Nur ohne Amtsbeleg (Vorgang 2026-11-22-2259): neben „Leinenregel: amtlich belegt“ widersprach der Satz der Zeile darunter. */ ""}
+              ${leineAmtlichBelegt(r) ? "" : `<br><span class="klein" data-ortskenntnis>Ortskenntnis, keine amtliche Auskunft. Schilder vor Ort gelten.</span>`}</div>` : ""}
+            ${leine}
+          </div>
+        </details>`;
+        })()}
+        ${highlightsBlock(r)}
+        ${aktionen ? ortSlot("runde", r.key, r.name, false) : ""}
+        ${aktionen ? rundenSlot(r) : ""}
+        ${rundeMeldenBlock(r)}`;
+}
 
 // Eine Quelle für die Stand-Zeile - sie wird beim Rendern UND im 60-s-Ticker
 // gebraucht, und sagt jetzt bei mehreren Umläufen die Wahrheit ("3× rum" statt
@@ -4934,7 +5499,14 @@ function duennSatzHtml(n) {
   return `<p class="klein" data-duenn-satz="${n}" style="margin:0 0 9px">${esc(duennSatz(n))}</p>`;
 }
 
+// Über jeder Fassung des Abschnitts steht, wenn ein gespeicherter Eintrag unlesbar war, der ruhige Satz (Vorgang 2026-12-07-1357).
+// Eine gespeicherte laufende Runde, die es heute nicht mehr gibt, endet hier mit einem ruhigen Satz (Vorgang 2026-12-12-1705).
+// Eine gemerkte Runde, die nicht mehr in den Daten der Stadt steht, nennt ein eigener ruhiger Satz (Vorgang 2026-12-13-0103).
 function gassiSektion() {
+  rundeEntferntPruefen();
+  return gemerktFehltEinsetzen(rundeEntferntEinsetzen(speicherHinweisEinsetzen(gassiSektionInnen())));
+}
+function gassiSektionInnen() {
   // Geprüfte Gassirunden gibt es bisher nur für München. In jeder anderen Stadt
   // sagt die App das - statt die Münchner Runden auf einer Münchner Karte zu
   // zeigen, während im Profil Berlin steht. Genau diese Sorte Behauptung ist der
@@ -5014,7 +5586,15 @@ function gassiSektion() {
   const beispiele = HUNDE.length ? gassiBeispiele() : [];
   const tages = gassiTagesRunde(gassiPlanZeit);
   // Ohne eigene Wahl steht die Empfehlung des Tages oben - nicht stur Route 1.
-  const selKey = (S.gassi && S.gassi.route && gassiRoute(S.gassi.route)) ? S.gassi.route : tages.route.key;
+  let selKey = (S.gassi && S.gassi.route && gassiRoute(S.gassi.route)) ? S.gassi.route : tages.route.key;
+  // Merkmal (Vorgang 2026-12-13-1520): Kommt es in dieser Stadt nicht vor (etwa nach einem Stadtwechsel), fällt die Wahl weg.
+  // Sonst zeigt der Stapel nie eine Runde ohne das Merkmal: steht die Wahl nicht in der Auswahl, gilt deren erste Runde.
+  // Seit Vorgang 2026-12-13-1616 gespeichert: verworfen wird erst mit geladenen Runden, sonst ginge die Wahl beim Nachladen verloren.
+  if (gassiMerkmal && gassiGibtEs() && !gassiMerkmaleDerStadt(gassiRouten()).includes(gassiMerkmal)) { merkmalSetzen(null); sichern(); }
+  if (gassiMerkmal && !eigene) {
+    const l = gassiZeitAuswahl(gassiNachMerkmal(gassiBudgetMin ? gassiRouten() : gemerktZuerst(gassiRouten()), gassiMerkmal), gassiBudgetMin).liste;
+    if (l.length && !l.some((r) => r.key === selKey)) selKey = l[0].key;
+  }
   const sel = gassiRoute(selKey);
   // Die Runde, die der Stapel gerade zeigt. Blättern ändert sie, ohne die Seite neu aufzubauen;
   // Karte, Ticker, Vormerken und Losgehen lesen sie von hier, nicht aus selKey.
@@ -5168,12 +5748,17 @@ function gassiSektion() {
     steuer.querySelector("#gassi-liegen-weg").onclick = () => liegenFertig("Runde verworfen, sie zählt nicht mit.");
   } else {
     const woche = gassiWoche();
-    const alleRunden = gassiRouten();
+    // Gemerkte Runden der Stadt stehen vorn, im Stapel und in der Liste (Vorgang 2026-12-12-1905); ohne Merkung wie vorher.
+    const rundenDerStadt = gemerktZuerst(gassiRouten());
+    // Die Liste zeigt alle Runden der Stadt, mit gewähltem Merkmal nur die mit diesem Merkmal (Vorgang 2026-12-13-1520).
+    const alleRunden = gassiNachMerkmal(rundenDerStadt, gassiMerkmal);
+    const merkmaleHier = gassiMerkmaleDerStadt(rundenDerStadt);
     const spaeterOffen = !!gassiPlanZeit || gassiSpaeterOffen;
     // Der Stapel: Runden, die in die gewählte Zeit passen. Das Budget filtert, es markiert nicht nur.
     // Passen zu wenige, kommen die kürzesten mit ihrer echten Dauer dazu, und ein Satz sagt es (seit 21.11.2026;
     // vorher endete „bis 20 Min“ in München bei „Keine Runde unter 20 Minuten“ und einer geschätzten Kurzfassung).
-    const zeitAuswahl = () => gassiZeitAuswahl(alleRunden, gassiBudgetMin);
+    // Erst nach Merkmal, dann nach Zeit: aufgefüllt wird nur aus Runden mit dem Merkmal.
+    const zeitAuswahl = () => gassiZeitAuswahl(gassiNachMerkmal(gassiBudgetMin ? gassiRouten() : rundenDerStadt, gassiMerkmal), gassiBudgetMin);
     const stapelListe = () => zeitAuswahl().liste;
     const nachbarn = viertelOhneRunde();
     steuer.innerHTML = `
@@ -5190,6 +5775,10 @@ function gassiSektion() {
         <span class="klein" style="margin-right:2px">Zeit?</span>
         <button class="chip ${!gassiBudgetMin ? "chip-on" : ""}" data-budget="" aria-pressed="${!gassiBudgetMin}" style="margin:0">egal</button>` +
         GASSI_BUDGETS.map((b) => `<button class="chip ${gassiBudgetMin === b ? "chip-on" : ""}" data-budget="${b}" aria-pressed="${gassiBudgetMin === b}" style="margin:0">bis ${b} Min</button>`).join("") + `</div>` +
+      // Merkmal (Vorgang 2026-12-13-1520): nur was in dieser Stadt vorkommt; ein zweiter Tipp auf das gewählte löst es.
+      (merkmaleHier.length && rundenDerStadt.length > 1 ? `<div data-chips="gassimerkmal" role="group" aria-label="Runden nach Merkmal eingrenzen" style="display:flex;gap:6px;align-items:center;margin:0 0 9px;flex-wrap:wrap">
+        <span class="klein" style="margin-right:2px">Merkmal?</span>` +
+        merkmaleHier.map((m) => `<button class="chip ${gassiMerkmal === m ? "chip-on" : ""}" data-merkmal="${esc(m)}" aria-pressed="${gassiMerkmal === m}" style="margin:0">${esc(L(GASSI_MERKMALE, m))}</button>`).join("") + `</div>` : "") +
       // Viertel ohne eigene Runde (Vorgang 2026-11-22-0256): ein Satz und die nächsten Runden zum Antippen, je mit ihrem Viertel.
       (nachbarn ? `<div data-nachbarviertel="${esc(nachbarn.viertel)}" style="margin:0 0 9px">
         <p class="klein" data-nachbarviertel-satz style="margin:0 0 6px">${esc(nachbarViertelSatz(nachbarn))}</p>
@@ -5197,12 +5786,14 @@ function gassiSektion() {
         nachbarn.naechste.map((x) => `<button type="button" class="chip" data-nachbar-runde="${esc(x.r.key)}" data-nachbar-viertel="${esc(x.r.viertel)}" style="margin:0;text-align:left;border-radius:16px">${esc(x.r.name)} · ${esc(x.r.viertel)}${esc(fmtKm(x.km))}</button>`).join("") +
         `</div></div>` : "") +
       // Dünne Stadt (Vorgang 2026-12-05-0957): unter DUENN_UNTER Runden ein ruhiger Satz mit der Zahl, die die Liste zeigt.
-      duennSatzHtml(alleRunden.length) + `
+      duennSatzHtml(rundenDerStadt.length) + `
       <div id="gassi-stapel"></div>` +
       (alleRunden.length > 1 ? `
       <details class="auf" data-liste style="margin-top:11px"><summary>Alle ${alleRunden.length} Runden als Liste</summary>
         <div data-chips="gassiroute" role="group" aria-label="Runde wählen" style="display:flex;flex-direction:column;align-items:stretch;gap:6px;margin:6px 0 4px">` +
-        alleRunden.map((r) => `<button class="chip ${r.key === selKey ? "chip-on" : ""}" data-route="${r.key}" aria-pressed="${r.key === selKey}" aria-label="${r.key === tages.route.key ? "Heute empfohlen: " : ""}${esc(rundeSprechText(r))}" style="margin:0;text-align:left;border-radius:16px">${r.key === tages.route.key ? '<span aria-hidden="true">★ </span><span class="nurlesen">Heute empfohlen: </span>' : ""}${esc(r.name)} · ${String(r.km).replace(".", ",")} km${r.art === "strecke" ? " einfach" : ""}</button>`).join("") + `</div></details>` : "") + `
+        alleRunden.map((r) => { const gem = istGemerkt(r.key); return `<button class="chip ${r.key === selKey ? "chip-on" : ""}" data-route="${r.key}"${gem ? " data-gemerkt" : ""} aria-pressed="${r.key === selKey}" aria-label="${gem ? "Gemerkt: " : ""}${r.key === tages.route.key ? "Heute empfohlen: " : ""}${esc(rundeSprechText(r))}" style="margin:0;text-align:left;border-radius:16px">${gem ? '<span data-gemerkt-zeichen style="font-weight:700">Gemerkt</span> · ' : ""}${r.key === tages.route.key ? '<span aria-hidden="true">★ </span><span class="nurlesen">Heute empfohlen: </span>' : ""}${esc(r.name)} · ${String(r.km).replace(".", ",")} km${r.art === "strecke" ? " einfach" : ""}</button>`; }).join("") + `</div></details>` : "") + `
+      ${/* Gemerkte Runden anderer Städte (Vorgang 2026-12-13-0955): einmal unter Stapel und Liste, leer ohne solche Städte. */ ""}
+      <div data-gemerkt-anderswo-platz></div>
       ${/* Name und Tageszeit in eigenen Textstücken (22.11.2026): zusammen ging „Flaucher-Schleife vormittags“ auf Englisch am Wörterbuch vorbei. */ ""}
       ${S.gassiPlan && !gassiPlanZeit ? `<div class="grund" style="margin-top:9px"><b>Vorgemerkt:</b> ${esc((gassiRoute(S.gassiPlan.route) || {}).name || "")} <span>${esc(L(GASSI_ZEITEN, S.gassiPlan.zeit) || "")}</span>
         <button class="chip" id="gassi-plan-weg" style="margin-left:6px">Verwerfen</button></div>` : ""}
@@ -5223,26 +5814,14 @@ function gassiSektion() {
       const auswahl = zeitAuswahl();
       const liste = auswahl.liste;
       // Filter ohne Treffer: keine Karte, kein Zähler, kein Losgehen, nur der Satz und der Weg zurück.
-      if (gassiBudgetMin && !liste.length) return `<div class="card" data-filter-leer style="padding:14px">
+      if ((gassiBudgetMin || gassiMerkmal) && !liste.length) return `<div class="card" data-filter-leer style="padding:14px">
         <p class="disp" data-filter-leer-satz style="font-size:1.0625rem;margin:0">${esc(FILTER_LEER_SATZ)}</p>
         <button type="button" class="btn btn-ghost" data-filter-zuruecksetzen style="width:100%;margin-top:10px;min-height:44px">Filter zurücksetzen</button>
       </div>`;
       const nr = liste.findIndex((x) => x.key === r.key);
-      const istTages = r.key === tages.route.key && alleRunden.length > 1;
-      const strecke = r.art === "strecke";
-      const kmText = String(r.km).replace(".", ",");
-      // Wenn hin UND zurück länger dauert als das 2-Stunden-Fenster, gehört das VOR das Losgehen
-      // (Zielnutzer-Fund 06.09.). Über ein Drittel derselbe Weg zurück ist kein Rundweg mehr
-      // (Zielnutzer-Fund Tobias, 30.08.): die Länge stimmt, nur „Rundweg" wäre gelogen.
-      const zeilen = [];
-      if (strecke) zeilen.push(`Einfache Strecke, kein Rundweg: zurück geht es denselben Weg${
-        r.minuten * 2 > GASSI_MAX_MIN
-          ? `. Hin und zurück ca. ${r.minuten * 2} Min · länger als die ${GASSI_MAX_MIN / 60} Stunden, nach denen die Runde von selbst endet`
-          : ""}`);
-      else if (typeof r.doppeltAnteil === "number" && r.doppeltAnteil >= 0.35) zeilen.push("Ein gutes Stück davon denselben Weg zurück");
-      const ort = ortsZusatz(r).replace(/^ · /, "");
-      if (ort) zeilen.push(ort);
-      const mitNav = alleRunden.length > 1;
+      const istTages = r.key === tages.route.key && rundenDerStadt.length > 1;
+      const gemerkt = istGemerkt(r.key);
+      const mitNav = rundenDerStadt.length > 1;
       const zaehler = !mitNav ? "Die einzige geprüfte Runde hier"
         : nr < 0 ? `${liste.length} ${liste.length === 1 ? "Runde" : "Runden"} zur Auswahl`
         : `Runde ${nr + 1} von ${liste.length}`;
@@ -5258,41 +5837,8 @@ function gassiSektion() {
       const losText = "Jetzt losgehen";
       return kopf + `
       <div class="stapel-karte" data-stapel-karte data-runde-name="${esc(r.name)}" tabindex="-1" role="group" aria-label="${esc(rundeSprechText(r))}">
-        ${istTages ? `<p class="caps" style="margin:0 0 3px">${gassiPlanZeit ? "empfohlen " + esc(L(GASSI_ZEITEN, gassiPlanZeit)) : "heute empfohlen"}</p>` : ""}
-        <p class="disp" style="margin:0;font-size:1.1875rem">${esc(r.name)}</p>
-        <div class="stapel-zahlen">
-          <div><b>${r.minuten}</b><span>${strecke ? "Min je Richtung" : "Min"}</span></div>
-          <div><b>${esc(kmText)}</b><span>${strecke ? "km einfach" : "km"}</span></div>
-        </div>
-        ${zeilen.length ? `<p class="klein" style="margin:0 0 6px">${zeilen.join(" · ")}</p>` : ""}
-        ${/* Alle Merkmale (22.11.2026, Roadmap „München zuerst“): vorher schnitt slice(0, 3) bei der Aubinger Lohe „Ruhig“ weg. Die Zeile bricht um (.stapel-merkmale). */ ""}
-        <div class="stapel-merkmale">${r.merkmale.map((mm) => `<span class="chip" style="pointer-events:none;font-size:0.75rem;padding:4px 10px;min-height:0">${esc(L(GASSI_MERKMALE, mm))}</span>`).join("")}</div>
-        ${istTages && tages.grund ? `<p style="margin:4px 0 0;font-size:0.8438rem"><b>Warum:</b> ${esc(tages.grund)}</p>` : ""}
-        ${leinenzeitBlock(r)}
-        ${hundeverbotHinweisBlock(r)}
-        ${(() => {
-          // Fertig-Bild 14.11.2026: keine leeren Angaben. „Untergrund:“ stand bei 28 Runden ohne Wert da, und 60 Runden trugen als
-          // Charakter nur „Zu dieser Runde ist in OpenStreetMap nichts Besonderes eingetragen.“ Gibt es nichts zu sagen, gibt es keinen Aufklapper.
-          const charakter = r.charakter && !/nichts Besonderes eingetragen/.test(r.charakter) ? r.charakter : "";
-          // Runden aus den Stadtdateien tragen `leineQuelle` und zeigen genau eine Zeile zur Leinenquelle (auch die nachgefüllten,
-          // deren OpenStreetMap-Fläche keine Leinenregel belegt); München behält leineBlock (Vorgang 2026-12-02-0735).
-          const leine = r.leineQuelle !== undefined ? leineHerkunftBlock(r) : leineBlock(r);
-          if (!charakter && !r.boden && !r.hinweis && !leine) return "";
-          return `<details class="auf" data-mehr ${mehrOffen ? "open" : ""} style="margin-top:8px"><summary>Mehr zur Runde</summary>
-          <div style="padding-bottom:8px">
-            ${charakter ? `<p style="margin:0;font-size:0.8438rem">${esc(charakter)}</p>` : ""}
-            ${r.boden ? `<p class="klein" style="margin:${charakter ? 8 : 0}px 0 0"><b>Untergrund:</b> ${esc(r.boden)}</p>` : ""}
-            ${r.hinweis ? `<div class="hinweis" style="margin:9px 0 0;font-size:0.7812rem"><b>Gut zu wissen:</b> ${esc(r.hinweis)}
-              ${/* Nur ohne Amtsbeleg (Vorgang 2026-11-22-2259): neben „Leinenregel: amtlich belegt“ widersprach der Satz der Zeile darunter. */ ""}
-              ${leineAmtlichBelegt(r) ? "" : `<br><span class="klein" data-ortskenntnis>Ortskenntnis, keine amtliche Auskunft. Schilder vor Ort gelten.</span>`}</div>` : ""}
-            ${leine}
-          </div>
-        </details>`;
-        })()}
-        ${highlightsBlock(r)}
-        ${ortSlot("runde", r.key, r.name, false)}
-        ${rundenSlot(r)}
-        ${rundeMeldenBlock(r)}
+        ${/* Der Inhalt der Karte steht in rundeKarteInnen, damit die Lieblingsrouten im Profil dieselbe Ansicht öffnen (Vorgang 2026-12-13-1346). */ ""}
+        ${rundeKarteInnen(r, { istTages, gemerkt, tages, mehrOffen, aktionen: true })}
       </div>
       ${gassiPlanZeit
         ? `<button class="btn btn-sun" style="width:100%;margin-top:11px" id="gassi-vormerken">Für ${esc(L(GASSI_ZEITEN, gassiPlanZeit))} vormerken</button>
@@ -5360,7 +5906,7 @@ function gassiSektion() {
       if (zurueck) {
         // Zurück auf den Ausgangszustand beim Öffnen: Zeit „egal“. Stadt, Profil und Vormerkung bleiben, wie sie sind.
         zurueck.onclick = () => {
-          gassiBudgetMin = null; zeigeCommunity();
+          zeitBudgetSetzen(null); merkmalSetzen(null); sichern(); zeigeCommunity();
           const egal = document.querySelector('[data-budget=""]');
           if (egal) egal.focus({ preventScroll: true });
         };
@@ -5396,6 +5942,28 @@ function gassiSektion() {
         const ziel = taste && !taste.disabled ? taste : karte;
         ziel.focus({ preventScroll: true });
       }
+      // Runde merken oder lösen (Vorgang 2026-12-12-1905): die Runde bleibt gewählt, die Seite baut sich neu auf, damit Stapel und
+      // Liste die neue Reihenfolge zeigen; der Fokus geht auf denselben Knopf, die Ansage sagt, was geschehen ist.
+      const merkKnopf = stapelEl.querySelector("[data-runde-merken]");
+      if (merkKnopf) merkKnopf.onclick = () => {
+        const key = merkKnopf.dataset.rundeMerken;
+        const jetztGemerkt = rundeMerkenUmschalten(key);
+        if (!(S.gassi && S.gassi.seit)) S.gassi = { route: key, seit: null };
+        sichern(); zeigeCommunity();
+        fokusNach("[data-runde-merken]", jetztGemerkt ? "Runde gemerkt. Sie steht jetzt oben in der Liste." : "Merkung gelöst.");
+      };
+      // Runde weitergeben: ein zweiter Tipp, solange das Blatt offen ist, zählt nicht. Abbrechen bleibt still.
+      const teilKnopf = stapelEl.querySelector("[data-runde-weiter]");
+      if (teilKnopf) teilKnopf.onclick = async () => {
+        if (teilKnopf.dataset.laeuft) return;
+        teilKnopf.dataset.laeuft = "1";
+        try {
+          const r = gassiRoute(teilKnopf.dataset.rundeWeiter);
+          const erg = await rundeWeitergeben(rundeWeitergebenText(r, EN, stadtName(), S.stadt));
+          if (erg === "kopiert") statusBand(RUNDE_TEILEN_KOPIERT);
+          else if (erg === "fehler") statusBand(RUNDE_TEILEN_FEHLER);
+        } finally { delete teilKnopf.dataset.laeuft; }
+      };
       const vormerkenKnopf = stapelEl.querySelector("#gassi-vormerken");
       if (vormerkenKnopf) vormerkenKnopf.onclick = () => {
         // Der Plan überlebt die Nacht: „Vorschlag für Früh" war vorher nur eine
@@ -5429,17 +5997,32 @@ function gassiSektion() {
       });
     }
     stapelZeichnen();
+    gemerktAnderswoEinsetzen(steuer.querySelector("[data-gemerkt-anderswo-platz]"));
 
     // Der Zeit-Umschalter: die Empfehlung rechnet neu. Steht die gewählte Runde nicht in der neuen Auswahl,
     // fällt die Wahl weg, sonst bliebe der Filter eine Markierung ohne Wirkung.
     steuer.querySelectorAll("[data-budget]").forEach((b) => b.onclick = () => {
-      gassiBudgetMin = b.dataset.budget ? Number(b.dataset.budget) : null;
+      zeitBudgetSetzen(b.dataset.budget ? Number(b.dataset.budget) : null);
       const gewaehlt = S.gassi && S.gassi.route && !S.gassi.seit ? gassiRoute(S.gassi.route) : null;
-      if (gewaehlt && gassiBudgetMin && !gassiZeitAuswahl(alleRunden, gassiBudgetMin).liste.some((r) => r.key === gewaehlt.key)) {
-        S.gassi = { route: null, seit: null }; sichern();
+      if (gewaehlt && gassiBudgetMin && !gassiZeitAuswahl(gassiNachMerkmal(gassiRouten(), gassiMerkmal), gassiBudgetMin).liste.some((r) => r.key === gewaehlt.key)) {
+        S.gassi = { route: null, seit: null };
       }
+      sichern();
       zeigeCommunity();
       const neu = document.querySelector(`[data-budget="${b.dataset.budget}"]`);
+      if (neu) neu.focus({ preventScroll: true });
+    });
+    // Der Merkmal-Umschalter (Vorgang 2026-12-13-1520): ein Tipp wählt, ein Tipp auf das gewählte löst. Steht die gewählte Runde
+    // nicht in der neuen Auswahl, fällt die Wahl weg; der Stapel zeigt dann die erste Runde mit dem Merkmal.
+    steuer.querySelectorAll("[data-merkmal]").forEach((b) => b.onclick = () => {
+      merkmalSetzen(gassiMerkmal === b.dataset.merkmal ? null : b.dataset.merkmal);
+      const gewaehlt = S.gassi && S.gassi.route && !S.gassi.seit ? gassiRoute(S.gassi.route) : null;
+      if (gewaehlt && gassiMerkmal && !zeitAuswahl().liste.some((r) => r.key === gewaehlt.key)) {
+        S.gassi = { route: null, seit: null };
+      }
+      sichern();
+      zeigeCommunity();
+      const neu = document.querySelector(`[data-merkmal="${b.dataset.merkmal}"]`);
       if (neu) neu.focus({ preventScroll: true });
     });
     steuer.querySelectorAll("[data-zeit]").forEach((b) => b.onclick = () => {
@@ -6686,6 +7269,8 @@ function hlAbstand(punkte, lat, lon) {
   return lauf > 0 ? { meter: best, anteil: bestPos / lauf } : null;
 }
 function hlListe(r) {
+  // Eine Lieblingsroute einer anderen Stadt (Vorgang 2026-12-13-1346): die Highlights stehen je Stadt, darum zeigt sie keine statt fremder.
+  if (r && r._stadt && r._stadt !== S.stadt) return [];
   const d = (typeof window !== "undefined" && window.HIGHLIGHTS) || {};
   return (Array.isArray(d.eintraege) ? d.eintraege : [])
     .filter((h) => hlGueltig(h) && h.stadt === S.stadt && h.runde === (r && r.key))
@@ -6811,7 +7396,7 @@ function hundeverbotUngeklaert(stadt, key) {
   return (Array.isArray(d.runden) ? d.runden : []).find((x) => x && x.stadt === stadt && x.key === key) || null;
 }
 function hundeverbotHinweisBlock(r) {
-  if (!r || !hundeverbotUngeklaert(S.stadt, r.key)) return "";
+  if (!r || !hundeverbotUngeklaert(r._stadt || S.stadt, r.key)) return "";
   const satz = EN && window.ROODLE_SPRACHE ? window.ROODLE_SPRACHE.uebersetze(HUNDEVERBOT_UNGEKLAERT_SATZ) : HUNDEVERBOT_UNGEKLAERT_SATZ;
   return `<p data-hundeverbot-ungeklaert style="margin:4px 0 0;font-size:0.8438rem">${esc(satz)}</p>`;
 }
@@ -6832,7 +7417,70 @@ function rundeMeldenMailto(adresse, stadt, runde, en) {
 function rundeMeldenBlock(r) {
   if (!r || !r.name || !SUPPORT_KONTAKT) return "";
   const satz = EN && window.ROODLE_SPRACHE ? window.ROODLE_SPRACHE.uebersetze(RUNDE_MELDEN_SATZ) : RUNDE_MELDEN_SATZ;
-  return `<p class="klein" data-runde-melden style="margin:10px 0 0"><a href="${esc(rundeMeldenMailto(SUPPORT_KONTAKT, stadtName(), r.name, EN))}" data-runde-melden-link style="color:var(--ink)">${esc(satz)}</a> · <span data-runde-melden-adresse>${esc(SUPPORT_KONTAKT)}</span></p>`;
+  return `<p class="klein" data-runde-melden style="margin:10px 0 0"><a href="${esc(rundeMeldenMailto(SUPPORT_KONTAKT, r._stadtName || stadtName(), r.name, EN))}" data-runde-melden-link style="color:var(--ink)">${esc(satz)}</a> · <span data-runde-melden-adresse>${esc(SUPPORT_KONTAKT)}</span></p>`;
+}
+// Runde weitergeben (Vorgang 2026-12-12-2316, Roadmap „Runde weitergeben“ unter „Vom Autoflow ergänzt“): Ein Knopf in der Rundenkarte gibt
+// Name, Viertel und Stadt, Länge, Dauer, den Hinweis zur Runde und die Leinenregel als Text an das Teilen-Blatt des Geräts
+// (navigator.share der Web-Ansicht, kein Plugin, kein Paket). Fehlt das Teilen-Blatt oder lehnt es ab, legt die App den Text in die
+// Zwischenablage und sagt es. Bricht man das Blatt ab, passiert nichts. Kein Standort, keine Koordinaten, keine Anfrage ins Netz; als
+// einzige Adresse steht roodle-app.de in der Schlusszeile (RUNDE_WEITER_ADRESSE); die App speichert nichts dazu. Die Leinenregel steht immer da, auch ohne Quelle („Quelle unbekannt …“), wie in der Karte.
+// Englisch schreibt die Funktion selbst (Hinweis und feste Sätze über das Wörterbuch), weil der Text die Seite verlässt und der Übersetzer
+// am Bildschirm ihn nie sieht. Geprüft in „Kaputter State heilt sich …; Runde weitergeben“ (rundeWeitergebenPruefen in qa-lauf.mjs).
+const RUNDE_TEILEN_KNOPF = "Runde weitergeben";
+const RUNDE_TEILEN_KOPIERT = "Text kopiert. Du kannst ihn jetzt in eine Nachricht einfügen.";
+const RUNDE_TEILEN_FEHLER = "Weitergeben ging nicht, der Text ließ sich auch nicht kopieren.";
+// Schlusszeile des weitergegebenen Texts (Vorgang 2026-12-13-1157): die Adresse der Webseite, damit der Empfänger zur App findet. Ohne
+// https, ohne Pfad, ohne Kennung oder Zählzusatz; sie steht als letztes Wort, damit Nachrichten sie als Link erkennt. Die App ruft sie nie
+// selbst auf. Beide Sprachen bilden die Zeile aus diesem einen Wert.
+const RUNDE_WEITER_ADRESSE = "roodle-app.de";
+// Die Namen sagen „weitergeben“, nicht „teilen“: runde plus Teilen ist ein Merkmal der gelöschten geteilten Runden (scripts/ueberbleibsel-pruefen.mjs).
+function rundeWeitergebenLeine(r, en) {
+  const t = (s) => (en && window.ROODLE_SPRACHE ? window.ROODLE_SPRACHE.uebersetze(s) : s);
+  const quellen = Array.isArray(r.quellen) ? r.quellen : [];
+  let stufe;
+  if (r.leineQuelle === undefined && (r.leine === "amtlich" || r.leine === "empfehlung") && quellen.some(leineQuelleGueltig)) {
+    const amtlich = leineAmtlichBelegt(r);
+    stufe = en ? (amtlich ? "officially confirmed" : "not officially confirmed, leash recommended")
+      : (amtlich ? "amtlich belegt" : "nicht amtlich belegt, Empfehlung Leine");
+  } else {
+    const belegt = r.leineQuelle === "belegt" && Array.isArray(r.leineQuellen) && r.leineQuellen.some(leineHerkunftQuelleGueltig);
+    stufe = t(LEINE_HERKUNFT_SATZ[belegt ? "belegt" : "unbekannt"]);
+  }
+  return `${en ? "Leash rule:" : "Leinenregel:"} ${stufe}`;
+}
+function rundeWeitergebenText(r, en, stadt, stadtKey) {
+  if (!r || !r.name) return "";
+  const t = (s) => (en && window.ROODLE_SPRACHE ? window.ROODLE_SPRACHE.uebersetze(s) : s);
+  const zeilen = [r.name];
+  let viertel = "";
+  if (r.viertel && !String(r.name).includes(r.viertel)) {
+    if (r.viertelNah !== false) viertel = t(r.viertel);
+    else if (typeof r.viertelKm === "number" && r.viertelKm <= 1.5) viertel = `${en ? "near" : "nahe"} ${t(r.viertel)}`;
+  }
+  const ort = [viertel, stadt ? t(stadt) : ""].filter(Boolean).join(", ");
+  if (ort) zeilen.push(ort);
+  const km = en ? String(r.km) : String(r.km).replace(".", ",");
+  zeilen.push(r.art === "strecke"
+    ? (en ? `${km} km one way · about ${r.minuten} minutes each way` : `${km} km einfache Strecke · etwa ${r.minuten} Minuten je Richtung`)
+    : (en ? `${km} km · about ${r.minuten} minutes` : `${km} km · etwa ${r.minuten} Minuten`));
+  if (r.hinweis) zeilen.push(`${en ? "Good to know:" : "Gut zu wissen:"} ${t(r.hinweis)}`);
+  zeilen.push(rundeWeitergebenLeine(r, en));
+  if (r.hinweis && !leineAmtlichBelegt(r)) zeilen.push(t("Ortskenntnis, keine amtliche Auskunft. Schilder vor Ort gelten."));
+  if (hundeverbotUngeklaert(stadtKey, r.key)) zeilen.push(t(HUNDEVERBOT_UNGEKLAERT_SATZ));
+  zeilen.push("", `${en ? "found in" : "gefunden in"} ${MARKE}: ${RUNDE_WEITER_ADRESSE}`);
+  return zeilen.join("\n");
+}
+// Gibt den Text weiter: „geteilt“, „abgebrochen“ (still), „kopiert“ oder „fehler“. Nur ein AbortError gilt als Abbrechen; jede andere
+// Ablehnung des Teilen-Blatts (etwa in einer Hülle, die es nicht freigibt) führt zur Zwischenablage.
+async function rundeWeitergeben(text) {
+  if (typeof navigator.share === "function") {
+    try { await navigator.share({ text }); return "geteilt"; }
+    catch (e) { if (e && e.name === "AbortError") return "abgebrochen"; }
+  }
+  try {
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") return "fehler";
+    await navigator.clipboard.writeText(text); return "kopiert";
+  } catch { return "fehler"; }
 }
 // Brut- und Setzzeit an Runden (Vorgang 2026-12-04-0000, Ziel 2, Schalter LEINENZEIT_HINWEIS oben). Eine Runde darf das optionale Feld
 // `leinenzeit` tragen: { von: "TT.MM", bis: "TT.MM", quelle: { titel, url }, geprueft: "JJJJ-MM-TT" }. Der Zeitraum gilt jedes Jahr gleich,
@@ -7043,9 +7691,12 @@ function ortSlotsEinsetzen(wurzel) {
     o.einsetzen(s, { ort: s.dataset.ort, name: s.dataset.ortName, checkin: s.hasAttribute("data-ort-checkin-an") });
   });
 }
-// Eigene Runden (nur mit EIGENE_RUNDEN_SICHTBAR und Konto): app.js setzt unter jeder Gassirunde den Platz, der Knopf kommt aus konto.js.
+// Eigene Runden (nur mit EIGENE_RUNDEN_SICHTBAR, PREMIUM_SICHTBAR und Konto): app.js setzt unter jeder Gassirunde den Platz, der Knopf kommt aus konto.js.
 // Die Strecke ist die Linie der Karte (r.punkte); der Platz trägt nur den Schlüssel der Runde, die Punkte holt rundenSlotsEinsetzen aus der Runde.
-const rundenAusKonto = () => (EIGENE_RUNDEN_SICHTBAR && window.ROODLE_KONTO && window.ROODLE_KONTO.runden && window.ROODLE_KONTO.runden.aktiv() ? window.ROODLE_KONTO.runden : null);
+// Die zwei Entscheidungen (Vorgang 2026-12-14-0243): sichtbar nur mit beiden Schaltern; speichern nur mit plus laut Server. Lesen und Löschen fragen nie nach plus.
+function eigeneRundenAn() { return EIGENE_RUNDEN_SICHTBAR === true && PREMIUM_SICHTBAR === true; }
+function eigeneRundeSpeichernErlaubt() { return eigeneRundenAn() && typeof window !== "undefined" && !!window.ROODLE_PREMIUM && typeof window.ROODLE_PREMIUM.hatPlus === "function" && window.ROODLE_PREMIUM.hatPlus() === true; }
+const rundenAusKonto = () => (eigeneRundenAn() && window.ROODLE_KONTO && window.ROODLE_KONTO.runden && window.ROODLE_KONTO.runden.aktiv() ? window.ROODLE_KONTO.runden : null);
 function rundenSlot(r) {
   return rundenAusKonto() && r && Array.isArray(r.punkte) && r.punkte.length >= 2 ? `<div data-runde-platz="${esc(r.key)}"></div>` : "";
 }
@@ -7193,6 +7844,18 @@ const hundId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypt
 // Die Karte steht nur da, wenn es weitere Hunde gibt; „Weiteren Hund hinzufügen“ ist eine Zeile in der Liste darunter (das Profil
 // bleibt so kurz wie vorher, Prüfung „Profil aufgeräumt“).
 const hundePlatz = () => 1 + weitereHunde().length < HUNDE_GESAMT;
+// Weitere Hunde als plus-Vorteil (PLUS_MEHRERE_HUNDE, Vorgang 2026-12-13-2342). Die eine Entscheidung: ohne beide Schalter immer ja, mit beiden
+// nur, wenn der Server plus für das angemeldete Konto bestätigt hat. Ändern und Entfernen fragen sie nie, darum bleibt jeder vorhandene Hund.
+function weitererHundErlaubt() { return !(PLUS_MEHRERE_HUNDE === true && PREMIUM_SICHTBAR === true) || (typeof window !== "undefined" && !!window.ROODLE_PREMIUM && typeof window.ROODLE_PREMIUM.hatPlus === "function" && window.ROODLE_PREMIUM.hatPlus() === true); }
+// Die eine Stelle, an der ein weiterer Hund dazukommt: neue Liste, oder null, wenn kein Platz ist oder plus fehlt.
+function hundNeu(liste, daten) { return 1 + liste.length >= HUNDE_GESAMT || !weitererHundErlaubt() ? null : [...liste, { id: hundId(), spiel: [], vertraeglich: [], spielFrei: "", ...daten }]; }
+// Ein vorhandener Hund wird geändert, ohne Frage nach plus.
+function hundAendern(liste, id, daten) { return liste.map((x) => (x.id === id ? { ...x, ...daten } : x)); }
+const HUND_PLUS_SATZ = `Weitere Hunde gehören zu ${MARKE} plus. Hunde, die du schon angelegt hast, bleiben.`;
+// Der Knopf „Hund hinzufügen“: mit Platz und ohne plus (bei Schalter an) bleibt er sichtbar, ist gesperrt und verweist mit einem ruhigen Satz
+// auf die plus-Seite, damit niemand sucht.
+function hundNeuKnopfHtml() { return weitererHundErlaubt() ? `<button type="button" class="chip" id="hund-hinzufuegen" style="margin:0" aria-label="Weiteren Hund hinzufügen">Hund hinzufügen</button>` : `<button type="button" class="chip" id="hund-hinzufuegen" data-hund-gesperrt aria-disabled="true" aria-describedby="hund-plus-satz" style="margin:0" aria-label="Weiteren Hund hinzufügen, gehört zu ${MARKE} plus">Hund hinzufügen</button>`; }
+function hundPlusSatzHtml() { return weitererHundErlaubt() ? "" : `<p class="klein" id="hund-plus-satz" data-hund-plus style="margin:6px 0 0">${esc(HUND_PLUS_SATZ)}</p><p style="margin:6px 0 0"><button type="button" class="chip" data-hund-plus-oeffnen style="margin:0">${esc(MARKE)} plus ansehen</button></p>`; }
 function hundeKarte() {
   const p = S.profil, weitere = weitereHunde();
   const zeile = (h, erster) => `<div data-hund-zeile="${erster ? "erster" : esc(h.id)}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--edge)">
@@ -7219,6 +7882,8 @@ function hundeKarte() {
 // Ein Hund anlegen (h = null) oder ändern. Dieselben Pflichtfelder wie im Profil: Name, Rüde oder Hündin, kastriert, Größe, Energie, Foto.
 function hundBlatt(h) {
   const neu = !h, w = h || {};
+  // Auch ein Aufruf am Knopf vorbei öffnet ohne plus (bei Schalter an) kein Blatt für einen weiteren Hund.
+  if (neu && !weitererHundErlaubt()) { statusBand(HUND_PLUS_SATZ); return; }
   const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="${neu ? "Weiteren Hund hinzufügen" : `${esc(w.hund)} bearbeiten`}" data-hund-blatt>
     <p class="disp" style="font-size:1.1875rem;margin:0 0 6px">${neu ? "Weiteren Hund hinzufügen" : `${esc(w.hund)} bearbeiten`}</p>
     <div class="feld"><label for="h-name">Wie heißt dein Hund? ${PFLICHT}</label><input id="h-name" aria-required="true" maxlength="40" value="${esc(w.hund || "")}"></div>
@@ -7272,11 +7937,14 @@ function hundBlatt(h) {
     if (probleme.length) { fehlerZeigen(blatt, probleme); return; }
     const liste = weitereHunde();
     if (neu && 1 + liste.length >= HUNDE_GESAMT) { zu(); statusBand(`Mehr als ${HUNDE_GESAMT} Hunde gehen nicht.`); zeigeProfil(); return; }
+    // plus kann ablaufen, während das Blatt offen ist: dann kommt kein weiterer Hund dazu.
+    if (neu && !weitererHundErlaubt()) { zu(); statusBand(HUND_PLUS_SATZ); zeigeProfil(); return; }
     if (!neu && !liste.some((x) => x.id === h.id)) { zu(); statusBand("Diesen Hund gibt es auf diesem Gerät nicht mehr."); zeigeProfil(); return; }
     const daten = { hund: name, rasse, alter, hundGeschlecht: g, kastriert: ka, groesse: gr, energie: en, hundBio: eigenText(o.querySelector("#h-bio").value, 200), hundFoto: foto };
+    const neueListe = neu ? hundNeu(liste, daten) : hundAendern(liste, h.id, daten);
+    if (!neueListe) { zu(); statusBand(HUND_PLUS_SATZ); zeigeProfil(); return; }
     const vorherS = JSON.stringify(S);
-    S.weitereHunde = neu ? [...liste, { id: hundId(), spiel: [], vertraeglich: [], spielFrei: "", ...daten }]
-      : liste.map((x) => (x.id === h.id ? { ...x, ...daten } : x));
+    S.weitereHunde = neueListe;
     // Nimmt das Gerät den Hund nicht an, bleibt das Blatt mit allen Eingaben offen, und auf dem Gerät steht der alte Stand.
     const fotoGeaendert = !neu && foto !== (w.hundFoto || null);
     if (!speichernBestaetigt(vorherS, blatt, fotoGeaendert ? SPEICHERN_ABGEWIESEN_FOTO : SPEICHERN_ABGEWIESEN_PROFIL)) return;
@@ -7348,12 +8016,10 @@ function zeigeProfil() {
       ${(p.hundFotos || []).length > 1 ? `<div id="profil-weitere-fotos" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">${p.hundFotos.slice(1).map((f, i) => `<img src="${esc(f)}" alt="Weiteres Foto von ${esc(p.hund)} (${i + 2})" style="width:64px;height:64px;border-radius:14px;object-fit:cover">`).join("")}</div>` : ""}
       ${p.hundBio && p.hundBio.trim() ? `<div id="profil-ueber"><h3 class="disp" style="font-size:1.0625rem;margin:10px 0 2px">Über ${esc(p.hund || "euren Hund")}</h3><p style="margin:0">${esc(p.hundBio)}</p></div>` : ""}
       ${(p.halterFotos || []).length ? `<div id="profil-halter-fotos"><p class="klein" style="margin:10px 0 4px">Fotos von ${esc(p.name)}</p><div style="display:flex;flex-wrap:wrap;gap:8px">${p.halterFotos.map((f, i) => `<img src="${esc(f)}" alt="Foto von ${esc(p.name)} (${i + 1})" style="width:64px;height:64px;border-radius:14px;object-fit:cover">`).join("")}</div></div>` : ""}
-      ${(() => {
-        const namen = (p.lieblingsrouten || []).map((k) => gassiRoute(k)).filter(Boolean);
-        return namen.length ? `<div id="profil-lieblingsrouten"><h3 class="disp" style="font-size:1.0625rem;margin:12px 0 4px">Unsere Lieblingsrouten</h3><ul style="margin:0;padding-left:18px">${namen.map((r) => `<li>${esc(r.name)}</li>`).join("")}</ul></div>` : "";
-      })()}
+      ${/* Lieblingsrouten antippbar, auch aus anderen Städten (Vorgang 2026-12-13-1346); gezeichnet von lieblingsroutenEinsetzen. */ ""}
+      <div data-lieblingsrouten-platz></div>
       ${(p.spiel && p.spiel.length) || p.spielFrei ? `<p><b>Spielt gern:</b> ${esc((p.spiel || []).map((x) => L(SPIEL, x)).join(", "))}${(p.spiel || []).length && p.spielFrei ? ", " : ""}${p.spielFrei ? `<span translate="no">${esc(p.spielFrei)}</span>` : ""}</p>` : ""}
-      ${gassiRouten().length || hundePlatz() ? `<p style="margin:6px 0 0;display:flex;flex-wrap:wrap;gap:6px">${gassiRouten().length ? `<button type="button" class="chip" id="lieblingsrouten-waehlen" style="margin:0">${(p.lieblingsrouten || []).length ? "Lieblingsrouten ändern" : "Lieblingsrouten wählen"}</button>` : ""}${hundePlatz() ? `<button type="button" class="chip" id="hund-hinzufuegen" style="margin:0" aria-label="Weiteren Hund hinzufügen">Hund hinzufügen</button>` : ""}</p>` : ""}${passungHinweisHtml()}${(() => {
+      ${gassiRouten().length || hundePlatz() ? `<p style="margin:6px 0 0;display:flex;flex-wrap:wrap;gap:6px">${gassiRouten().length ? `<button type="button" class="chip" id="lieblingsrouten-waehlen" style="margin:0">${(p.lieblingsrouten || []).length ? "Lieblingsrouten ändern" : "Lieblingsrouten wählen"}</button>` : ""}${hundePlatz() ? hundNeuKnopfHtml() : ""}</p>${hundePlatz() ? hundPlusSatzHtml() : ""}` : ""}${passungHinweisHtml()}${(() => {
       // Ehrlich statt anspornend: EINE Zeile, die benennt was fehlt - kein
       // Prozentbalken, kein „Profil zu 60 % vollständig", keine Belohnung wenn
       // es voll ist (dann steht hier nichts). Wer nichts ergänzen will, wird
@@ -7384,10 +8050,13 @@ function zeigeProfil() {
   // weiterklicken (Zielnutzer-Fund Anja, 25.08.).
   if (fuellen) fuellen.onclick = () => zeigeOnboarding(
     (!p.hundFoto || !p.hundBio || /[:,…]\s*$/.test(p.hundBio)) ? 1 : 2, { ...p, stadt: S.stadt, _bearbeiten: true });
+  lieblingsroutenEinsetzen(document.querySelector("[data-lieblingsrouten-platz]"), p);
   const lieblingKnopf = $("#lieblingsrouten-waehlen");
   if (lieblingKnopf) lieblingKnopf.onclick = () => {
     const routen = gassiRouten();
-    const gewaehlt = new Set((p.lieblingsrouten || []).filter((k) => routen.some((r) => r.key === k)));
+    // Einträge der gewählten Stadt, mit oder ohne Stadt davor (Vorgang 2026-12-13-1346).
+    const hier = (k) => { const e = lieblingLesen(k); return e && e.stadt === S.stadt && routen.some((r) => r.key === e.key) ? e.key : null; };
+    const gewaehlt = new Set((p.lieblingsrouten || []).map(hier).filter(Boolean));
     const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="Lieblingsrouten">
       <p class="disp" style="font-size:1.1875rem;margin:0 0 6px">Unsere Lieblingsrouten</p>
       <p class="klein" id="lr-zahl" style="margin:0 0 10px"></p>
@@ -7412,15 +8081,18 @@ function zeigeProfil() {
     o.addEventListener("click", (e) => { if (e.target === o) o.remove(); });
     escFalle(o, () => o.remove());
     o.querySelector("#lr-ok").onclick = () => {
-      // Routen anderer Städte (nach einem Umzug) bleiben unberührt stehen.
-      const fremde = (p.lieblingsrouten || []).filter((k) => !routen.some((r) => r.key === k));
-      p.lieblingsrouten = [...routen.filter((r) => gewaehlt.has(r.key)).map((r) => r.key), ...fremde].slice(0, LIEBLING_MAX);
+      // Routen anderer Städte (nach einem Umzug) bleiben unberührt stehen, ebenso ältere Einträge ohne Stadt, die diese Stadt nicht kennt.
+      // Die der gewählten Stadt werden mit Stadt gespeichert, damit ein Tipp im Profil sie später auch aus einer anderen Stadt öffnet.
+      const fremde = (p.lieblingsrouten || []).filter((k) => { const e = lieblingLesen(k); return !!e && !(e.stadt === S.stadt && (!e.alt || routen.some((r) => r.key === e.key))); });
+      p.lieblingsrouten = [...routen.filter((r) => gewaehlt.has(r.key)).map((r) => lieblingSchluessel(S.stadt, r.key)), ...fremde].slice(0, LIEBLING_MAX);
       sichern(); o.remove(); zeigeProfil();
     };
   };
   if (weitereHunde().length) m.appendChild(hundeKarte());
   const hundNeuKnopf = $("#hund-hinzufuegen");
   if (hundNeuKnopf) hundNeuKnopf.onclick = () => hundBlatt(null);
+  const hundPlusKnopf = $("[data-hund-plus-oeffnen]");
+  if (hundPlusKnopf) hundPlusKnopf.onclick = () => { if (window.ROODLE_PREMIUM) window.ROODLE_PREMIUM.seiteOeffnen(); };
   const liste = el(`<section class="card" style="padding:4px 16px"></section>`);
   m.appendChild(liste);
   const zeilen = [
@@ -7527,6 +8199,8 @@ function zeigeProfil() {
     $("#konto-hund-anlegen").onclick = () => zeigeOnboarding(1, { stadt: S.stadt, viertel: p.viertel || "", _ergaenzen: true });
   }
   { const ru = rundenAusKonto(); if (ru) m.appendChild(ru.karte()); }
+  // roodle plus (www/premium.js): die Karte nur mit Schalter; sie öffnet die Seite mit Preis, Zeitraum und Pflichtangaben.
+  if (PREMIUM_SICHTBAR && window.ROODLE_PREMIUM) m.appendChild(window.ROODLE_PREMIUM.karte());
   // Zurücksetzen steht ganz unten und für sich: es zerstört, also teilt es sich keine Liste mit
   // Bearbeiten und Export. Der Weg über die Bestätigung bleibt derselbe.
   const ende = el(`<section class="card" style="padding:4px 16px;margin-top:26px"><button type="button" class="zeile" style="width:100%;background:none;border:0;font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>Alles zurücksetzen</b><span>${GEGENUEBER ? "Wischer, Chats und Profil" : "Profil und Rückschau"} löschen · nur auf diesem Gerät</span></div><span aria-hidden="true">›</span></button></section>`);
