@@ -26,6 +26,9 @@
  * Seit 15.12.2026 (Vorgang 2026-12-15-0346): Liefert Apple keine Produkte oder scheitert das Laden (auch nach PRODUKTE_FRIST_MS ohne
  * Antwort), steht der ruhige Satz mit „Nochmal versuchen“ da, es gibt keinen Kaufknopf, und kaufVorgang kauft nur ein geladenes Produkt.
  *
+ * Seit 15.12.2026 (Vorgang 2026-12-15-1827): Auch Käufe, die die Brücke von sich aus meldet (Ereignis „neuerKauf“), schließt nur neuerKauf()
+ * ab, und nur nach dem Ja des Servers; sonst bleiben sie bei Apple offen.
+ *
  * Nie: ein ablaufender Zeitgeber, ein durchgestrichener Preis, Prozente als Lockmittel, Wörter, die zur Eile drängen. Eine Prüfung liest die
  * Seite in beiden Sprachen und wird rot, sobald so etwas dasteht (scripts/plus-seite.mjs, in der Prüfung „Gelöschte Funktionen …“).
  *
@@ -505,6 +508,44 @@
     return nachmeldung;
   }
 
+  // ---------- Zuhörer schließt erst nach Ja ab (Vorgang 2026-12-15-1827, Roadmap roodle „Vom Autoflow ergänzt“) ----------
+  // Die Brücke beendet einen Kauf, den Apple außerhalb eines Kaufs auf dieser Seite meldet (Verlängerung, bestätigte Kaufanfrage, Kauf auf
+  // einem anderen Gerät, unbeendeter Kauf beim Start), nicht mehr selbst, sondern gibt ihn als Ereignis „neuerKauf“ hierher. Diese Stelle
+  // meldet ihn an kauf-pruefen, und nur wenn der Server bestätigt und hat_plus() danach ja sagt, ruft sie „abschliessen“. Sonst bleibt der
+  // Kauf bei Apple offen: kein Netz, Server stumm, abgelehnt, ein Kauf eines anderen Kontos oder niemand angemeldet. StoreKit liefert ihn
+  // dann beim nächsten Start wieder, und das Nachmelden holt ihn ebenfalls. Kein Hinweis, kein Gerätespeicher; derselbe Kauf zweimal
+  // zugleich hängt sich an denselben Versuch.
+  var neueKaeufe = {};
+  function neuerKauf(x) {
+    if (!an()) return Promise.resolve("aus");
+    var k = bruecke(), c = konto();
+    if (!k || !c || typeof k.abschliessen !== "function") return Promise.resolve("offen");
+    if (!x || PLUS_PRODUKTE.indexOf(x.id) < 0 || typeof x.jws !== "string" || !x.jws || !x.transaktion || !gleichesKonto(x.konto, c.id)) return Promise.resolve("offen");
+    var schluessel = String(x.transaktion);
+    if (neueKaeufe[schluessel]) return neueKaeufe[schluessel];
+    neueKaeufe[schluessel] = melden([x.jws])
+      .then(function (r) {
+        var jetzt = konto();
+        if (r.ergebnisse[0] !== "bestaetigt" || !jetzt || jetzt.id !== c.id || !hatPlus()) return "offen";
+        return Promise.resolve(k.abschliessen({ transaktion: schluessel })).then(function () { return "abgeschlossen"; }, function () { return "offen"; });
+      })
+      .catch(function () { return "offen"; })
+      .then(function (w) { delete neueKaeufe[schluessel]; zeichnen(); return w; });
+    return neueKaeufe[schluessel];
+  }
+  // Meldet die Seite einmal bei der Brücke als Zuhörer an; erst mit Schalter (der steht in app.js, das nach dieser Datei lädt, darum auch
+  // beim Ereignis „load“). Eine Brücke ohne addListener (Browser) heißt: kein Zuhörer, die Käufe bleiben bei Apple offen.
+  var zuhoererDa = false;
+  function zuhoererAnmelden() {
+    if (zuhoererDa || !an()) return;
+    var k = bruecke();
+    if (!k || typeof k.addListener !== "function") return;
+    zuhoererDa = true;
+    try {
+      Promise.resolve(k.addListener("neuerKauf", function (x) { return neuerKauf(x); })).catch(function () { zuhoererDa = false; });
+    } catch (e) { zuhoererDa = false; }
+  }
+
   // Ein Tipp zur Zeit: ein zweiter Tipp, solange Apple antwortet, zählt nicht.
   function einmal(fn) {
     return function () {
@@ -596,13 +637,17 @@
   var aboVerwalten = einmal(function (k) { return k.verwalten(); });
 
   // Beim Start mit Anmeldung hat_plus() fragen und, wenn der Server nicht ja sagt, einen gültigen Kauf nachmelden; nur mit Schalter.
-  if (typeof window.addEventListener === "function") window.addEventListener("load", function () { if (an() && konto()) nachmelden(); });
+  // Dazu hört die Seite auf neue Käufe der Brücke (zuhoererAnmelden), damit kein Kauf ohne Ja des Servers abgeschlossen wird.
+  zuhoererAnmelden();
+  if (typeof window.addEventListener === "function") window.addEventListener("load", function () { zuhoererAnmelden(); if (an() && konto()) nachmelden(); });
 
   window.ROODLE_PREMIUM = {
     karte: karte, seiteOeffnen: seiteOeffnen, produkte: PLUS_PRODUKTE.slice(),
     hatPlus: hatPlus, serverFragen: serverFragen, serverStand: function () { return server.stand; },
     // Derselbe Weg wie beim Start mit Anmeldung (für die Prüfung „Nachmelden“).
     nachmelden: function () { return nachmelden(); },
+    // Derselbe Weg wie der Zuhörer auf das Ereignis „neuerKauf“ der Brücke (für die Prüfung „Zuhörer schließt erst nach Ja ab“).
+    neuerKauf: function (x) { return neuerKauf(x); },
     // Die Sätze zum Vorteil, wie Karte und Seite sie zeigen (für die Prüfung „Plus ohne Tagesgrenze“).
     inhaltSatz: inhaltSatz, karteSatz: karteSatz, hundeSatz: hundeSatz, rundenSatz: rundenSatz,
     // Der Hinweis beim Konto löschen (www/konto.js, loeschenDialog) und der Weg zu Apples Abo-Verwaltung, derselbe wie der Knopf der Seite.
