@@ -1196,6 +1196,30 @@ html.markenschrift .disp, html.markenschrift .claim, html.markenschrift .chatzei
 html.markenschrift .btn{
   font-family:"League Spartan",-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif; }
 
+/* Gassi-Karte bei Dunkelheit (Felix, 15.12.2026: „a bei tag und b bei nacht“). Die Klasse karte-nacht setzt app.js nach Sonnenauf- und
+   -untergang der gewählten Stadt (karteIstNacht). Nur die Farben der Karte wechseln, Knöpfe und Text darunter bleiben. */
+.karte-karte.karte-nacht #gassi-svg{
+  --cream:#231F77; --sun-tint:#2E2A8A; --meadow:#1E6B5C; --sky:#6A66D8; --ink:#FFFFFF; --ink2:#E4E2FA;
+  --sun-deep:#8FE6BC; --meadow-deep:#5FD39A; --sky-deep:#18155A;
+}
+.karte-karte.karte-nacht #gassi-svg [stroke="#FFFFFF"]{ stroke:#4D49B0; }
+.karte-karte.karte-nacht .karte-clip{ background:#231F77; }
+/* Marken der angekündigten Runden: Pfote im Kreis, darunter die Uhrzeit. Läuft eine Runde gerade, pulsiert ein Ring (ohne Bewegung, wenn gewünscht). */
+.gassi-treff-punkt{ fill:var(--sky); stroke:#FFFFFF; }
+.karte-nacht .gassi-treff-punkt{ fill:#FFD84D; stroke:#231F77; }
+.gassi-treff-zeit{ fill:var(--sky); stroke:#FFFFFF; }
+.karte-nacht .gassi-treff-zeit{ fill:#FFFFFF; stroke:#231F77; }
+.gassi-treff-puls{ fill:var(--sun); opacity:.28; animation:gassi-puls 2s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
+@keyframes gassi-puls{ 0%,100%{ transform:scale(.8); } 50%{ transform:scale(1.25); } }
+@media (prefers-reduced-motion: reduce){ .gassi-treff-puls{ animation:none; } }
+.gassi-treff:focus-visible .gassi-treff-punkt{ stroke:var(--sun); stroke-width:4px; }
+.gassi-leiste{ padding:10px 13px 12px; border-top:1px solid var(--edge); display:grid; gap:8px; }
+.gassi-leiste .btn{ width:100%; min-height:44px; }
+.gassi-zeile{ display:flex; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid var(--edge); }
+.gassi-zeile:last-child{ border-bottom:0; }
+.gassi-wahl{ display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 10px; }
+.gassi-wahl button[aria-pressed="true"]{ background:var(--sun); color:var(--on-sun); border-color:var(--sun); }
+
 /* ===== Sicht neu (Roadmap roodle, Funde 6 und 26 der Zugänglichkeit; Schalter SICHT_NEU in app.js) =====
    Jede Regel hängt an html.sicht-neu. Ohne die Klasse (Schalter aus, heute) gilt nichts von hier, die Ansicht bleibt wie bisher.
    Teil 1: Ränder von Feldern, Chips, Pfeilen, Reitern und Ghost-Knöpfen mit mindestens 3:1 zu Creme und Weiß (--rand).

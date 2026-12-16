@@ -1211,6 +1211,50 @@
     }
     async function gefahrZurueckziehen(id) { orteOffen(); ich(); uuidOk(id); await rpc("gefahr_zurueckziehen", { p_id: id }); return true; }
 
+    // ---------- Gassi-Karte: angekündigte Runden an Treffpunkten (schema-038, 15.12.2026) ----------
+    // Ein Treffpunkt ist ein Ort der App (Start einer Gassirunde oder Hundepark), nie eine Adresse oder ein Standort. Sichtbar für Konten
+    // derselben Stadt; ohne Konto nur die Zahl je Stadt. Fehlt die Datei auf dem Server (404), heißt das tabelle false, nicht „keine Runden“.
+    const GASSI_FENSTER_MAX = 240;
+    const minuteOk = (n) => Number.isInteger(n) && n >= 0 && n <= 1439;
+    const fehltAufServer = (e) => e instanceof BackendFehler && e.art === "ungueltig" && e.status === 404;
+    async function gassiLesen() {
+      ich();
+      let r;
+      try { r = await rpc("gassi_lesen"); }
+      catch (e) { if (fehltAufServer(e)) return { tabelle: false, liste: [] }; throw e; }
+      const jetztMin = berlinMinute();
+      const liste = (Array.isArray(r) ? r : []).filter((z) => z && UUID.test(String(z.id)) && ORT_SCHLUESSEL.test(String(z.ort))
+        && minuteOk(z.beginn) && minuteOk(z.ende) && z.beginn < z.ende && z.ende > jetztMin)
+        .map((z) => ({ id: z.id, ort: z.ort, beginn: z.beginn, ende: z.ende, hund: text(z.hund, 40), dabei: Number.isInteger(z.dabei) && z.dabei >= 0 ? z.dabei : 0,
+          ichDabei: z.ich_dabei === true, meine: z.meine === true }));
+      return { tabelle: true, liste };
+    }
+    async function gassiAnkuendigen(ort, beginn, ende) {
+      ich(); ortOk(ort);
+      if (!minuteOk(beginn) || !minuteOk(ende) || beginn >= ende || ende - beginn > GASSI_FENSTER_MAX) throw new BackendFehler("ungueltig", "Bitte wähl eine Uhrzeit heute, höchstens vier Stunden.");
+      return (await rpc("gassi_ankuendigen", { p_ort: ort, p_beginn: beginn, p_ende: ende })) === true;
+    }
+    async function gassiAbsagen() { ich(); await rpc("gassi_absagen"); return true; }
+    async function gassiDazu(id, ja) { ich(); uuidOk(id); return (await rpc("gassi_dazu", { p_id: id, p_ja: ja === true })) === true; }
+    async function gassiMelden(id, grund) {
+      ich(); uuidOk(id);
+      if (!["belaestigung", "unangemessen", "fake", "gefahr", "anderes"].includes(grund)) throw new BackendFehler("ungueltig", "Bitte wähl einen Grund.");
+      return (await rpc("gassi_melden", { p_id: id, p_grund: grund })) === true;
+    }
+    async function gassiSperren(id) { ich(); uuidOk(id); return (await rpc("gassi_sperren", { p_id: id })) === true; }
+    // Ohne Anmeldung: nur eine Zahl. null heißt „keine Zahl“ (Datei fehlt oder Antwort unbrauchbar), nie 0.
+    async function gassiAnzahl(stadt) {
+      stadtOk(stadt);
+      try { const n = await rpc("gassi_anzahl", { p_stadt: stadt }); return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : null; }
+      catch (e) { if (fehltAufServer(e)) return null; throw e; }
+    }
+    // Minute des Tages in Deutschland, wie der Server sie rechnet (gassi_minute).
+    function berlinMinute() {
+      const t = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(jetzt()));
+      const h = Number(t.find((p) => p.type === "hour").value), m = Number(t.find((p) => p.type === "minute").value);
+      return h * 60 + m;
+    }
+
     // ---------- Eigene Gassirunden (schema-013) ----------
     // Fehlt die Tabelle, antwortet die Datenbank beim Lesen mit 404 oder 400; dann ist tabelle false und die App zeigt nichts davon.
     // Gespeichert wird nur Name und Strecke. Ob ein Konto anlegen darf, entscheidet der Server (403); die App sagt es dann ehrlich.
@@ -1367,6 +1411,7 @@
       vormerkungen, vormerken, vormerkungZuruecknehmen,
       runden, rundeSpeichern, rundeLoeschen,
       ortZahl, einchecken, auschecken, meinCheckin, gefahren, gefahrMelden, gefahrHinweis, gefahrZurueckziehen,
+      gassiLesen, gassiAnkuendigen, gassiAbsagen, gassiDazu, gassiMelden, gassiSperren, gassiAnzahl, berlinMinute,
       melden, nachrichtMelden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, meineDaten,
       kaufPruefen, hatPlus,
     };

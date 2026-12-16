@@ -1879,6 +1879,190 @@
     return { aktiv, einsetzen };
   })();
 
+  // ---------- Gassi-Karte: wer geht gerade Gassi, dazukommen, ankündigen (schema-038, Felix 15.12.2026) ----------
+  // Nur mit GASSI_KARTE_SICHTBAR in app.js und in der Startstadt (hier()). Gezeigt werden angekündigte Runden an Treffpunkten, die die App
+  // schon kennt (Start einer Gassirunde, Hundepark), mit Uhrzeit und dem Namen des Hundes, nie ein Standort, nie wer genau dazukommt.
+  // Ohne Anmeldung nur die Zahl der heute angekündigten Runden. Fehlt schema-038 auf dem Server, sagt die Fläche ruhig, dass es noch nicht geht.
+  const GASSI = (() => {
+    const aktiv = () => typeof GASSI_KARTE_SICHTBAR !== "undefined" && GASSI_KARTE_SICHTBAR === true && hier();
+    const neu = () => { try { if (typeof zeigeCommunity === "function") zeigeCommunity(); } catch (e) { /* nächster Aufbau zeigt es */ } };
+    const treff = (ort) => (typeof gassiTreffpunkt === "function" ? gassiTreffpunkt(ort) : null);
+    const uhr = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    let zeigen = false, stand = null, geladen = 0, laedt = false, fehler = "", anzahl, anzahlFuer = "";
+    const angemeldet = () => api.angemeldet();
+    const minute = () => api.berlinMinute();
+    const liste = () => (stand && stand.tabelle ? stand.liste : []);
+    const sichtbar = () => zeigen && angemeldet() && !!stand && stand.tabelle;
+    async function laden() {
+      if (laedt) return;
+      laedt = true; fehler = "";
+      try { stand = await api.gassiLesen(); geladen = Date.now(); }
+      catch (e) { fehler = fehlerText(e); }
+      laedt = false; neu();
+    }
+    async function zahlLaden() {
+      const stadt = typeof S !== "undefined" ? S.stadt : "";
+      anzahlFuer = stadt; anzahl = undefined;
+      try { anzahl = await api.gassiAnzahl(stadt); } catch (e) { anzahl = null; }
+      neu();
+    }
+    const zeitText = (r, jetzt) => (r.beginn <= jetzt ? `läuft gerade, bis ${uhr(r.ende)} Uhr` : `heute ${uhr(r.beginn)} bis ${uhr(r.ende)} Uhr`);
+    const ortName = (ort) => { const t = treff(ort); return t ? t.name : "Treffpunkt"; };
+    // Jedes Stück in einem eigenen Textknoten, damit sprache.js es einzeln übersetzt (Muster in sprache-en-5.js).
+    const dabeiText = (n) => `${n} ${n === 1 ? "kommt" : "kommen"} dazu`;
+    const stuecke = (...t) => t.filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("<span> · </span>");
+    function einsetzen(slot) {
+      if (!aktiv()) { slot.innerHTML = ""; return; }
+      const stadtName = typeof S !== "undefined" && typeof STAEDTE !== "undefined" && STAEDTE[S.stadt] ? STAEDTE[S.stadt].name : "deiner Stadt";
+      if (!angemeldet()) {
+        const satz = anzahl === undefined || anzahlFuer !== (typeof S !== "undefined" ? S.stadt : "") ? ""
+          : anzahl === null ? `<p class="klein" data-gassi-satz style="margin:0">Mit Konto siehst du, wo und wann heute jemand Gassi geht, und kannst dazukommen.</p>`
+          : `<p class="klein" data-gassi-satz style="margin:0"><span>${anzahl === 0 ? `Heute ist in ${esc(stadtName)} keine Runde angekündigt.` : `Heute ${anzahl === 1 ? "ist" : "sind"} in ${esc(stadtName)} ${anzahl} ${anzahl === 1 ? "Runde" : "Runden"} angekündigt.`}</span> <span>Treffpunkt und Uhrzeit siehst du mit Konto.</span></p>`;
+        slot.innerHTML = `<div class="gassi-leiste" data-gassi-leiste="ohne-konto">
+          <button type="button" class="btn btn-sun" data-gassi-wer>Wer geht gerade Gassi?</button>${satz}
+          ${satz ? `<button type="button" class="btn btn-ghost" data-gassi-anmelden>Anmelden</button>` : ""}</div>`;
+        slot.querySelector("[data-gassi-wer]").onclick = () => zahlLaden();
+        const an = slot.querySelector("[data-gassi-anmelden]"); if (an) an.onclick = () => anmeldenDialog();
+        return;
+      }
+      if (zeigen && !laedt && Date.now() - geladen > 60000) laden();
+      const jetzt = minute();
+      const meine = liste().find((r) => r.meine);
+      let innen = "";
+      if (zeigen) {
+        if (laedt && !stand) innen = `<p class="klein" aria-live="polite" style="margin:0">Runden werden geladen …</p>`;
+        else if (fehler) innen = `<p class="klein" role="status" style="margin:0">Gerade klappt die Verbindung nicht. Versuch es gleich noch einmal.</p>`;
+        else if (stand && !stand.tabelle) innen = `<p class="klein" data-gassi-noch-nicht style="margin:0">Die Gassi-Karte ist gerade nicht erreichbar.</p>`;
+        else if (stand) {
+          const andere = liste().filter((r) => !r.meine);
+          innen = andere.length
+            ? `<p class="caps" style="margin:0">Heute in ${esc(stadtName)}</p><div data-gassi-liste>${andere.map((r) => `<button type="button" class="gassi-zeile" data-gassi-id="${esc(r.id)}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--edge);font:inherit;text-align:left;cursor:pointer;color:inherit">
+                <span aria-hidden="true">🐾</span><span style="flex:1"><b>${esc(ortName(r.ort))}</b><br><span class="klein">${stuecke(zeitText(r, jetzt), `mit ${r.hund || "Hund"}`, r.dabei ? dabeiText(r.dabei) : "", r.ichDabei ? "du kommst dazu" : "")}</span></span></button>`).join("")}</div>`
+            : `<p class="klein" data-gassi-leer style="margin:0">Gerade ist keine Runde angekündigt. Kündige deine an, dann sehen andere, wo und wann sie dazukommen können.</p>`;
+        }
+      }
+      slot.innerHTML = `<div class="gassi-leiste" data-gassi-leiste="konto">
+        <button type="button" class="btn ${zeigen ? "btn-ghost" : "btn-sun"}" data-gassi-wer aria-pressed="${zeigen}">${zeigen ? "Runden ausblenden" : "Wer geht gerade Gassi?"}</button>
+        ${innen}
+        ${meine ? `<div class="hinweis" data-gassi-meine style="margin:0;font-size:0.8125rem"><b>Deine Runde</b><br>${stuecke(ortName(meine.ort), zeitText(meine, jetzt), meine.dabei ? dabeiText(meine.dabei) : "")}
+            <button type="button" class="btn btn-ghost" data-gassi-absagen style="width:100%;margin-top:8px;min-height:44px">Runde absagen</button></div>`
+          : `<button type="button" class="btn btn-ghost" data-gassi-ankuendigen>Runde ankündigen</button>`}
+        <p class="klein" style="margin:0">Angezeigt werden angekündigte Runden an Treffpunkten, nie wo jemand gerade ist.</p></div>`;
+      slot.querySelector("[data-gassi-wer]").onclick = () => { zeigen = !zeigen; if (zeigen) laden(); else neu(); };
+      slot.querySelectorAll("[data-gassi-id]").forEach((b) => { b.onclick = () => { const r = liste().find((x) => x.id === b.dataset.gassiId); if (r) runde(r); }; });
+      const ank = slot.querySelector("[data-gassi-ankuendigen]"); if (ank) ank.onclick = () => ankuendigen();
+      const ab = slot.querySelector("[data-gassi-absagen]");
+      if (ab) ab.onclick = async () => {
+        ab.disabled = true;
+        try { await api.gassiAbsagen(); await laden(); hinweis("Deine Runde ist abgesagt."); }
+        catch (e) { ab.disabled = false; hinweis("Nicht abgesagt. " + fehlerText(e)); }
+      };
+    }
+    // Ein Treffpunkt auf der Karte kann mehrere Runden tragen: dann zuerst die Auswahl, sonst direkt die Runde.
+    function amOrt(ort) {
+      const rs = liste().filter((r) => r.ort === ort);
+      if (rs.length === 1) return runde(rs[0]);
+      if (!rs.length) return;
+      const jetzt = minute();
+      const o = blatt(ortName(ort), `<div data-gassi-ort-blatt>${rs.map((r) => `<button type="button" class="gassi-zeile" data-gassi-id="${esc(r.id)}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--edge);font:inherit;text-align:left;cursor:pointer;color:inherit">
+        <span style="flex:1"><b>${r.meine ? "Deine Runde" : `mit ${esc(r.hund || "Hund")}`}</b><br><span class="klein">${esc(zeitText(r, jetzt))}</span></span></button>`).join("")}
+        <div class="aktionen"><button type="button" class="btn btn-ghost" data-gassi-zu>Schließen</button></div></div>`);
+      o.querySelector("[data-gassi-zu]").onclick = () => o.remove();
+      o.querySelectorAll("[data-gassi-id]").forEach((b) => { b.onclick = () => { o.remove(); const r = rs.find((x) => x.id === b.dataset.gassiId); if (r) runde(r); }; });
+    }
+    function runde(r) {
+      const jetzt = minute();
+      const o = blatt(ortName(r.ort), `<div data-gassi-runde-blatt>
+        <p style="margin:0 0 4px">${r.meine ? "Deine angekündigte Runde" : `Mit ${esc(r.hund || "Hund")}`}</p>
+        <p class="klein" style="margin:0 0 8px">${stuecke(zeitText(r, jetzt), r.dabei ? dabeiText(r.dabei) : "")}</p>
+        <p class="klein" style="margin:0 0 10px">Treffpunkt und Uhrzeit sehen alle mit Konto in deiner Stadt. Wer dazukommt, steht nur als Zahl da, ohne Namen. Niemand sieht, wo du gerade bist.</p>
+        ${FEHLERZEILE}
+        ${r.meine ? "" : `<button type="button" class="btn ${r.ichDabei ? "btn-ghost" : "btn-sun"}" data-gassi-dazu style="width:100%;min-height:44px">${r.ichDabei ? "Doch nicht dazukommen" : "Dazukommen"}</button>
+        <div class="aktionen" style="margin-top:6px"><button type="button" class="btn btn-ghost" data-gassi-melden>Melden</button><button type="button" class="btn btn-ghost" data-gassi-sperren>Blockieren</button></div>`}
+        <div class="aktionen"><button type="button" class="btn btn-ghost" data-gassi-zu>Schließen</button></div></div>`);
+      o.querySelector("[data-gassi-zu]").onclick = () => o.remove();
+      const dazu = o.querySelector("[data-gassi-dazu]");
+      if (dazu) dazu.onclick = async () => {
+        dazu.disabled = true; meldung(o, "");
+        try {
+          const ok = await api.gassiDazu(r.id, !r.ichDabei);
+          if (!ok) { meldung(o, "Diese Runde gibt es nicht mehr."); await laden(); return; }
+          o.remove(); hinweis(r.ichDabei ? "Du kommst nicht mehr dazu." : "Du kommst dazu. Treffpunkt und Uhrzeit stehen auf der Karte."); await laden();
+        } catch (e) { dazu.disabled = false; meldung(o, "Nicht gespeichert. " + fehlerText(e)); }
+      };
+      const mel = o.querySelector("[data-gassi-melden]"); if (mel) mel.onclick = () => { o.remove(); melden(r); };
+      const sp = o.querySelector("[data-gassi-sperren]");
+      if (sp) sp.onclick = async () => {
+        sp.disabled = true; meldung(o, "");
+        try { await api.gassiSperren(r.id); o.remove(); hinweis("Blockiert. Ihr seht euch und eure Runden nicht mehr."); await laden(); }
+        catch (e) { sp.disabled = false; meldung(o, "Nicht blockiert. " + fehlerText(e)); }
+      };
+    }
+    function melden(r) {
+      const o = blatt("Runde melden", `<p class="klein" style="margin:0 0 8px">Was stimmt mit dieser Runde nicht? Die Meldung sieht nur das roodle-Team. Die Runden dieser Person siehst du danach nicht mehr.</p>
+        <div role="radiogroup" aria-label="Grund der Meldung">${GRUENDE.map(([w, t]) => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="ko-grund" value="${w}"><span>${esc(t)}</span></label>`).join("")}</div>
+        ${FEHLERZEILE}
+        <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja">Melden</button></div>`);
+      o.querySelector("#ko-zu").onclick = () => o.remove();
+      const ja = o.querySelector("#ko-ja");
+      ja.onclick = async () => {
+        const grund = gewaehlterGrund(o);
+        if (!grund) { meldung(o, GRUND_FEHLT); return; }
+        ja.disabled = true; meldung(o, "");
+        try { await api.gassiMelden(r.id, grund); o.remove(); hinweis("Danke. Wir sehen jede Meldung innerhalb von 24 Stunden an, auch am Wochenende."); await laden(); }
+        catch (e) { ja.disabled = false; meldung(o, "Nicht gemeldet. " + fehlerText(e)); }
+      };
+    }
+    const STARTS = [[0, "jetzt"], [15, "in 15 Min"], [30, "in 30 Min"], [60, "in 1 Std"], [120, "in 2 Std"]];
+    const DAUERN = [[30, "30 Min"], [45, "45 Min"], [60, "1 Std"], [90, "1,5 Std"]];
+    function ankuendigen() {
+      const punkte = typeof gassiTreffpunkte === "function" ? gassiTreffpunkte() : [];
+      let start = 15, dauer = 45;
+      const wahl = (name, paare, an) => `<div class="gassi-wahl" role="group" aria-label="${name}">${paare.map(([w, t]) => `<button type="button" class="chip" data-${name === "Beginn" ? "start" : "dauer"}="${w}" aria-pressed="${w === an}">${t}</button>`).join("")}</div>`;
+      const o = blatt("Runde ankündigen", `<div data-gassi-ankuendigen-blatt>
+        <label class="klein" for="gassi-treffpunkt" style="display:block;margin:0 0 4px">Treffpunkt</label>
+        <select id="gassi-treffpunkt" style="width:100%;min-height:44px;font-size:1rem">${punkte.map((t) => `<option value="${esc(t.ort)}">${esc(t.name)}</option>`).join("")}</select>
+        <p class="klein" style="margin:6px 0 10px">Treffpunkte sind die Starts der Gassirunden und die Hundeparks deiner Stadt, nie eine Adresse.</p>
+        <p class="klein" style="margin:0">Beginn</p>${wahl("Beginn", STARTS, start)}
+        <p class="klein" style="margin:0">Dauer</p>${wahl("Dauer", DAUERN, dauer)}
+        <p class="klein" style="margin:0 0 10px">Alle mit Konto in deiner Stadt sehen Treffpunkt, Uhrzeit und den Namen deines Hundes, bis die Runde vorbei ist. Absagen geht jederzeit.</p>
+        ${FEHLERZEILE}
+        <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja">Ankündigen</button></div></div>`);
+      o.querySelector("#ko-zu").onclick = () => o.remove();
+      o.querySelectorAll("[data-start]").forEach((b) => { b.onclick = () => { start = Number(b.dataset.start); o.querySelectorAll("[data-start]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); }; });
+      o.querySelectorAll("[data-dauer]").forEach((b) => { b.onclick = () => { dauer = Number(b.dataset.dauer); o.querySelectorAll("[data-dauer]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); }; });
+      const ja = o.querySelector("#ko-ja");
+      if (!punkte.length) { meldung(o, "In dieser Stadt kennt die App noch keinen Treffpunkt."); ja.disabled = true; }
+      ja.onclick = async () => {
+        const ort = o.querySelector("#gassi-treffpunkt").value;
+        const beginn = minute() + start, ende = beginn + dauer;
+        if (ende > 1439) { meldung(o, "So spät geht es heute nicht mehr. Wähl einen früheren Beginn oder eine kürzere Runde."); return; }
+        ja.disabled = true; meldung(o, "");
+        try {
+          const ok = await api.gassiAnkuendigen(ort, beginn, ende);
+          if (!ok) { meldung(o, "Nicht angekündigt. Dein Konto kann gerade nichts anlegen."); ja.disabled = false; return; }
+          o.remove(); zeigen = true; hinweis(`Angekündigt: ${ortName(ort)}, ab ${uhr(beginn)} Uhr.`); await laden();
+        } catch (e) {
+          ja.disabled = false;
+          meldung(o, e instanceof B.BackendFehler && e.status === 404 ? "Die Gassi-Karte ist gerade nicht erreichbar." : "Nicht angekündigt. " + fehlerText(e));
+        }
+      };
+    }
+    // Ein Tipp auf eine Pfote der Karte (die Karte wird alle paar Sekunden neu gezeichnet, darum am Dokument).
+    const pfote = (ev) => {
+      const g = ev.target && ev.target.closest ? ev.target.closest(".gassi-treff") : null;
+      if (!g || !aktiv()) return;
+      const svg = g.closest("svg");
+      if (svg && svg.dataset.gezogen === "1") return;
+      if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault(); ev.stopPropagation();
+      amOrt(g.dataset.gassiOrt);
+    };
+    document.addEventListener("click", pfote, true);
+    document.addEventListener("keydown", pfote, true);
+    return { aktiv, sichtbar, liste, minute, einsetzen, laden, ankuendigen };
+  })();
+
   // ---------- Eigene Gassirunden (schema-013) ----------
   // Nur mit EIGENE_RUNDEN_SICHTBAR in app.js (heute aus) und einer Anmeldung. Gespeichert werden Name und Strecke einer Runde, die die Karte
   // schon kennt: kein Standort, kein Verlauf, kein Zähler, keine Erinnerung, kein Teilen. Ob ein Konto speichern darf, entscheidet allein der
@@ -2023,7 +2207,7 @@
       if (w === "hundeprofil" && typeof hundeformularNachAnmeldung === "function") setTimeout(() => { try { hundeformularNachAnmeldung(); } catch (e) { /* Knopf im Profil bleibt */ } }, 0);
     }
   } catch (e) { /* ohne Speicher tippt man noch einmal */ }
-  window.ROODLE_KONTO = { uhr: UHR, karte, anmeldenDialog, profilInsKonto, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hunde: HUNDE, orte: ORTE, runden: RUNDEN };
+  window.ROODLE_KONTO = { uhr: UHR, karte, anmeldenDialog, profilInsKonto, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hunde: HUNDE, orte: ORTE, runden: RUNDEN, gassi: GASSI };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.

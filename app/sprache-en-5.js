@@ -2,6 +2,39 @@
  * deutsche Texte findet. index.html lädt die Datei, damit ein Nachtrag keine Änderung am Gerüst braucht. */
 (window.ROODLE_EN_TEILE = window.ROODLE_EN_TEILE || []).push({
   exakt: {
+    // Gassi-Karte (15.12.2026, GASSI in www/konto.js und gassiKartenMarken in www/app.js)
+    "Wer geht gerade Gassi?": "Who's out walking right now?",
+    "Runden ausblenden": "Hide walks",
+    "Runde ankündigen": "Announce a walk",
+    "Runden werden geladen …": "Loading walks …",
+    "Gerade klappt die Verbindung nicht. Versuch es gleich noch einmal.": "The connection isn't working right now. Try again in a moment.",
+    "Die Gassi-Karte ist gerade nicht erreichbar.": "The walk map is not reachable right now.",
+    "Gerade ist keine Runde angekündigt. Kündige deine an, dann sehen andere, wo und wann sie dazukommen können.": "No walk is announced right now. Announce yours so others can see where and when to join.",
+    "Mit Konto siehst du, wo und wann heute jemand Gassi geht, und kannst dazukommen.": "With an account you see where and when someone is walking today, and you can join.",
+    "Treffpunkt und Uhrzeit siehst du mit Konto.": "You see meeting point and time with an account.",
+    "Angezeigt werden angekündigte Runden an Treffpunkten, nie wo jemand gerade ist.": "Shown are announced walks at meeting points, never where anyone is right now.",
+    "Deine Runde": "Your walk", "Runde absagen": "Cancel walk", "Deine angekündigte Runde": "Your announced walk",
+    "Dazukommen": "Join", "Doch nicht dazukommen": "Don't join after all", "du kommst dazu": "you're joining",
+    "Treffpunkt und Uhrzeit sehen alle mit Konto in deiner Stadt. Wer dazukommt, steht nur als Zahl da, ohne Namen. Niemand sieht, wo du gerade bist.":
+      "Everyone with an account in your city sees meeting point and time. People who join appear only as a number, without names. Nobody sees where you are right now.",
+    "Runde melden": "Report walk",
+    "Was stimmt mit dieser Runde nicht? Die Meldung sieht nur das roodle-Team. Die Runden dieser Person siehst du danach nicht mehr.":
+      "What's wrong with this walk? Only the roodle team sees the report. You won't see this person's walks afterwards.",
+    "Treffpunkt": "Meeting point", "Beginn": "Start", "Dauer": "Duration", "Ankündigen": "Announce",
+    "Treffpunkte sind die Starts der Gassirunden und die Hundeparks deiner Stadt, nie eine Adresse.": "Meeting points are the starts of the walks and the dog parks of your city, never an address.",
+    "Alle mit Konto in deiner Stadt sehen Treffpunkt, Uhrzeit und den Namen deines Hundes, bis die Runde vorbei ist. Absagen geht jederzeit.":
+      "Everyone with an account in your city sees meeting point, time and your dog's name until the walk is over. You can cancel any time.",
+    "jetzt": "now", "in 15 Min": "in 15 min", "in 30 Min": "in 30 min", "in 1 Std": "in 1 hr", "in 2 Std": "in 2 hrs",
+    "30 Min": "30 min", "45 Min": "45 min", "1 Std": "1 hr", "1,5 Std": "1.5 hrs",
+    "In dieser Stadt kennt die App noch keinen Treffpunkt.": "The app doesn't know a meeting point in this city yet.",
+    "So spät geht es heute nicht mehr. Wähl einen früheren Beginn oder eine kürzere Runde.": "That's too late for today. Choose an earlier start or a shorter walk.",
+    "Nicht angekündigt. Dein Konto kann gerade nichts anlegen.": "Not announced. Your account can't create anything right now.",
+    "Diese Runde gibt es nicht mehr.": "This walk no longer exists.",
+    "Du kommst nicht mehr dazu.": "You're no longer joining.",
+    "Du kommst dazu. Treffpunkt und Uhrzeit stehen auf der Karte.": "You're joining. Meeting point and time are on the map.",
+    "Blockiert. Ihr seht euch und eure Runden nicht mehr.": "Blocked. You no longer see each other or each other's walks.",
+    "Danke. Wir sehen jede Meldung innerhalb von 24 Stunden an, auch am Wochenende.": "Thank you. We look at every report within 24 hours, weekends included.",
+    "Deine Runde ist abgesagt.": "Your walk is cancelled.",
     // Ende des Tagesvorrats in Entdecken (29.11.2026, TAGESENDE_SATZ; seit 30.11.2026 ohne Hinweis aufs Wiederkommen)
     "Für heute reicht es.": "That's enough for today.",
     // Filter der Rundenliste ohne Treffer (02.12.2026, FILTER_LEER_SATZ in app.js)
@@ -285,6 +318,21 @@
     "Kaufen geht, sobald deine Stadt offen ist.": "You can buy once your city is open.",
   },
   muster: [
+    // Gassi-Karte (15.12.2026): Zeiten, Zahlen, Treffpunkte, Beschriftung der Marken
+    ["läuft gerade, bis {0} Uhr", "on now, until {0}"],
+    ["heute {0} bis {1} Uhr", "today {0} to {1}"],
+    ["mit {0}", "with {0}"],
+    ["{n0} kommt dazu", "{n0} joining"], ["{n0} kommen dazu", "{n0} joining"],
+    ["Heute in {0}", "Today in {0}"],
+    ["{0} (Start)", "{0} (start)"],
+    ["Heute ist in {0} keine Runde angekündigt.", "No walk is announced today in {0}."],
+    ["Heute ist in {0} {n1} Runde angekündigt.", "{n1} walk is announced today in {0}."],
+    ["Heute sind in {0} {n1} Runden angekündigt.", "{n1} walks are announced today in {0}."],
+    ["Angekündigte Runde am Treffpunkt {0}, läuft gerade", "Announced walk at meeting point {0}, on now"],
+    ["Angekündigte Runde am Treffpunkt {0}, ab {1} Uhr", "Announced walk at meeting point {0}, from {1}"],
+    ["{n0} angekündigte Runden am Treffpunkt {1}, läuft gerade", "{n0} announced walks at meeting point {1}, on now"],
+    ["{n0} angekündigte Runden am Treffpunkt {1}, ab {2} Uhr", "{n0} announced walks at meeting point {1}, from {2}"],
+    ["Angekündigt: {0}, ab {1} Uhr.", "Announced: {0}, from {1}."],
     // roodle plus: Zeitraum eines Abos mit mehr als einer Einheit (13.12.2026, zeitraumText in www/premium.js)
     // roodle plus: vorgesehener Preis ohne StoreKit (13.12.2026, EMPFEHLUNG in www/premium.js)
     ["Vorgesehen sind {0} pro Monat und {1} pro Jahr. Verbindlich ist der Preis im App Store.", "Planned are {0} per month and {1} per year. The price in the App Store is binding."],

@@ -106,6 +106,12 @@ function mitteilungFuer(anlass) { return MITTEILUNGEN_ERLAUBT && S.mitteilungen 
 // speichern darf dann nur, wer laut Server plus hat (eigeneRundeSpeichernErlaubt, hatPlus in www/premium.js, nur im Arbeitsspeicher).
 // Gespeicherte Runden verschwinden nie wegen plus: Ansehen und Löschen gehen ohne plus. Kein Aufzeichnen, kein Standort.
 const EIGENE_RUNDEN_SICHTBAR = false;
+// Gassi-Karte (Felix, 15.12.2026: „die funktion, dass man drückt und auf der karte angezeigt bekommt, wer gassi geht / jionen kann soll mit rein“):
+// angekündigte Runden an öffentlichen Treffpunkten (Start einer Gassirunde oder Hundepark) mit Uhrzeit, Dazukommen und eigenes Ankündigen, nie ein
+// Live-Standort. Sichtbar für alle mit Konto in derselben Stadt, Ankündigen frei (Felix im Chat der Sitzung gassi-karte). Server:
+// backend/schema-038-gassi-karte.sql, Oberfläche: GASSI in www/konto.js. Ohne Konto-Dateien (1.0) erscheint nichts. Eingeschaltet am 15.12.2026 nach
+// Felix' Ja („Ja, live schalten“) und seinem Einspielen von schema-038 (Prüfabfrage 10, 3, true); der Absatz data-gassi-karte in store/datenschutz.html gilt seither.
+const GASSI_KARTE_SICHTBAR = true;
 // roodle plus (Roadmap roodle, Etappe 2, erste Karte; zurückgeholt am 13.12.2026): Abo über Apple, Seite und Weg zur Kauf-Brücke in www/premium.js,
 // die Brücke in ios/App/App/RoodleKauf.swift. Aus, bis Felix ihn umlegt (Produkte in App Store Connect, Preise, Vorteile, Datenschutz). Aus steht im
 // Profil keine Karte, keine Seite öffnet, und die Kauf-Brücke wird nie gerufen. Die Seite zeigt nur Pflichtangaben, nie Druck (Prüfung „Gelöschte Funktionen …“).
@@ -340,6 +346,32 @@ const STADT_MITTE_HAND = { muenchen: [48.1374, 11.5755] };
 function stadtMitte(key, reg = STAEDTE) {
   const m = (reg[key] && reg[key].mitte) || STADT_MITTE_HAND[key];
   return Array.isArray(m) && m.length === 2 && Number.isFinite(m[0]) && Number.isFinite(m[1]) ? m : null;
+}
+// Sonnenauf- und -untergang am Mittelpunkt einer Stadt (Felix, 15.12.2026: „am besten a bei tag und b bei nacht / abends / wenns dunkel ist“).
+// Gerechnet aus Datum und Lage der GEWÄHLTEN Stadt (Sonnenstandsgleichung, Genauigkeit wenige Minuten), kein Standort, kein Netz.
+// Liefert Zeitpunkte in ms oder null, wenn die Sonne an dem Tag nicht auf- oder untergeht (in Deutschland nie).
+function sonnenZeiten(lat, lon, ms) {
+  const r = Math.PI / 180;
+  const n = Math.ceil(ms / 86400000 + 2440587.5 - 2451545.0 + 0.0008);
+  const jStern = n - lon / 360;
+  const M = (357.5291 + 0.98560028 * jStern) % 360;
+  const C = 1.9148 * Math.sin(M * r) + 0.02 * Math.sin(2 * M * r) + 0.0003 * Math.sin(3 * M * r);
+  const lam = (M + C + 180 + 102.9372) % 360;
+  const jTransit = 2451545.0 + jStern + 0.0053 * Math.sin(M * r) - 0.0069 * Math.sin(2 * lam * r);
+  const sinD = Math.sin(lam * r) * Math.sin(23.4397 * r), cosD = Math.cos(Math.asin(sinD));
+  const cosW = (Math.sin(-0.833 * r) - Math.sin(lat * r) * sinD) / (Math.cos(lat * r) * cosD);
+  if (!(cosW > -1 && cosW < 1)) return null;
+  const w = Math.acos(cosW) / r;
+  const zuMs = (j) => (j - 2451545.0) * 86400000 + 946728000000 /* 01.01.2000 12:00 Weltzeit, J2000 */;
+  return { auf: zuMs(jTransit - w / 360), unter: zuMs(jTransit + w / 360) };
+}
+// Dunkel heißt: vor Sonnenaufgang oder nach Sonnenuntergang in der gewählten Stadt. Ohne Mittelpunkt bleibt die Karte im Tag-Design.
+function karteIstNacht(stadt, jetztMs) {
+  const m = stadtMitte(stadt || S.stadt);
+  const z = m ? sonnenZeiten(m[0], m[1], jetztMs || Date.now()) : null;
+  if (!z) return false;
+  const t = jetztMs || Date.now();
+  return t < z.auf || t > z.unter;
 }
 // Luftlinie in km zwischen zwei Punkten [Breite, Länge]: gerechnet, kein Fahrweg.
 function luftlinieKm(a, b) {
@@ -4701,9 +4733,57 @@ function gassiSVG(selKey, eigene, beispiele) {
     <!-- Flüsse in der Wasserfarbe und dünner als die Runden (Fertig-Bild 14.11.2026, Simulator Passau und München): Mit 2,4 px in dunklem Violett und
          Deckkraft .95 wirkten Donau, Inn und Isar wie die eigentlichen Wege, die grünen Runden traten dahinter zurück. -->
     <g stroke="var(--sky)" style="stroke-width:calc(${s(1.5)}px * var(--kz,1))" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".4" aria-hidden="true">${K.fluesse.map((d) => `<path d="${d}"/>`).join("")}</g>
-    ${routen}${start}${punkte}${eigener}${rundenLabels}${labels}${eigene ? "" : tapBahnen}${treffMarken}
+    ${routen}${start}${punkte}${eigener}${rundenLabels}${labels}${eigene ? "" : tapBahnen}${treffMarken}${gassiKartenMarken(s)}
   </svg>`;
 }
+// ---------- Gassi-Karte: Treffpunkte und Marken (GASSI_KARTE_SICHTBAR, www/konto.js GASSI) ----------
+// Treffpunkte sind nur Orte, die die App schon kennt: der Start jeder Gassirunde der Stadt und jeder geprüfte Hundepark. So kann niemand
+// seine Haustür als Treffpunkt eintragen, und die Karte zeigt nie, wo jemand gerade ist.
+const gassiKarteAus = () => (GASSI_KARTE_SICHTBAR === true && window.ROODLE_KONTO && window.ROODLE_KONTO.gassi && window.ROODLE_KONTO.gassi.aktiv() ? window.ROODLE_KONTO.gassi : null);
+function gassiTreffpunkte() {
+  const liste = [];
+  gassiRouten().forEach((r) => {
+    const k = ortSchluessel("runde", r.key);
+    if (k && r.punkte && r.punkte.length) liste.push({ ort: k, name: `${r.name} (Start)`, art: "runde", lage: r.punkte[0] });
+  });
+  parksListe().forEach((p) => { const k = ortSchluessel("park", p.schluessel); if (k) liste.push({ ort: k, name: p.name, art: "park", lage: [p.lat, p.lon] }); });
+  return liste;
+}
+function gassiTreffpunkt(ort) { return gassiTreffpunkte().find((t) => t.ort === ort) || null; }
+const gassiUhr = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+// Die Marken auf der Karte: eine Pfote je Treffpunkt mit der frühesten Uhrzeit darunter. Mehrere Runden am selben Ort teilen eine Marke.
+function gassiKartenMarken(s) {
+  const g = gassiKarteAus();
+  if (!g || !g.sichtbar()) return "";
+  const jetztMin = g.minute();
+  const jeOrt = new Map();
+  g.liste().forEach((r) => { if (!jeOrt.has(r.ort)) jeOrt.set(r.ort, []); jeOrt.get(r.ort).push(r); });
+  return [...jeOrt.entries()].map(([ort, rs]) => {
+    const t = gassiTreffpunkt(ort);
+    if (!t) return "";
+    const [x, y] = lonLatXY(t.lage[0], t.lage[1]);
+    const erste = rs[0], laeuft = rs.some((r) => r.beginn <= jetztMin);
+    const wann = laeuft ? "jetzt" : gassiUhr(erste.beginn);
+    const satz = `${rs.length === 1 ? "Angekündigte Runde" : `${rs.length} angekündigte Runden`} am Treffpunkt ${t.name}, ${laeuft ? "läuft gerade" : `ab ${wann} Uhr`}`;
+    const px = (n) => `calc(${n}px * var(--kpx,1))`;
+    return `<g class="gassi-treff" data-gassi-ort="${esc(ort)}" role="button" tabindex="0" aria-label="${esc(satz)}" style="cursor:pointer" pointer-events="all">
+      <title>${esc(satz)}</title>
+      ${laeuft ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" class="gassi-treff-puls" style="r:${px(17)}"/>` : ""}
+      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" class="gassi-treff-punkt" style="r:${px(12)};stroke-width:${px(2.5)}"/>
+      <text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" aria-hidden="true" style="font-size:calc(0.75rem * var(--kpx,1))">🐾</text>
+      <text class="gassi-treff-zeit" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" aria-hidden="true"
+        style="transform:translateY(${px(25)});font-size:calc(0.75rem * var(--kpx,1));font-weight:800;paint-order:stroke;stroke-width:${px(3)}">${esc(wann)}${rs.length > 1 ? ` +${rs.length - 1}` : ""}</text>
+      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" fill="transparent" style="r:${px(22)}"/>
+    </g>`;
+  }).join("");
+}
+// Platz unter der Karte: konto.js setzt dort „Wer geht gerade Gassi?“ und „Runde ankündigen“ ein. Ohne Konto bleibt er leer.
+function gassiKarteSlotsEinsetzen(wurzel) {
+  const g = gassiKarteAus();
+  const slot = wurzel && wurzel.querySelector("[data-gassi-karte]");
+  if (g && slot) g.einsetzen(slot);
+}
+
 // Hinweis vor dem Losgehen (Laura, 17.10.2026: Schutz der Wohnadresse). Er erscheint bei JEDEM
 // Start und ist mit einem Tipp bestätigt, ohne „nicht mehr anzeigen". Er sagt nur, was stimmt:
 // die App fragt keinen Standort ab (kein GPS, Gesetz in AGENTS.md) und zeigt niemandem, wo man ist.
@@ -5644,7 +5724,7 @@ function gassiSektionInnen() {
     <p class="disp" style="margin:2px 0 8px;font-size:1.1875rem">${GEGENUEBER ? "Nie wieder allein Gassi gehen."
       // Fertig-Bild 14.11.2026: Mit drei oder vier Runden ist „Nicht immer dieselbe Runde“ ein Versprechen; dann steht die Zahl da.
       : gassiRouten().length > 4 ? "Nicht immer dieselbe Runde." : `${gassiRouten().length} ${gassiRouten().length === 1 ? "Runde" : "Runden"} in ${esc(stadtName())}.`}</p>
-    <div class="card karte-karte">
+    <div class="card karte-karte${karteIstNacht() ? " karte-nacht" : ""}" data-karte-design="${karteIstNacht() ? "nacht" : "tag"}">
       <div class="karte-feld">
         <div class="karte-clip">${svg || kartePlatz}</div>
         ${svg ? `<div class="karte-fuss">
@@ -5659,6 +5739,7 @@ function gassiSektionInnen() {
           <button type="button" data-karte="ganz" aria-label="Ganze Stadt zeigen"><span>Stadt</span></button>
         </div>` : ""}
       </div>
+      <div data-gassi-karte></div>
       <div style="border-top:1px solid var(--edge);padding:9px 13px" class="klein" id="gassi-liste">${gassiListeText(eigene, beispiele)}</div>
       <div style="padding:0 13px 9px" class="klein" id="gassi-vorschlag" ${eigene || (S.gassi && S.gassi.route && gassiRoute(S.gassi.route)) ? "hidden" : ""}>Die gestrichelte Linie ist nur ein Vorschlag für heute. Du hast noch keine Runde gewählt.</div>
     </div>
@@ -5676,6 +5757,7 @@ function gassiSektionInnen() {
   };
   const svgEl = s.querySelector("#gassi-svg");
   if (svgEl) { karteBedienbar(svgEl); karteKnoepfeVerdrahten(svgEl); karteTreffTaps(svgEl); }
+  gassiKarteSlotsEinsetzen(s);
   if (svgEl && !eigene) svgEl.querySelectorAll("[data-route-tap]").forEach((p) => p.onclick = (ev) => {
     // Nach einem ZIEHEN ist der Klick kein Tipp auf die Runde. Ohne das wählte
     // jedes Verschieben der Karte die Runde unter dem Finger.
