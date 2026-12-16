@@ -213,11 +213,19 @@
   // nie angesagt; angesagt (role="status") wird nur, dass es jetzt geht, und die Antwort auf einen Tipp. Ohne Verbindung beginnt die Wartezeit nicht
   // von vorn und der Knopf bleibt bedienbar. Nichts davon für den Prüfzugang (Passwort).
   const ERNEUT_SEK = 60;
-  function anmeldenDialog() {
+  // Hundeprofil nur mit bestätigter Mail (Felix, 15.12.2026: „immer direkt mit bestätigung“): `opts.grund` steht als erster Satz über dem
+  // Formular, `opts.danach` läuft nach geglückter Anmeldung (dann öffnet app.js das Hundeformular). „Später“ schließt ohne Folgen und ohne
+  // spätere Erinnerung; Stadt und Runden gehen weiter ohne Konto. Wer im Browser den Link in der Mail nimmt, meldet sich in einem zweiten Tab an;
+  // dieser Tab lädt dann neu und öffnet das Hundeformular selbst (`weiterNachNeuladen`, Merker in sessionStorage).
+  const WEITER_KEY = "roodle-weiter-nach-anmeldung";
+  function anmeldenDialog(opts) {
+    opts = opts && typeof opts === "object" && !(opts instanceof Event) ? opts : {};
     let mail = "";
     const o = blatt("Anmelden", `
+      ${opts.grund ? `<p class="klein" data-ko-grund style="margin:0 0 8px">${esc(opts.grund)}</p>` : ""}
       <div id="ko-schritt1">
-        <p class="klein" style="margin:0 0 10px">Ohne Passwort: roodle schickt dir eine Mail mit einem Link und einem Code. Link und Code gelten ${esc(B.ANMELDE_GUELTIG || "kurze Zeit")} und nur einmal.</p>
+        <ol class="klein" data-ko-ablauf style="margin:0 0 10px;padding-left:20px"><li>Mail-Adresse eingeben</li><li>Code aus der Mail hier eintippen</li><li>Fertig, du bist angemeldet</li></ol>
+        <p class="klein" style="margin:0 0 10px">Kein Passwort. Link und Code gelten ${esc(B.ANMELDE_GUELTIG || "kurze Zeit")} und nur einmal.</p>
         <div class="feld" style="margin-bottom:0"><label for="ko-mail">Deine Mail-Adresse</label>
           <input id="ko-mail" type="email" autocomplete="email" inputmode="email" autocapitalize="none" placeholder="deine@mail.de"></div>
         <label class="klein" style="display:flex;gap:9px;align-items:flex-start;margin:12px 0 0;cursor:pointer">
@@ -226,6 +234,7 @@
         </label>
       </div>
       <div id="ko-schritt2" style="display:none">
+        <p data-ko-unterwegs role="status" style="margin:0 0 4px;font-weight:700;font-size:1.0625rem">Code ist unterwegs</p>
         <p class="klein" id="ko-gesendet" style="margin:0 0 10px"></p>
         <div class="feld" style="margin-bottom:0"><label for="ko-code" id="ko-code-label">Code aus der Mail</label>
           <input id="ko-code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456"></div>
@@ -241,9 +250,14 @@
       ${FEHLERZEILE}
       <p class="klein" id="ko-vergessen-satz" role="status" style="display:none;margin:8px 0 0"></p>
       <p class="klein" id="ko-vergessen-zeile" hidden style="margin:10px 0 0"><button type="button" id="ko-vergessen" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer">Passwort vergessen</button></p>
-      <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-weiter">Link senden</button></div>`);
+      <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu" data-ko-spaeter>Später</button><button type="button" class="btn btn-sun" id="ko-weiter">Code senden</button></div>
+      <p class="klein" data-ko-spaeter-satz style="margin:8px 0 0">Umsehen geht ohne Konto: Stadt wählen und Runden ansehen. Anmelden kannst du dich jederzeit unter Profil.</p>`);
     const weiter = o.querySelector("#ko-weiter");
-    o.querySelector("#ko-zu").onclick = () => o.remove();
+    // Ein Ablauf auch über den Link (Felix, 15.12.2026: „einmal mail und bestätigen! in einem flow“): Meldet sich ein zweiter Tab über den
+    // Link an, lädt dieser Tab neu (Zuhörer unten) und macht mit `weiterNachNeuladen` dort weiter, wo der Code weitergemacht hätte.
+    const merken = (an) => { try { if (an && opts.weiterNachNeuladen) sessionStorage.setItem(WEITER_KEY, opts.weiterNachNeuladen); else sessionStorage.removeItem(WEITER_KEY); } catch (e) { /* ohne Speicher tippt man noch einmal */ } };
+    merken(true);
+    o.querySelector("#ko-zu").onclick = () => { merken(false); o.remove(); };
     // Passwort vergessen: immer derselbe Satz, ob die Adresse ein Konto hat oder nicht. Nur ohne Verbindung steht etwas anderes.
     // Sichtbar nur im Passwort-Schritt (heute nur das Prüfkonto); wer sich per Code anmeldet, hat kein Passwort, das er vergessen könnte.
     const vergessen = o.querySelector("#ko-vergessen"), satz = o.querySelector("#ko-vergessen-satz");
@@ -299,7 +313,7 @@
       o.querySelector("#ko-schritt1").style.display = "";
       o.querySelector("#ko-code").value = ""; erneutSatz.textContent = ""; erneutRest.textContent = "";
       const feld = o.querySelector("#ko-mail"); feld.value = mail.trim();
-      weiter.textContent = "Link senden"; feld.focus();
+      weiter.textContent = "Code senden"; feld.focus();
     };
     weiter.onclick = async () => {
       weiter.disabled = true; meldung(o, "");
@@ -327,15 +341,16 @@
           schritt = 2;
           o.querySelector("#ko-schritt1").style.display = "none";
           o.querySelector("#ko-schritt2").style.display = "";
-          o.querySelector("#ko-gesendet").textContent = `Wir haben eine Mail an ${mail.trim()} geschickt. ${istApp ? "Gib den Code aus der Mail hier ein." : "Tipp dort auf den Link, oder gib hier den Code ein."}`;
+          o.querySelector("#ko-gesendet").textContent = `Wir haben eine Mail an ${mail.trim()} geschickt. Gib den Code aus der Mail hier ein, dann bist du angemeldet.${istApp ? "" : " Der Link in der Mail geht auch, dieses Fenster macht dann von selbst weiter."}`;
           erneutZeile.style.display = ""; erneutSatz.textContent = ""; erneutStarten();
           weiter.textContent = "Anmelden";
           o.querySelector("#ko-code").focus();
         } else {
           const nutzer = pruef ? await api.passwortAnmelden(mail, o.querySelector("#ko-code").value)
             : await api.codePruefen(mail, o.querySelector("#ko-code").value);
-          erneutAnhalten(); o.remove(); hinweis(`Angemeldet als ${nutzer.email}.`); neuzeichnen();
+          erneutAnhalten(); merken(false); o.remove(); hinweis(`Angemeldet als ${nutzer.email}.`); neuzeichnen();
           NB.start(); vormerkNeuZeigen(); profilAnbieten(); HUNDE.abgleichen();
+          if (typeof opts.danach === "function") { try { opts.danach(); } catch (e) { /* das Formular bleibt über das Profil erreichbar */ } }
         }
       } catch (e) {
         if (e instanceof B.BackendFehler && e.art === "gesperrt") { erneutAnhalten(); gesperrtImDialog(o); return; }
@@ -367,10 +382,26 @@
   // Nach dem ersten Anmelden: gibt es noch kein Profil im Konto, aber eines auf dem Gerät, fragt die App, ob es übernommen wird.
   async function profilAnbieten() {
     try {
-      if (typeof S === "undefined" || !S.profil) return;
+      if (typeof S === "undefined" || !S.profil || S.profil.kurz === true) return;
       const r = await api.eigenesProfil();
       if (!r.daten) uebernehmenDialog();
     } catch (e) { /* offline oder Fehler: der Weg bleibt über die Zeile im Profil offen */ }
+  }
+
+  // Nach dem Hundeformular, angemeldet: Das Profil geht ohne zweite Frage ins Konto, denn dafür hat man sich gerade angemeldet
+  // (Felix, 15.12.2026: „in einem flow“). Hat das Konto schon ein Profil, bleibt alles, wie es ist. Klappt das Speichern nicht,
+  // kommt das bekannte Blatt mit Grund und „Nochmal versuchen“.
+  async function profilInsKonto() {
+    try {
+      if (typeof S === "undefined" || !S.profil || S.profil.kurz === true || !api.angemeldet()) return;
+      const r = await api.eigenesProfil();
+      if (r.daten) return;
+      const profil = S.profil, stadt = S.stadt;
+      await api.profilSpeichern(profil, stadt);
+      const offen = await api.stadtOffen(stadt);
+      hinweis(offen ? "Dein Hundeprofil liegt jetzt im Konto." : "Dein Hundeprofil liegt jetzt im Konto. Andere sehen es, sobald genug Nachbarn in deiner Stadt dabei sind.");
+      neuzeichnen();
+    } catch (e) { try { uebernehmenDialog(); } catch (x) { /* der Weg über die Kontokarte bleibt */ } }
   }
 
   // ---------- Profil ins Konto und zurück ----------
@@ -673,11 +704,11 @@
   // app.js ruft das aus zeigeDeck, zeigeMatches und zeigeChats auf, aber nur, wenn jemand angemeldet ist und auf dem Gerät
   // ein Hundeprofil hat (nachbarnAusKonto in app.js). Sonst bleiben die Reiter leer wie in Version 1.0.
   // Ehrlich: jedes Profil, jedes Match und jede Nachricht kommt vom Server, nichts trägt „Beispiel“, nichts ist erfunden.
-  // Offline zeigen Matches und Chats den letzten Stand mit Uhrzeit, Entdecken zeigt dann nichts. Was nicht ankam, steht als
-  // „nicht gesendet“ da und geht erst mit einem Tipp auf „Nochmal senden“ hinaus, nie von selbst.
+  // Offline zeigen Matches und Chats den letzten Stand mit Uhrzeit, Entdecken zeigt dann nichts. Eine Chat-Nachricht, die nicht ankam,
+  // bleibt im Eingabefeld mit einem ruhigen Satz darunter und geht erst mit einem neuen Tipp auf Senden hinaus, nie von selbst (feldSenden).
   // Fairness: die Reihenfolge rechnet passung() aus app.js (Größe, Energie, Spiel, Verträglichkeit, Alter, Nähe, Zeiten).
   const NB = (() => {
-    const z = { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, live: null, zeichnung: 0 };
+    const z = { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, feld: {}, live: null, zeichnung: 0 };
     let lokalNr = 0;
     let hinweisChat = null;   // in welchem geöffneten Chat der einmalige Hinweis zum Melden gerade steht (bis zum nächsten Öffnen)
     const main = () => document.querySelector("main");
@@ -708,8 +739,12 @@
     const STAND_DANACH = "Bis dahin findest du die Runden.";
     // Ein Profil vom Server im Format, das passung() und paarName() aus app.js kennen. Das Alter des Menschen steht nur da,
     // wenn er es zeigen will; Geschlecht und Kastriert schärfen nur die Hinweise, nie die Zahl (Fairness-Gesetz).
+    // Aus einer anderen Stadt (alle Städte offen, schema-037): das Viertel trägt den Namen der Stadt, damit niemand „Mitte“ in Kiel für
+    // „Mitte“ in Jena hält; die Entfernung entfällt dann, weil das Viertel in der eigenen Stadt nicht vorkommt.
     function nachbar(zeile) {
       const p = B.zeileZuProfil(zeile);
+      const fremd = zeile.stadt && typeof S !== "undefined" && S && zeile.stadt !== S.stadt;
+      if (fremd) p.viertel = `${p.viertel}, ${(typeof STAEDTE !== "undefined" && STAEDTE[zeile.stadt] && STAEDTE[zeile.stadt].name) || zeile.stadt}`;
       return { ...p, id: zeile.id, halter: p.name, halterAlter: p.alterSichtbar ? p.halterAlter : null, halterBio: p.bio,
         geschlecht: p.hundGeschlecht, kastriert: p.kastriert === "nein" ? 0 : 1, fotoPfad: p._fotoPfade.hund, foto: null };
     }
@@ -764,7 +799,7 @@
     // ausstand (wird gesendet, nicht gesendet), wird Entwurf seines Chats, damit nichts Getipptes verloren geht.
     function ablaufBemerkt() {
       liveStoppen();
-      Object.entries(z.ausstehend).forEach(([mid, l]) => (l || []).forEach((a) => { const schon = entwurf(mid).trim(); entwurfSetzen(mid, schon ? `${schon} ${a.text}` : a.text); }));
+      Object.entries(z.ausstehend).forEach(([mid, l]) => (l || []).forEach((a) => { const schon = entwurf(mid).trim(); if (a.ausFeld && schon.includes(a.text)) return; entwurfSetzen(mid, schon ? `${schon} ${a.text}` : a.text); }));
       Object.assign(z, { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, ausstehend: {}, zeichnung: z.zeichnung + 1 });
       badges();
       if (typeof S === "undefined" || !["entdecken", "matches", "chats"].includes(S.tab)) return;
@@ -913,7 +948,7 @@
       const stapel = el(`<div class="stack"></div>`);
       const karte = el(`<article class="swipe" data-nb-karte="${esc(k.id)}">
         <div class="foto ohne-bild">${k.fotoPfad ? `<span data-nb-foto="${esc(k.fotoPfad)}" data-alt="${esc(k.hund)}"></span>` : ""}<div class="leer">${k.fotoPfad ? "Foto lädt" : "Kein Foto"}</div>
-          <div class="badge">${k.score} % Passung</div>
+          <button type="button" class="badge" data-nb-passung aria-label="${k.score} % Passung, woraus der Wert besteht">${k.score} % Passung</button>
           <div class="unten">${hin.length ? `<span class="karten-hinweis">${esc(hinweisKurz(hin[0]))}</span>` : ""}<h2 class="disp">${esc(paarName(k))}</h2>
             <p>${esc(k.rasse)}${k.rasse ? " · " : ""}${esc(L(GROESSEN, k.groesse))} · ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p>${warumZeile(k)}</div>
           <button type="button" class="details-auf" data-nb-details aria-haspopup="dialog" aria-label="Mehr über ${esc(k.hund)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
@@ -928,6 +963,7 @@
       m.querySelector("#a-nein").onclick = () => { if (!erledigt()) weiter(k, karte); };
       m.querySelector("#a-ja").onclick = () => { if (!erledigt()) wuff(k, karte); };
       karte.querySelector("[data-nb-details]").onclick = (e) => { e.stopPropagation(); details(k, karte); };
+      karte.querySelector("[data-nb-passung]").onclick = (e) => { e.stopPropagation(); details(k, karte); };
       const person = { id: k.id, name: k.halter ? `${k.halter} mit ${k.hund}` : k.hund };
       // Wer gemeldet oder blockiert ist, verschwindet aus diesem Stapel.
       const raus = () => { z.deck.liste = z.deck.liste.filter((x) => x.id !== k.id); deck(); };
@@ -1051,6 +1087,13 @@
         else hinweis(`Wuff nicht gesendet. ${fehlerText(e)}`);
       }
     }
+    // Woraus der Prozentwert besteht (Felix 15.12.2026): je Merkmal Punkte von Höchstpunkten aus passung() in app.js, feste Regel ohne KI.
+    function passungTeileHtml(k) {
+      if (!Array.isArray(k.teile) || !k.teile.length) return "";
+      const summe = k.teile.reduce((a, t) => a + t.max, 0);
+      return `<div data-passung-teile><h3 style="margin-top:8px">So entstehen ${esc(String(k.score))} %</h3><ul class="klein" style="margin:0;padding-left:16px">${k.teile.map((t) =>
+        `<li>${esc(t.name)}: ${esc(String(t.punkte))} von ${esc(String(t.max))}</li>`).join("")}</ul><p class="klein" style="margin:4px 0 0">Zusammen von ${esc(String(summe))} Punkten, als Prozent gerundet. Rasse, Geschlecht und Foto zählen nie.</p></div>`;
+    }
     function details(k, karte) {
       if (karte && karte.dataset.erledigt) return;
       const hinweise = k.gruende.filter((g) => g.startsWith("Hinweis")).map((g) => g.replace(/^Hinweis:\s*/, ""));
@@ -1065,7 +1108,8 @@
         ${k.vertraeglich.length ? `<h3>Verträglich</h3><div>${chips(k.vertraeglich, VERTRAEGLICH)}</div>` : ""}
         ${k.spiel.length ? `<h3 style="margin-top:8px">Spielt gern</h3><div>${chips(k.spiel, SPIEL)}</div>` : ""}
         ${gruende.length ? `<div class="grund"><h3>Warum ihr passt</h3><ul style="margin:0;padding-left:16px">${gruende.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div>` : ""}
-        <p class="klein" style="margin-top:10px">Ein echter Mensch aus deiner Stadt. Melden und Blockieren stehen unter der Karte.</p></div>
+        ${passungTeileHtml(k)}
+        <p class="klein" style="margin-top:10px">Ein echter Mensch, der sich selbst angemeldet hat. Melden und Blockieren stehen unter der Karte.</p></div>
         <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Schließen</button></div>`);
       o.querySelector("#ko-zu").onclick = () => o.remove();
     }
@@ -1197,6 +1241,7 @@
         <div data-nb-hinweis-platz></div>
         <p class="klein" style="margin:8px 0 0">Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine, und sag jemandem, wo du bist.</p>
         <div class="eingabe"><input placeholder="Nachricht…" aria-label="Nachricht an ${esc(name)} schreiben" id="nb-feld" maxlength="2000"><button class="btn btn-sun" id="nb-senden" aria-label="An ${esc(name)} senden">Senden</button></div>
+        <div data-nb-senden-platz></div>
       </section>`);
       m.appendChild(c); fotoEinsetzen(c);
       hinweisChat = null;
@@ -1204,8 +1249,10 @@
       const feld = c.querySelector("#nb-feld");
       // Eine angefangene Nachricht steht wieder im Feld, auch nach einer abgelaufenen Anmeldung oder einem Neuladen.
       feld.value = entwurf(mid);
-      feld.addEventListener("input", () => entwurfSetzen(mid, feld.value));
-      c.querySelector("#nb-senden").onclick = () => { const t = feld.value.trim(); if (!t) return; feld.value = ""; entwurfSetzen(mid, ""); senden(mid, t); };
+      feld.addEventListener("input", () => { entwurfSetzen(mid, feld.value); if (!feld.value.trim() && z.feld[mid] && !z.feld[mid].laeuft) { delete z.feld[mid]; feldZeichnen(mid); } });
+      // Der Text bleibt im Feld, bis der Server die Nachricht bestätigt (Vorgang 2026-12-15-1831); siehe feldSenden.
+      c.querySelector("#nb-senden").onclick = () => { const t = feld.value.trim(); if (!t) return; feldSenden(mid, t); };
+      feldZeichnen(mid);
       feld.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); c.querySelector("#nb-senden").click(); } });
       // Melden und Blockieren im „…“-Menü (Apple 1.2). Nach dem Blockieren ist das Match für beide weg.
       const person = chatPerson(mt);
@@ -1318,13 +1365,15 @@
     // als „nicht gesendet“ stehen, nur in diesem Fenster; nichts wird gespeichert und später still nachgeschickt.
     // `blattOffen` (nur der Treff-Vorschlag): Ist das Blatt beim Scheitern noch offen, übernimmt es den Fehler selbst, und im Chat
     // bleibt keine Zeile „nicht gesendet“ zurück. Die Antwort sagt, wie es ausging ({ ok }, { grund } oder { abgelaufen }).
-    async function senden(mid, text, alt, blattOffen) {
-      const a = alt || { nr: ++lokalNr, text };
+    // `kennung` und `ausFeld` (nur feldSenden): die feste Kennung der Nachricht, und der Text steht noch im Feld (und damit schon im
+    // Entwurf), darum wird er bei einer abgelaufenen Anmeldung nicht ein zweites Mal an den Entwurf gehängt.
+    async function senden(mid, text, alt, blattOffen, kennung, ausFeld) {
+      const a = alt || { nr: ++lokalNr, text, ausFeld: !!ausFeld };
       a.status = "sendet"; a.grund = "";
       if (!alt) (z.ausstehend[mid] = z.ausstehend[mid] || []).push(a);
       laufZeichnen(mid);
       try {
-        const n = await api.senden(mid, text);
+        const n = await api.senden(mid, text, kennung);
         z.ausstehend[mid] = (z.ausstehend[mid] || []).filter((x) => x !== a);
         const v = z.verlauf[mid] = z.verlauf[mid] || { liste: [], stand: null };
         if (n && !v.liste.some((x) => x.id === n.id)) v.liste.push(n);
@@ -1339,7 +1388,7 @@
           if ((z.ausstehend[mid] || []).includes(a)) {
             z.ausstehend[mid] = z.ausstehend[mid].filter((x) => x !== a);
             const schon = entwurf(mid).trim();
-            entwurfSetzen(mid, schon ? `${schon} ${text}` : text);
+            if (!(a.ausFeld && schon.includes(text))) entwurfSetzen(mid, schon ? `${schon} ${text}` : text);
           }
           return { ok: false, abgelaufen: true };
         }
@@ -1354,6 +1403,43 @@
         if (z.chat === mid && S.tab === "chats") laufZeichnen(mid);
         return { ok: false, grund };
       }
+    }
+    // ---------- Senden aus dem Eingabefeld (Vorgang 2026-12-15-1831, Roadmap roodle „Chat-Nachricht ohne Netz“) ----------
+    // Der Text bleibt im Feld, bis der Server die Nachricht bestätigt. Scheitert es, steht darunter ein ruhiger Satz mit dem Grund,
+    // im Chat erscheint nichts, und ein neuer Tipp auf Senden schickt sie. Gesendet wird nur auf einen Tipp, nie von selbst.
+    // Genau einmal, doppelt gesichert: Während ein Versuch läuft, ist der Knopf gesperrt, und jede Nachricht trägt eine feste
+    // Kennung (ihre id in der Datenbank), die beim Wiederholen desselben Texts gleich bleibt; kam der erste Versuch an und ging nur
+    // die Antwort verloren, speichert der Server keine zweite Zeile (backend.js, senden). Nur im Speicher der Seite, je Chat.
+    function feldZeichnen(mid) {
+      if (z.chat !== mid) return;
+      const c = document.querySelector("[data-nb-chat]"); if (!c || c.dataset.nbChat !== mid) return;
+      const f = z.feld[mid], knopf = c.querySelector("#nb-senden"), platz = c.querySelector("[data-nb-senden-platz]");
+      const laeuft = !!(f && f.laeuft);
+      if (knopf) { knopf.disabled = laeuft; if (laeuft) knopf.setAttribute("aria-busy", "true"); else knopf.removeAttribute("aria-busy"); }
+      if (!platz) return;
+      const satz = f && !laeuft && f.grund;
+      if (!satz) { platz.innerHTML = ""; return; }
+      if (platz.dataset.grund === f.grund && platz.firstChild) return;   // derselbe Satz steht schon (nicht erneut ansagen)
+      platz.dataset.grund = f.grund;
+      platz.innerHTML = `<p class="klein" role="status" data-nb-nicht-gesendet style="margin:6px 0 0"><span>Nicht gesendet.</span> <span data-nb-grund>${esc(f.grund)}</span> <span>Dein Text bleibt stehen.</span></p>`;
+    }
+    async function feldSenden(mid, t) {
+      const alt = z.feld[mid];
+      if (alt && alt.laeuft) return;   // ein zweiter Tipp während des Sendens zählt nicht
+      const f = z.feld[mid] = alt && alt.text === t ? alt : { text: t, kennung: api.nachrichtKennung(), grund: "" };
+      f.laeuft = true; f.grund = "";
+      const platz = document.querySelector("[data-nb-senden-platz]"); if (platz) delete platz.dataset.grund;
+      feldZeichnen(mid);
+      const r = await senden(mid, t, null, () => true, f.kennung, true);
+      f.laeuft = false;
+      if (z.feld[mid] !== f) return;   // abgemeldet oder ein anderer Weg hat aufgeräumt
+      if (r.ok) {
+        delete z.feld[mid];
+        const fe = z.chat === mid ? document.getElementById("nb-feld") : null;
+        if (fe && fe.value.trim() === t) fe.value = "";
+        if (entwurf(mid).trim() === t) entwurfSetzen(mid, "");
+      } else if (!r.abgelaufen) f.grund = r.grund;
+      feldZeichnen(mid);
     }
 
     // ---------- Treff vorschlagen (Roadmap, 24.10.2026) ----------
@@ -1496,7 +1582,7 @@
       liveStoppen();
       leisteNeu(); // nach dem Abmelden der Prüfadresse außerhalb der Startstadt wieder nur Runden und Profil
       try { localStorage.removeItem(ENTWURF_KEY); } catch (x) { /* ohne Speicher gibt es auch keinen Entwurf */ }
-      Object.assign(z, { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, zeichnung: z.zeichnung + 1 });
+      Object.assign(z, { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, feld: {}, zeichnung: z.zeichnung + 1 });
       badges();
       if (typeof S !== "undefined" && ["entdecken", "matches", "chats"].includes(S.tab) && typeof wechsle === "function") wechsle(S.tab);
     }
@@ -1867,7 +1953,17 @@
     return { aktiv, darf, speichern, karte, knopf, knopfHtml, PLUS_SATZ };
   })();
 
-  window.ROODLE_KONTO = { uhr: UHR, karte, anmeldenDialog, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hunde: HUNDE, orte: ORTE, runden: RUNDEN };
+  // Anmeldung in einem anderen Tab (Link aus der Mail): dieser Tab lädt neu und ist dann angemeldet.
+  window.addEventListener("storage", (e) => { if (e.key === B.SITZUNG_KEY && e.newValue && !api.angemeldet()) location.reload(); });
+  // Nach dem Neuladen: weiter, wo der Code weitergemacht hätte (heute nur das Hundeformular).
+  try {
+    const w = sessionStorage.getItem(WEITER_KEY);
+    if (w && api.angemeldet()) {
+      sessionStorage.removeItem(WEITER_KEY);
+      if (w === "hundeprofil" && typeof hundeformularNachAnmeldung === "function") setTimeout(() => { try { hundeformularNachAnmeldung(); } catch (e) { /* Knopf im Profil bleibt */ } }, 0);
+    }
+  } catch (e) { /* ohne Speicher tippt man noch einmal */ }
+  window.ROODLE_KONTO = { uhr: UHR, karte, anmeldenDialog, profilInsKonto, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hunde: HUNDE, orte: ORTE, runden: RUNDEN };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.

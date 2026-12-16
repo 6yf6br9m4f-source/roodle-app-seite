@@ -886,10 +886,19 @@
       return { profile: n, grenze };
     }
 
+    // Alle Städte offen (schema-037, Schalter alle_staedte in der Datenbank)? Nur ja oder nein vom Server; fehlt die Funktion oder antwortet er
+    // nicht, gilt nein, und Entdecken bleibt bei der eigenen Stadt. Gemerkt für nochSichtbar, das sonst die Stadt mitfiltert.
+    let alleStaedte = false;
+    async function alleStaedteOffen() {
+      try { alleStaedte = (await rpc("alle_staedte_offen", {})) === true; } catch (e) { alleStaedte = false; }
+      return alleStaedte;
+    }
+
     // ---------- Entdecken und Wuff ----------
     async function entdecken(stadt) {
       const id = ich();
       if (!(await stadtOffen(stadt))) return { offen: false, profile: [] };
+      const alle = await alleStaedteOffen();
       const [meine, matches] = await Promise.all([
         rest("GET", "wuff", { query: { von: "eq." + id, select: "an" } }),
         rest("GET", "match", { query: { select: "a,b" } }),
@@ -898,7 +907,9 @@
       (meine || []).forEach((w) => schon.add(uuidOk(w.an)));
       (matches || []).forEach((m) => { schon.add(uuidOk(m.a)); schon.add(uuidOk(m.b)); });
       uebersprungen().forEach((x) => schon.add(x));
-      const query = { stadt: "eq." + stadt, sichtbar: "eq.true", select: PROFIL_SPALTEN.join(","), order: "erstellt.desc", limit: String(MAX_ENTDECKEN) };
+      // Mit alle_staedte_offen fragt Entdecken ohne Stadt; welche Profile kommen, entscheidet allein der Zeilenschutz (profil_lesen).
+      const query = { sichtbar: "eq.true", select: PROFIL_SPALTEN.join(","), order: "erstellt.desc", limit: String(MAX_ENTDECKEN) };
+      if (!alle) query.stadt = "eq." + stadt;
       query.id = "not.in.(" + [...schon].join(",") + ")";
       const profile = await rest("GET", "profile", { query });
       return { offen: true, profile: Array.isArray(profile) ? profile.slice(0, MAX_ENTDECKEN) : [] };
@@ -908,7 +919,7 @@
     // dann zeigt der Stapel die Karte wie bisher (Vorgang 2026-12-15-1520). Gefragt wird nur die Kennung, nichts sonst.
     async function nochSichtbar(an, stadt) {
       ich(); uuidOk(an);
-      const r = await rest("GET", "profile", { query: { id: "eq." + an, stadt: "eq." + String(stadt), sichtbar: "eq.true", select: "id", limit: "1" } });
+      const r = await rest("GET", "profile", { query: Object.assign({ id: "eq." + an }, alleStaedte ? {} : { stadt: "eq." + String(stadt) }, { sichtbar: "eq.true", select: "id", limit: "1" }) });
       if (!Array.isArray(r)) throw new BackendFehler("ungueltig", "Antwort auf die Sichtbarkeit ist keine Liste");
       return r.length > 0;
     }
@@ -996,15 +1007,31 @@
         return (Array.isArray(rows) ? rows : []).slice().reverse();
       });
     }
-    async function senden(matchId, nachricht) {
+    // `kennung` (Vorgang 2026-12-15-1831): eine feste Kennung je Nachricht, die beim Wiederholen gleich bleibt. Sie ist die id der
+    // Zeile; ging die Nachricht beim ersten Versuch schon hinaus und nur die Antwort verloren, lehnt die Datenbank die zweite Zeile mit
+    // 409 ab (Primärschlüssel), und das gilt als gesendet. So kommt eine Nachricht genau einmal an. Ohne Kennung wie bisher.
+    async function senden(matchId, nachricht, kennung) {
       const id = ich(); uuidOk(matchId);
       const t = String(nachricht == null ? "" : nachricht).trim();
       if (!t) throw new BackendFehler("ungueltig", "Die Nachricht ist leer.");
       if (t.length > 2000) throw new BackendFehler("ungueltig", "Die Nachricht ist zu lang (höchstens 2000 Zeichen).");
-      const rows = await rest("POST", "nachricht", { body: { match_id: matchId, von: id, text: t }, kopf: { Prefer: "return=representation" } });
+      const body = { match_id: matchId, von: id, text: t };
+      if (kennung != null) body.id = uuidOk(kennung);
+      let rows;
+      try { rows = await rest("POST", "nachricht", { body, kopf: { Prefer: "return=representation" } }); }
+      catch (e) {
+        if (!(kennung != null && e instanceof BackendFehler && e.status === 409)) throw e;
+        zwischenLeeren("nachrichten:" + matchId);
+        const da = await rest("GET", "nachricht", { query: { id: "eq." + body.id, select: "id,match_id,von,text,erstellt" } }).catch(() => null);
+        const z = Array.isArray(da) ? da[0] : null;
+        if (z && z.von === id && z.match_id === matchId) return z;
+        if (z) throw e;   // die Kennung gehört einer fremden Zeile: nicht als gesendet zählen
+        return { id: body.id, match_id: matchId, von: id, text: t, erstellt: new Date().toISOString() };
+      }
       zwischenLeeren("nachrichten:" + matchId);
       return Array.isArray(rows) ? rows[0] : rows;
     }
+    const nachrichtKennung = () => uuidNeu();
     // Match beenden (schema-018): Gibt es die Spalte beendet? Bis Felix die Datei einspielt, antwortet die Datenbank beim Lesen mit 400;
     // dann bleibt der Eintrag im Chatmenü weg. Nur ein Ja wird gemerkt, ein Nein beim nächsten Öffnen neu erfragt.
     let beendenDa = false;
@@ -1334,9 +1361,9 @@
       // „Ohne Konto weiter“: die Meldung verschwindet, die Reiter sind wieder leer wie ohne Anmeldung.
       ablaufVergessen() { abgelaufen = null; gesperrt = false; if (speicher) speicher.removeItem(ABLAUF_KEY); },
       linkAnfordern, codePruefen, passwortVergessen, istPruefAdresse, passwortAnmelden, passwortAendern, emailAendern, sitzungAusAdresse, abmelden,
-      profilSpeichern, eigenesProfil, pauseLesen, pauseSetzen, hundeLesen, hundeAbgleichen, hundeHochschreiben, stadtOffen, stadtStand, fotoLaden, fotoWartet,
+      profilSpeichern, eigenesProfil, pauseLesen, pauseSetzen, hundeLesen, hundeAbgleichen, hundeHochschreiben, stadtOffen, alleStaedteOffen, stadtStand, fotoLaden, fotoWartet,
       entdecken, nochSichtbar, wuffen, grussMoeglich, matchGruesse, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
-      matches, nachrichten, senden, matchBeendenMoeglich, matchBeenden, live, gelesenSetzen, gelesenBis,
+      matches, nachrichten, senden, nachrichtKennung, matchBeendenMoeglich, matchBeenden, live, gelesenSetzen, gelesenBis,
       vormerkungen, vormerken, vormerkungZuruecknehmen,
       runden, rundeSpeichern, rundeLoeschen,
       ortZahl, einchecken, auschecken, meinCheckin, gefahren, gefahrMelden, gefahrHinweis, gefahrZurueckziehen,

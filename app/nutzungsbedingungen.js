@@ -9,14 +9,14 @@
 // Geladen wird die Datei nur zusammen mit dem Konto (scripts/app-konto.mjs für das iPhone-Paket, seite-veroeffentlichen.mjs für
 // die Web-Fassung); konto.js zeigt sie im Anmelden-Dialog. Keine Gedankenstriche, „roodle“ klein.
 window.ROODLE_BEDINGUNGEN = {
-  stand: "14.11.2026",
+  stand: "15.12.2026",
   entwurf: false,
   absaetze: [
-    ["Worum es geht", "Mit einem Konto findest du Hunde und ihre Menschen aus deiner Stadt, ihr wufft euch und schreibt euch nach einem Match, um zusammen Gassi zu gehen. Das Konto ist freiwillig und kostenlos; die Gassirunden gehen auch ohne."],
+    ["Worum es geht", "Mit einem Konto findest du Hunde und ihre Menschen aus allen Städten, ihr wufft euch und schreibt euch nach einem Match, um zusammen Gassi zu gehen. Das Konto ist freiwillig und kostenlos; die Gassirunden gehen auch ohne."],
     ["Anbieter", "roodle ist ein Angebot von Felix Grams. Anschrift und Kontakt stehen auf roodle-app.de/anbieter. Diese Bedingungen gelten zwischen dir und dem Anbieter, nicht zwischen dir und Apple."],
     ["Ab 18", "Ein Konto haben nur Menschen ab 18 Jahren. Du machst wahre Angaben über dich und deinen Hund, legst nur ein Konto an und gibst deine Anmeldung an niemanden weiter."],
     ["Keine Toleranz für anstößige Inhalte", "Nicht erlaubt sind Beleidigung, Belästigung, Drohung und Hetze, Nacktheit und sexuelle Inhalte, Gewalt, Werbung und Verkauf, auch nicht von Tieren, falsche Angaben und Fotos von anderen Menschen ohne deren Einverständnis. Das gilt für Profil, Fotos und Nachrichten."],
-    ["Deine Inhalte", "Was du ins Konto stellst, bleibt deins. Du erlaubst uns, es anderen Menschen in deiner Stadt in roodle zu zeigen, solange dein Konto besteht. Du stellst nur Fotos und Texte ein, an denen du die Rechte hast."],
+    ["Deine Inhalte", "Was du ins Konto stellst, bleibt deins. Du erlaubst uns, es anderen angemeldeten Menschen in roodle zu zeigen, solange dein Konto besteht. Du stellst nur Fotos und Texte ein, an denen du die Rechte hast."],
     ["Melden und Blockieren", "Unter jeder Profilkarte und in jedem Chat stehen „Melden“ und „Blockieren“; eine einzelne Nachricht meldest du, indem du sie lange drückst. Blockieren wirkt sofort und in beide Richtungen. Meldungen sieht nur das roodle-Team; wir sehen jede Meldung innerhalb von 24 Stunden an, auch am Wochenende, und entfernen Inhalte, die gegen diese Regeln verstoßen. Was dann mit dem Konto geschieht, steht unter „Sperren und Löschen“."],
     ["Treffen", "Ihr verabredet euch selbst und trefft euch auf eigene Verantwortung. roodle vermittelt nur den Kontakt und prüft niemanden. Trefft euch beim ersten Mal an einem belebten, öffentlichen Ort, und achtet auf eure Hunde."],
     // „sperren“: die Kontosperre aus dem Datenbank-Bündel (schema-021), siehe Kopf.

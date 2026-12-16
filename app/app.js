@@ -2181,12 +2181,18 @@ function passung(k) {
   const ich = S.profil;
   const gruende = [];
   let p = 0, max = 0;
+  // Die Teile des Werts (Felix 15.12.2026: „mit % angabe“, auf Antippen sichtbar, woraus er besteht): nach jeder Zeile der Rechnung hält
+  // teil() fest, was sie zu p und max beigetragen hat. Die Rechnung selbst bleibt Zeile für Zeile, wie sie ist (Anker der Wächter-Probe).
+  const teile = [];
+  let pVor = 0, maxVor = 0;
+  const teil = (name) => { teile.push({ name, punkte: Math.round(p - pVor), max: max - maxVor }); pVor = p; maxVor = max; };
   // Früh, weil schon der erste Grund davon abhängt: „auf Augenhöhe beim Toben"
   // ist für einen Hund, der Zeit braucht, genau die Szene, die verhindert werden
   // soll - die Karte verkaufte damit die Gefahr als Grund, warum es passt.
   const ichVorsichtig = (ich.vertraeglich || []).includes("vorsichtig");
   const sd = Math.abs((SIZE_RANK[k.groesse] ?? 1) - (SIZE_RANK[ich.groesse] ?? 1));
   p += (1 - sd / 3) * 22; max += 22;
+  teil("Größe");
   // „beim Toben" nur, wenn KEINE Seite Zeit braucht - sonst beschreibt der Grund
   // genau die Szene, die vermieden werden soll (galt zuerst nur für die eigene
   // Seite; der Raufer-Halter las bei einem vorsichtigen Hund weiter vom Toben).
@@ -2196,10 +2202,12 @@ function passung(k) {
     : "Gleiche Größenklasse: auf Augenhöhe, ohne Übergewicht auf einer Seite");
   const ed = Math.abs((ENERGY_RANK[k.energie] ?? 1) - (ENERGY_RANK[ich.energie] ?? 1));
   p += (1 - ed / 2) * 22; max += 22;
+  teil("Energie");
   // "beide viel energie" war kaputtes Deutsch (Flotten-Fund) - Adjektive statt Label.
   if (ed === 0) gruende.push("Gleiches Tempo: " +({ niedrig: "beide gemütlich unterwegs", mittel: "beide im mittleren Gang", hoch: "beide voller Energie" }[k.energie] || "gleich viel Dampf"));
   const spiel = k.spiel.filter((s) => ich.spiel.includes(s));
   p += (spiel.length ? 1 : ich.spiel.length ? 0.4 : 0.5) * 18; max += 18;
+  teil("Spielweise");
   // „Lieber solo" ist keine Spielweise, die man gemeinsam mag - als Aufzählungsglied
   // ergab es „Beide mögen Schnüffeln und Lieber solo" (Flotten-Fund).
   const gemeinsam = spiel.filter((s) => s !== "solo");
@@ -2228,10 +2236,12 @@ function passung(k) {
   // neutralen Wert statt einer Strafe - die App soll niemanden zum Ankreuzen zwingen.
   const vDeckung = meineE.length === 0 ? 0.6 : vertraeglichGemeinsam.length / meineE.length;
   p += (0.4 + 0.6 * vDeckung) * 16; max += 16;
+  teil("Verträglichkeit");
   // „Mag ähnlich große Hunde": wirkt auf die GRÖSSE des Gegenübers, nicht auf
   // seine Chips. Immer addiert (auch neutral), damit die Nenner gleich bleiben.
   const willAehnlich = meineV.includes("aehnliche_groesse");
   p += (willAehnlich ? (sd === 0 ? 1 : sd === 1 ? 0.5 : 0) : 0.6) * 8; max += 8;
+  teil("Wunsch nach ähnlicher Größe");
   if (willAehnlich && sd === 0) gruende.push("Ähnlich groß, genau was du dir wünschst");
   if (beideHundevertraeglich) gruende.push("Beide mögen andere Hunde");
   else if (vertraeglichGemeinsam.length) gruende.push("Gemeinsam: " + vertraeglichGemeinsam.slice(0, 2).map((v) => L(VERTRAEGLICH, v)).join(" und "));
@@ -2259,6 +2269,7 @@ function passung(k) {
     : (ichVorsichtig || erVorsichtig) ? 0.45
     : 0.75;
   p += umgang * 14; max += 14;
+  teil("Umgang beim Kennenlernen");
   if (ichVorsichtig && erVorsichtig) gruende.push("Beide brauchen Zeit zum Warmwerden, kein Druck von beiden Seiten");
   else if (ichVorsichtig && erRuhig) gruende.push("Ruhiges Gegenüber: gut für einen Hund, der Zeit braucht");
   else if (erVorsichtig && ichRuhig) gruende.push(`${k.hund} braucht Zeit zum Warmwerden, euer ruhiges Tempo hilft dabei`);
@@ -2273,6 +2284,7 @@ function passung(k) {
       ? ((meinePhase === "senior" || seinePhase === "senior") ? 0.35 : (stuermisch ? 0.3 : 0.6))
       : 0.7;
   p += phasenWert * 10; max += 10;
+  teil("Lebensphase");
   if (meinePhase === seinePhase && meinePhase === "welpe") gruende.push("Zwei Welpen, gleiches Lerntempo");
   else if (meinePhase === seinePhase && meinePhase === "senior") gruende.push("Beide im gemütlichen Alter");
   // Nähe aus der ECHTEN Entfernung statt aus binären Zonen - sonst widersprach der
@@ -2280,6 +2292,7 @@ function passung(k) {
   const km = distanzKm(k.viertel, ich.viertel);
   const naehe = km == null ? 0.5 : Math.max(0, Math.min(1, 1 - km / 4));
   p += naehe * 12; max += 12;
+  teil("Nähe");
   if (k.viertel === ich.viertel) gruende.push("Gleiches Viertel: kurzer Weg zur Wiese");
   // „ca." gehört hierher wie an jede andere Viertel-Entfernung: der Wert ist eine
   // Luftlinie zwischen zwei Viertel-Mittelpunkten, keine gemessene Strecke. Der
@@ -2291,6 +2304,7 @@ function passung(k) {
   const flexibel = k.zeiten.includes("flexibel") || (ich.zeiten || []).includes("flexibel");
   const zeiten = k.zeiten.filter((z) => z !== "flexibel" && ich.zeiten.includes(z));
   p += (zeiten.length || flexibel ? 1 : ich.zeiten.length ? 0.5 : 0.5) * 10; max += 10;
+  teil("Gassi-Zeiten");
   if (zeiten.length) gruende.push("Zur gleichen Zeit unterwegs (" + zeiten.slice(0, 2).map((z) => L(ZEITEN, z).toLowerCase()).join(", ") + ")");
   else if (flexibel) gruende.push("Zeitlich flexibel, das findet sich");
   // Sicherheits-Hinweis SEPARAT anhängen statt in den Gründen mitzählen - sonst
@@ -2340,7 +2354,7 @@ function passung(k) {
     else
       ergebnis.push(`Hinweis: ${k.geschlecht === "huendin" ? "unkastrierte Hündin" : "unkastrierter Rüde"}: erstes Treffen an der Leine anfangen`);
   }
-  return { score: Math.round((p / max) * 100), gruende: ergebnis };
+  return { score: Math.round((p / max) * 100), gruende: ergebnis, teile };
 }
 
 // ---------- Werkzeug ----------
@@ -2888,8 +2902,8 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     // Ergänzen (mit Abbrechen), mit gespeichertem Hund der Reiter Profil.
     if ($("#start-profil")) $("#start-profil").onclick = () => {
       if (hatHund) { $("nav.leiste").style.display = ""; S.tab = "profil"; sichern(); starteApp(); }
-      else if (kurzProfil()) zeigeOnboarding(1, { stadt: S.stadt, viertel: S.profil.viertel || "", _ergaenzen: true });
-      else zeigeOnboarding(1, entwurf);
+      else if (kurzProfil()) hundeprofilAnlegen(() => zeigeOnboarding(1, { stadt: S.stadt, viertel: S.profil.viertel || "", _ergaenzen: true }));
+      else hundeprofilAnlegen(() => zeigeOnboarding(1, entwurf));
     };
     return;
   }
@@ -3220,6 +3234,8 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     if (!speichernBestaetigt(vorherS, m, fotoGeaendert ? SPEICHERN_ABGEWIESEN_FOTO : SPEICHERN_ABGEWIESEN_PROFIL)) return;
     entwurfLoeschen();
     starteApp();
+    // Angemeldet und das Konto hat noch kein Profil: es geht ohne zweite Frage ins Konto (Felix, 15.12.2026: „in einem flow“).
+    try { if (kontoAngemeldet() && window.ROODLE_KONTO.profilInsKonto) window.ROODLE_KONTO.profilInsKonto(); } catch { /* der Weg über die Kontokarte bleibt */ }
     // VORMERKEN statt sofort zeigen. Der Kommentar hier sagte „nach starteApp()",
     // aber starteApp() ruft wechsle() erst aus einem then() - vier Sekunden später,
     // wenn die Profile geladen sind. Das Band stand danach gemessene ACHT
@@ -6678,13 +6694,37 @@ function pruefKontoAngemeldet() {
 }
 // Die eine Stelle, die entscheidet, ob Nachbarn (Entdecken, Matches, Chats) und Hinweise aufs Konto hier erscheinen: nur mit Konto,
 // und dann nur in der Startstadt oder für die Prüfadresse. Ohne Konto (1.0, www/) immer nein.
+// jedeStadt in ROODLE_KONFIG (aus backend/web-konto.json bzw. app-konto.json, Felix 15.12.2026: „egal welche stadt sollen sein pls“):
+// an heißt, die volle Leiste mit Community, Entdecken, Matches, Chats und Profil gilt in jeder Stadt, nicht nur in STARTSTADT. Wen
+// Entdecken zeigt, entscheidet allein der Server (stadt_offen, alle_staedte_offen aus schema-037); ohne Treffer steht dort der Leerzustand.
+const nachbarnJedeStadt = () => !!(window.ROODLE_KONFIG && window.ROODLE_KONFIG.jedeStadt === true);
 function nachbarnHier() {
   if (!kontoAusgeliefert()) return false;
+  if (nachbarnJedeStadt() && typeof S !== "undefined" && S && S.stadt) return true;
   return (typeof S !== "undefined" && S && S.stadt === STARTSTADT) || pruefKontoAngemeldet();
 }
 // Außerhalb der Startstadt bleibt für schon Angemeldete genau der Weg hinaus (Abmelden, Konto löschen) und der ehrliche Satz, dass das
 // Profil im Konto liegt. Wer nicht angemeldet ist, sieht dort nichts vom Konto.
 const kontoAngemeldet = () => !!(window.ROODLE_KONTO && window.ROODLE_KONTO.api && window.ROODLE_KONTO.api.angemeldet());
+// Hundeprofil nur mit bestätigter Mail (Felix, 15.12.2026: „immer direkt mit bestätigung“). Gilt nur, wo die Konto-Dateien geladen sind
+// (Web-Fassung und iPhone-Paket mit Konto); ohne sie (1.0) bleibt das Hundeprofil wie bisher auf dem Gerät. Ohne Anmeldung öffnet jeder
+// Knopf „Hundeprofil anlegen“ erst das Anmelden-Fenster mit einem Satz zum Warum; nach geglückter Anmeldung kommt das Hundeformular.
+// „Später“ schließt, Stadt und Runden bleiben offen, und die App fragt nicht wieder. Ein schon vorhandenes Profil auf dem Gerät bleibt,
+// nach der Anmeldung übernimmt konto.js es ohne zweite Frage ins Konto (profilInsKonto). Aus heißt: Hundeprofil auch ohne Anmeldung.
+const PROFIL_NUR_MIT_KONTO = true;
+const PROFIL_KONTO_GRUND = "Damit hinter jedem Hund eine echte Person steht, legst du ein Hundeprofil nach der Anmeldung mit bestätigter Mail-Adresse an.";
+// Wie jeder Hinweis aufs Konto nur dort, wo es Nachbarn gibt (nachbarnHier: Startstadt oder Prüfadresse); außerhalb bleibt die Fassung wie 1.0.
+const profilBrauchtAnmeldung = () => PROFIL_NUR_MIT_KONTO && !!(window.ROODLE_KONTO && window.ROODLE_KONTO.anmeldenDialog) && nachbarnHier() && !kontoAngemeldet();
+function hundeprofilAnlegen(weiter) {
+  if (profilBrauchtAnmeldung()) { window.ROODLE_KONTO.anmeldenDialog({ grund: PROFIL_KONTO_GRUND, danach: weiter, weiterNachNeuladen: "hundeprofil" }); return; }
+  weiter();
+}
+// Ein Ablauf (Felix, 15.12.2026: „einmal mail und bestätigen! in einem flow“): Wer sich im Browser über den Link in der Mail in einem
+// zweiten Tab anmeldet, lädt dieser Tab neu (konto.js); danach öffnet sich hier dasselbe Hundeformular wie nach dem Code.
+function hundeformularNachAnmeldung() {
+  if (!kontoAngemeldet() || (S.profil && !kurzProfil())) return;
+  zeigeOnboarding(1, { stadt: S.stadt, viertel: (S.profil && S.profil.viertel) || "", _ergaenzen: kurzProfil() });
+}
 const kontoKarteHier = () => nachbarnHier() || kontoAngemeldet();
 const kontoSatzHier = () => !!window.ROODLE_KONTO && kontoKarteHier();
 // Die Leiste nach Stadt und Anmeldung: Reiter, die hier nicht gelten, nimmt sie heraus, und holt sie zurück, wenn sie wieder gelten
@@ -7998,9 +8038,9 @@ function zeigeProfil() {
     m.appendChild(el(`<section class="card" data-kurz-profil style="padding:16px;margin-bottom:13px">
       <p class="caps" style="margin:0">Dein Hund</p>
       <p class="disp" style="font-size:1.1875rem;margin:2px 0 6px">Noch kein Hundeprofil.</p>
-      <p class="klein" style="margin:0 0 12px">Für die Runden brauchst du keins. Mit Hundeprofil sucht ${MARKE} die Runde des Tages nach eurem Tempo aus. Es bleibt auf diesem Gerät.</p>
+      <p class="klein" style="margin:0 0 12px">${profilBrauchtAnmeldung() ? `Für die Runden brauchst du keins. Ein Hundeprofil legst du nach der Anmeldung mit deiner Mail-Adresse an.` : `Für die Runden brauchst du keins. Mit Hundeprofil sucht ${MARKE} die Runde des Tages nach eurem Tempo aus. Es bleibt auf diesem Gerät.`}</p>
       <button type="button" class="btn btn-sun btn-breit" id="kurz-hund-anlegen">Hundeprofil anlegen</button>${passungHinweisHtml()}</section>`));
-    $("#kurz-hund-anlegen").onclick = () => zeigeOnboarding(1, { stadt: S.stadt, viertel: p.viertel || "", _ergaenzen: true });
+    $("#kurz-hund-anlegen").onclick = () => hundeprofilAnlegen(() => zeigeOnboarding(1, { stadt: S.stadt, viertel: p.viertel || "", _ergaenzen: true }));
   } else {
   const vorschauFoto = p.hundFoto || p.foto;
   m.appendChild(el(`<section class="card" style="margin-bottom:13px" aria-label="So sehen andere deine Karte">
@@ -8194,9 +8234,9 @@ function zeigeProfil() {
   if (window.ROODLE_KONTO && kurzProfil() && nachbarnHier()) {
     m.appendChild(el(`<section class="card" id="konto-ohne-hund" data-konto-ohne-hund style="padding:12px 16px;margin-top:13px" aria-label="Konto">
       <p class="caps" style="margin-bottom:2px">Konto</p>
-      <p class="klein" style="margin:0 0 8px">Für ein Konto zuerst das Hundeprofil anlegen.</p>
+      <p class="klein" style="margin:0 0 8px">${profilBrauchtAnmeldung() ? "Erst anmelden, dann legst du das Hundeprofil an." : "Für ein Konto zuerst das Hundeprofil anlegen."}</p>
       <button type="button" class="btn btn-sun" id="konto-hund-anlegen">Hundeprofil anlegen</button></section>`));
-    $("#konto-hund-anlegen").onclick = () => zeigeOnboarding(1, { stadt: S.stadt, viertel: p.viertel || "", _ergaenzen: true });
+    $("#konto-hund-anlegen").onclick = () => hundeprofilAnlegen(() => zeigeOnboarding(1, { stadt: S.stadt, viertel: p.viertel || "", _ergaenzen: true }));
   }
   { const ru = rundenAusKonto(); if (ru) m.appendChild(ru.karte()); }
   // roodle plus (www/premium.js): die Karte nur mit Schalter; sie öffnet die Seite mit Preis, Zeitraum und Pflichtangaben.

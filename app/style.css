@@ -583,6 +583,7 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 .foto .unten p{ margin:2px 0 0; font-size:0.7812rem; opacity:.92; }
 .badge{ position:absolute; right:10px; top:10px; background:var(--sun-strong); color:var(--on-sun);
   border-radius:999px; padding:5px 10px; font-size:0.75rem; font-weight:800; }
+button.badge{ border:0; font-family:inherit; line-height:inherit; cursor:pointer; }
 .karteninhalt{ padding:12px 14px 14px; overflow-y:auto; flex:1; position:relative;
   -webkit-mask-image:linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
   mask-image:linear-gradient(to bottom, #000 calc(100% - 22px), transparent); }
