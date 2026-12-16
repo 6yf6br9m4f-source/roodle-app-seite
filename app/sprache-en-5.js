@@ -87,6 +87,8 @@
     "Mit Nachbarn aus deiner Stadt findest du hier auch Hunde, die zu deinem passen, und Spieltreffs.": "With neighbors from your city, you will also find dogs that suit yours and playdates here.",
     // Knopf des Willkommens (Tester, 24.11.2026)
     "Runden entdecken": "Explore walks",
+    // Startknopf nennt die Stadtwahl (Tester, 16.12.2026, START_KNOPF_STADT)
+    "Stadt wählen": "Choose your city",
     // Match-Fenster auf das Nötige (19.11.2026)
     "Größe": "Size", "Energie": "Energy", "Spielt gern": "Likes to play", "Verträglich": "Gets along", "unter einem Jahr": "under a year",
     // Leinenregel mit Quelle an den Münchner Runden (22.11.2026)

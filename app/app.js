@@ -165,6 +165,10 @@ const START_VORSCHAU = true;
 // Knopf des Willkommens (Tester, 24.11.2026): „Runden entdecken“ statt „Los geht’s“, wo der Tipp zu den Runden führt. Aus heißt: überall
 // „Los geht’s“ wie vorher.
 const START_KNOPF_RUNDEN = true;
+// Startknopf nennt die Stadtwahl (Tester, 16.12.2026: „Hauptknopf nennt nächsten Schritt nicht“, Bild 01-handy-start.png): Schritt 1 sagt
+// „Wähl deine Stadt.“, der Knopf darunter hieß „Runden entdecken“, obwohl sein Tipp zuerst die Stadtwahl des Kurzstarts öffnet. Wo Schritt 1
+// die Stadt nennt (START_SCHRITTE_STADT, Fassung ohne Nachbarn), heißt der Knopf jetzt so. Leer ("") heißt: „Runden entdecken“ wie vorher.
+const START_KNOPF_STADT = "Stadt wählen";
 // Kasten des Willkommens (Tester, 25.11.2026: „Einstieg nennt Kern der App nicht“): Statt „Das ist echt:“ steht oben ein Satz mit dem Nutzen,
 // den es in der gezeigten Fassung gibt. Hunde nach Passung und Treffen nur, wo nachbarnHier ja sagt; sonst die Runden. Darunter ohne Nachbarn
 // „Ohne Konto, ohne Standort …“, mit Nachbarn eine Zeile zum Konto (die App liest den Standort nirgends). Aus heißt: der Kasten wie vorher.
@@ -2807,11 +2811,14 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     // Der Knopf sagt, was nach dem Tipp kommt (Tester 24.11.2026): „Runden entdecken“ nur, wo der Tipp über den Kurzstart (Stadtwahl,
     // danach sofort die Runden) zu den Runden führt und es keine Nachbarn gibt. Mit Nachbarn wartet mehr als die Runden, mit Profil oder
     // ohne Kurzstart führt er ins Hundeformular: dort bleibt „Los geht’s“.
-    const losText = START_KNOPF_RUNDEN && KURZSTART && !GEGENUEBER && !S.profil && !nachbarnHier() ? "Runden entdecken" : "Los geht’s";
+    const losRunden = START_KNOPF_RUNDEN && KURZSTART && !GEGENUEBER && !S.profil && !nachbarnHier();
+    // Seit 16.12.2026 (START_KNOPF_STADT): Nennt Schritt 1 die Stadtwahl, nennt der Knopf sie auch.
+    const losStadt = losRunden && START_KNOPF_STADT && START_SCHRITTE && START_SCHRITTE_KLAR && START_SCHRITTE_STADT;
+    const losText = losStadt ? START_KNOPF_STADT : losRunden ? "Runden entdecken" : "Los geht’s";
     // Die Zeile unter dem Knopf (START_SCHRITTE) steht nur bei „Runden entdecken“: Genau dann öffnet der Tipp den Kurzstart (Stadt wählen,
     // „Runden zeigen“, danach die Runden). Bei „Los geht’s“ steht keine Zeile.
     // Seit 10.12.2026 (START_SCHRITTE_STADT) sagt Schritt 1 die Stadtwahl; in der Fassung ohne Nachbarn entfällt die Zeile dann.
-    const folgt = START_SCHRITTE && losText === "Runden entdecken" && !(START_SCHRITTE_STADT && START_SCHRITTE_KLAR && !nachbarnHier());
+    const folgt = START_SCHRITTE && losRunden && !(START_SCHRITTE_STADT && START_SCHRITTE_KLAR && !nachbarnHier());
     // Darunter stand der Schriftzug noch einmal groß, und das Zeichen nahm am Handy fast die halbe Höhe (Tester, 01.11.2026).
     // Seit 23.11.2026 (Tester) trägt hier nur das große Zeichen die Marke: Die Kopfzeilenmarke blendet style.css auf dem
     // Startbild aus (body.auf-start), das Zeichen nimmt höchstens 18 Prozent der Höhe.

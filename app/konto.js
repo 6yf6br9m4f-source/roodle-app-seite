@@ -1184,6 +1184,7 @@
         m.appendChild(k);
         return;
       }
+      m.appendChild(el(`<h2 class="disp chatliste-titel">Chats</h2>`));
       const ul = el(`<ul class="chatliste"></ul>`); m.appendChild(ul);
       const letzte = (mt) => { const l = (z.verlauf[mt.id] && z.verlauf[mt.id].liste) || []; return l.length ? l[l.length - 1].erstellt : mt.erstellt; };
       [...z.matches].sort((a, b) => (letzte(a) < letzte(b) ? 1 : -1)).forEach((mt) => {
@@ -1193,7 +1194,7 @@
         const li = el(`<li><button type="button" class="chatzeile${neu ? " neu" : ""}" data-chat-auf="${esc(mt.id)}" aria-label="Chat mit ${esc(paarName(k))}${neu ? `, ${neu} ungelesen` : ""}">
           ${k.fotoPfad ? `<span data-nb-foto="${esc(k.fotoPfad)}" data-klasse="zfoto" class="zfoto zleer" aria-hidden="true">${PFOTE_SVG}</span>` : `<span class="zfoto zleer" aria-hidden="true">${PFOTE_SVG}</span>`}
           <span class="ztext"><span class="zname">${esc(paarName(k))}</span><span class="zvorschau">${esc(vorschau)}</span></span>
-          <span class="zrechts">${neu ? `<span class="zpunkt" aria-hidden="true">${neu > 9 ? "9+" : neu}</span>` : ""}</span></button></li>`);
+          <span class="zrechts">${l.length ? `<span class="zzeit">${esc(listenZeit(l[l.length - 1].erstellt))}</span>` : ""}${neu ? `<span class="zpunkt" aria-hidden="true">${neu > 9 ? "9+" : neu}</span>` : ""}</span></button></li>`);
         li.querySelector("button").onclick = () => { z.chat = mt.id; window.scrollTo(0, 0); chats(); };
         ul.appendChild(li); fotoEinsetzen(li);
       });
@@ -1221,29 +1222,35 @@
       const m = main(), mt = z.matches.find((x) => x.id === mid), k = nachbar(mt.partner), name = paarName(k);
       const v = z.verlauf[mid] || { liste: [], stand: null }, stand = v.stand || z.matchesStand;
       if (v.liste.length && !v.stand) { api.gelesenSetzen(mid, v.liste[v.liste.length - 1].erstellt); badges(); }
-      m.innerHTML = `<div class="chatleiste"><button type="button" class="chat-zurueck" data-chats-zurueck aria-label="Zurück zur Chat-Liste"><span aria-hidden="true">‹</span> Chats</button></div>`;
-      m.querySelector("[data-chats-zurueck]").onclick = () => { z.chat = null; window.scrollTo(0, 0); chats(); };
-      const c = el(`<section class="card chatkarte" data-nb-chat="${esc(mid)}" style="padding:14px;margin-bottom:12px">
+      // Neu gestaltet (Felix, 15.12.2026: „die chat ansicht bitte neu machen“): volle Höhe, Kopf mit Zurück, Foto und Namen (antippbar zum
+      // Profil), Treff sichtbar über dem Feld, Feld fest unten. Melden und Blockieren bleiben im „…“-Menü (Apple 1.2), Melden ist EIN Eintrag.
+      m.innerHTML = "";
+      const c = el(`<section class="chatansicht" data-nb-chat="${esc(mid)}">
         <div class="chatkopf">
-          <span ${k.fotoPfad ? `data-nb-foto="${esc(k.fotoPfad)}" ` : ""}data-stil="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none" style="width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--sun-tint)" aria-hidden="true">${PFOTE_SVG}</span>
-          <div class="kopftext"><h2 class="disp" id="chat-titel" tabindex="-1" style="margin:0;font-size:1rem">${esc(name)}</h2></div>
+          <button type="button" class="chat-zurueck" data-chats-zurueck aria-label="Zurück zur Chat-Liste"><span aria-hidden="true">‹</span></button>
+          <button type="button" class="chatperson" data-nb-profil aria-label="Profil ansehen">
+            <span ${k.fotoPfad ? `data-nb-foto="${esc(k.fotoPfad)}" ` : ""}data-stil="width:40px;height:40px;border-radius:50%;object-fit:cover;flex:none" style="width:40px;height:40px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--sun-tint)" aria-hidden="true">${PFOTE_SVG}</span>
+            <span class="kopftext"><h2 class="disp" id="chat-titel" tabindex="-1">${esc(name)}</h2><span class="klein">Profil ansehen</span></span>
+          </button>
           <button type="button" class="menue-auf" data-menue aria-haspopup="menu" aria-expanded="false" aria-controls="nb-menue" aria-label="Mehr zu ${esc(name)}">…</button>
           <div class="chatmenue" id="nb-menue" role="menu" hidden>
-            <button type="button" role="menuitem" data-nb-treff>Treff vorschlagen</button>
             <button type="button" role="menuitem" data-nb-melden>Melden</button>
-            <button type="button" role="menuitem" data-nb-nachricht-melden>Nachricht melden</button>
             <button type="button" role="menuitem" data-nb-blockieren>Blockieren</button>
             ${beendenAn() ? `<button type="button" role="menuitem" data-nb-beenden hidden>Match beenden</button>` : ""}
           </div>
         </div>
         ${stand ? offlineZeile(stand) : ""}
-        <div id="nb-lauf" class="chatlauf" style="margin-top:10px"></div>
-        <div data-nb-hinweis-platz></div>
-        <p class="klein" style="margin:8px 0 0">Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine, und sag jemandem, wo du bist.</p>
-        <div class="eingabe"><input placeholder="Nachricht…" aria-label="Nachricht an ${esc(name)} schreiben" id="nb-feld" maxlength="2000"><button class="btn btn-sun" id="nb-senden" aria-label="An ${esc(name)} senden">Senden</button></div>
-        <div data-nb-senden-platz></div>
+        <div id="nb-lauf" class="chatlauf"></div>
+        <div class="chatfuss">
+          <div data-nb-hinweis-platz></div>
+          <div class="chatfuss-zeile"><button type="button" class="chip treff-chip" data-nb-treff><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Treff vorschlagen</button></div>
+          <div class="eingabe"><input placeholder="Nachricht…" aria-label="Nachricht an ${esc(name)} schreiben" id="nb-feld" maxlength="2000" enterkeyhint="send" autocomplete="off"><button class="btn btn-sun" id="nb-senden" aria-label="An ${esc(name)} senden">Senden</button></div>
+          <div data-nb-senden-platz></div>
+        </div>
       </section>`);
-      m.appendChild(c); fotoEinsetzen(c);
+      c.querySelector("[data-chats-zurueck]").onclick = () => { z.chat = null; window.scrollTo(0, 0); chats(); };
+      c.querySelector("[data-nb-profil]").onclick = () => details(k);
+      m.appendChild(c); fotoEinsetzen(c); chatHoehe(c);
       hinweisChat = null;
       laufZeichnen(mid);
       const feld = c.querySelector("#nb-feld");
@@ -1272,8 +1279,8 @@
         badges(); if (S.tab === "chats") chats();
       };
       c.querySelector("[data-nb-treff]").onclick = () => { menueZu(); treffDialog(mid, name); };
-      c.querySelector("[data-nb-melden]").onclick = () => { menueZu(); meldenDialog(person, danach); };
-      c.querySelector("[data-nb-nachricht-melden]").onclick = () => { menueZu(); nachrichtWahl(mid, person); };
+      // Ein Eintrag „Melden“ (Felix, 15.12.2026): das Blatt fragt, ob die Person oder eine einzelne Nachricht gemeldet wird.
+      c.querySelector("[data-nb-melden]").onclick = () => { menueZu(); meldenWahl(mid, person, danach); };
       c.querySelector("[data-nb-blockieren]").onclick = () => { menueZu(); blockierenDialog(person, danach); };
       // Match beenden (schema-018): nur mit Schalter und nur, wenn die Datenbank die Spalte kennt; sonst bleibt der Eintrag verborgen.
       const beenden = c.querySelector("[data-nb-beenden]");
@@ -1293,6 +1300,31 @@
     // ---------- Einzelne Nachricht melden (schema-020) ----------
     // Nur empfangene Nachrichten: lang drücken (oder Rechtsklick) öffnet „Nachricht melden“, für Tastatur und Bildschirmleser steht derselbe
     // Weg im „…“-Menü (Liste der empfangenen Nachrichten). Eigene Nachrichten tragen keinen dieser Wege.
+    function meldenWahl(mid, person, danach) {
+      const o = blatt("Melden", `<p class="klein" style="margin:0 0 10px">Was möchtest du melden?</p>
+        <div class="meldewahl">
+          <button type="button" class="zeile" data-nb-person-melden><span>Die Person melden</span><span aria-hidden="true">›</span></button>
+          <button type="button" class="zeile" data-nb-nachricht-melden><span>Eine Nachricht melden</span><span aria-hidden="true">›</span></button>
+        </div>
+        <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button></div>`);
+      o.querySelector("#ko-zu").onclick = () => o.remove();
+      o.querySelector("[data-nb-person-melden]").onclick = () => { o.remove(); meldenDialog(person, danach); };
+      o.querySelector("[data-nb-nachricht-melden]").onclick = () => { o.remove(); nachrichtWahl(mid, person); };
+    }
+    // Der Chat füllt den Schirm bis über die Tab-Leiste; geht die Tastatur auf (visualViewport wird kleiner), bis über die Tastatur.
+    function chatHoehe(c) {
+      const vv = window.visualViewport;
+      const passen = () => {
+        if (!c.isConnected) { window.removeEventListener("resize", passen); if (vv) vv.removeEventListener("resize", passen); return; }
+        const h = vv ? vv.height : window.innerHeight, oben = c.getBoundingClientRect().top + window.scrollY;
+        const tastatur = vv && window.innerHeight - vv.height > 120;
+        const leiste = document.querySelector("nav.leiste"), unten = tastatur ? 0 : (leiste ? leiste.getBoundingClientRect().height : 0);
+        c.style.height = Math.max(300, Math.round(h - oben - unten)) + "px";
+        if (tastatur) { window.scrollTo(0, oben - 4); const box = document.getElementById("nb-lauf"); if (box) box.scrollTop = box.scrollHeight; }
+      };
+      passen(); requestAnimationFrame(passen);
+      window.addEventListener("resize", passen); if (vv) vv.addEventListener("resize", passen);
+    }
     const chatPerson = (mt) => { const k = nachbar(mt.partner); return { id: mt.partner.id, name: k.halter ? `${k.halter} mit ${k.hund}` : k.hund }; };
     const LANG_MS = 550;
     function langDruecken(el, tun) {
@@ -1326,19 +1358,47 @@
     // Der Gruß vom Wuff steht als erste Zeile im Gespräch, ruhig gesetzt, als Text (nie Markup), ohne Zähler, Rot oder Aufforderung.
     // Zuerst der des anderen, dann der eigene. Ohne Gruß (oder ohne schema-010) steht da nichts.
     const grussListe = (mid) => (z.gruesse[mid] || []).slice().sort((x, y) => (x.von === ich()) - (y.von === ich()));
-    const grussZeilen = (mid, k) => grussListe(mid).map((x) => `<p data-nb-gruss style="margin:0 0 8px;padding:9px 12px;border-radius:14px;background:var(--sun-tint);font-size:0.875rem"><span class="klein" style="display:block">${x.von === ich() ? "Dein Gruß" : `Gruß von ${esc(k.halter)}`}</span>${esc(x.gruss)}</p>`).join("");
+    // Der Anfang des Gesprächs (neu 15.12.2026): eine ruhige Karte mit Foto, „Ihr habt euch beide gewufft“, den Grüßen als Aufhänger und
+    // einem zuklappbaren Satz zum sicheren Treffen. Kein Zähler, keine Frist, keine Aufforderung.
+    const grussZeilen = (mid, k) => grussListe(mid).map((x) => `<p data-nb-gruss class="gruss${x.von === ich() ? " gruss-mir" : ""}"><span class="klein">${x.von === ich() ? "Dein Gruß" : `Gruß von ${esc(k.halter)}`}</span>${esc(x.gruss)}</p>`).join("");
+    const chatAnfang = (mid, k) => `<div class="chatanfang">
+        <span ${k.fotoPfad ? `data-nb-foto="${esc(k.fotoPfad)}" ` : ""}data-stil="width:64px;height:64px;border-radius:50%;object-fit:cover" style="width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:var(--sun-tint);margin:0 auto" aria-hidden="true">${PFOTE_SVG}</span>
+        <p class="anfang-titel">Ihr habt euch beide gewufft.</p>
+        ${grussZeilen(mid, k)}
+        <details class="sicher-tipp"><summary><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z"/></svg>Sicher treffen</summary><p>Beim ersten Treffen: öffentlicher Ort, Hunde erst an der Leine, und sag jemandem, wo du bist.</p></details>
+      </div>`;
+    const listenZeit = (iso) => { const t = tagDe(iso); return t === "Heute" ? zeitDe(iso) : t; };
+    const p2c = (n) => String(n).padStart(2, "0");
+    const zeitDe = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : `${p2c(d.getHours())}:${p2c(d.getMinutes())}`; };
+    const tagDe = (iso) => {
+      const d = new Date(iso); if (isNaN(d)) return "";
+      const k = d.toDateString(), heute = new Date(), gestern = new Date(heute.getTime() - 864e5);
+      return k === heute.toDateString() ? "Heute" : k === gestern.toDateString() ? "Gestern" : d.toLocaleDateString("de-DE");
+    };
+    // Eine Nachricht mit Zeit: die Zeit steht unter der letzten Blase einer Folge desselben Absenders (innerhalb von fünf Minuten).
+    function blasenHtml(l, k) {
+      let tagVor = "";
+      return l.map((n, i) => {
+        const tag = tagDe(n.erstellt), nach = l[i + 1];
+        const trenner = tag && tag !== tagVor ? `<p class="chattag">${tag}</p>` : ""; tagVor = tag || tagVor;
+        const letzte = !nach || nach.von !== n.von || (Date.parse(nach.erstellt) - Date.parse(n.erstellt)) > 300000 || tagDe(nach.erstellt) !== tag;
+        const zeit = letzte && zeitDe(n.erstellt) ? `<span class="blasenzeit">${zeitDe(n.erstellt)}</span>` : "";
+        return trenner + (n.von === ich()
+          ? `<div class="blase von-mir${letzte ? " ende" : ""}"><span class="nurlesen">Du: </span>${esc(n.text)}${zeit}</div>`
+          : `<div class="blase von-ihm${letzte ? " ende" : ""}" data-nb-nachricht="${esc(n.id)}" style="-webkit-touch-callout:none;-webkit-user-select:none;user-select:none"><span class="nurlesen">${esc(k.halter)}: </span>${esc(n.text)}${zeit}</div>`);
+      }).join("");
+    }
     function laufZeichnen(mid) {
       const box = document.getElementById("nb-lauf"); if (!box) return;
       const mt = z.matches.find((x) => x.id === mid); if (!mt) return;
       const k = nachbar(mt.partner), l = (z.verlauf[mid] && z.verlauf[mid].liste) || [], aus = z.ausstehend[mid] || [];
-      box.innerHTML = grussZeilen(mid, k) + (l.map((n) => n.von === ich()
-        ? `<div class="blase von-mir"><span class="nurlesen">Du: </span>${esc(n.text)}</div>`
-        : `<div class="blase von-ihm" data-nb-nachricht="${esc(n.id)}" style="-webkit-touch-callout:none;-webkit-user-select:none;user-select:none"><span class="nurlesen">${esc(k.halter)}: </span>${esc(n.text)}</div>`).join("")
-        + aus.map((a) => `<div class="blase von-mir" data-nb-aus="${a.nr}" style="opacity:${a.status === "sendet" ? ".6" : "1"}"><span class="nurlesen">Du: </span>${esc(a.text)}</div>
+      box.innerHTML = chatAnfang(mid, k) + blasenHtml(l, k)
+        + aus.map((a) => `<div class="blase von-mir ende" data-nb-aus="${a.nr}" style="opacity:${a.status === "sendet" ? ".6" : "1"}"><span class="nurlesen">Du: </span>${esc(a.text)}</div>
           ${a.status === "nicht" ? `<div data-nb-aus-zeile="${a.nr}" style="text-align:right;margin:-2px 0 10px">
             <p class="klein" role="status" style="margin:0 0 6px;color:var(--alert)">Nicht gesendet. ${esc(a.grund)}</p>
             <button type="button" class="chip" style="white-space:nowrap" data-nb-nochmal="${a.nr}">Nochmal senden</button> <button type="button" class="chip" style="white-space:nowrap" data-nb-weg="${a.nr}">Verwerfen</button></div>` : ""}`).join("")
-        || `<p class="klein" style="font-style:italic">Sag Hallo. ${esc(k.halter)} sieht deine Nachricht, sobald sie online ist.</p>`);
+        + (l.length || aus.length ? "" : `<p class="klein chatleer">Sag Hallo. ${esc(k.halter)} sieht deine Nachricht, sobald sie online ist.</p>`);
+      fotoEinsetzen(box);
       box.querySelectorAll("[data-nb-nochmal]").forEach((b) => b.onclick = () => {
         const a = (z.ausstehend[mid] || []).find((x) => String(x.nr) === b.dataset.nbNochmal); if (a) senden(mid, a.text, a);
       });
@@ -1354,7 +1414,7 @@
       const platz = document.querySelector("[data-nb-hinweis-platz]");
       if (platz) {
         if (l.some((n) => n.von !== ich()) && (!S.meldenHinweisGesehen || hinweisChat === mid)) {
-          platz.innerHTML = `<p class="klein" data-nb-melden-hinweis style="margin:8px 0 0">Eine empfangene Nachricht kannst du lang drücken oder über das Menü oben melden.</p>`;
+          platz.innerHTML = `<p class="klein tipp" data-nb-melden-hinweis>Tipp: Eine Nachricht lang drücken, um sie zu melden.</p>`;
           if (!S.meldenHinweisGesehen) { S.meldenHinweisGesehen = true; if (typeof sichern === "function") sichern(); }
           hinweisChat = mid;
         } else platz.innerHTML = "";

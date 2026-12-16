@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>roodle · Das Sozialleben deines Hundes. Und deins?</title>
-<meta name="description" content="Gassirunden mit Karte in Städten in ganz Deutschland, auch ohne Netz. Ohne Konto, ohne Standort: alles bleibt auf deinem Gerät.">
+<meta name="description" content="Gassirunden mit Karte in Städten in ganz Deutschland, auch ohne Netz. Für die Runden brauchst du kein Konto, und roodle fragt nie nach deinem Standort.">
 <meta property="og:title" content="roodle · Das Sozialleben deines Hundes. Und deins?">
-<meta property="og:description" content="Gassirunden mit Karte in Städten in ganz Deutschland, auch ohne Netz. Ohne Konto, ohne Standort: alles bleibt auf deinem Gerät.">
+<meta property="og:description" content="Gassirunden mit Karte in Städten in ganz Deutschland, auch ohne Netz. Für die Runden brauchst du kein Konto, und roodle fragt nie nach deinem Standort.">
 <meta property="og:url" content="https://roodle-app.de/">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://roodle-app.de/assets/logo.png">
@@ -131,14 +131,14 @@
     <div>
     <h1 class="sr">roodle</h1>
     <p class="claim disp">Das Sozialleben <span class="zus">deines Hundes<span class="punkt">.</span></span> <span class="und">Und deins?</span></p>
-    <p class="lead">Gassirunden mit Karte in Städten in ganz Deutschland, auch ohne Netz. Ohne Konto, ohne Standort: alles bleibt auf deinem Gerät.</p>
-    <p class="hinweis"><strong>Ehrlich gesagt:</strong> roodle ist heute eine App für neue Gassirunden, nicht mehr und nicht weniger. Sie zeigt dir niemanden, den es nicht gibt, und nichts, was sie nicht kann.</p>
+    <p class="lead">Gassirunden mit Karte in Städten in ganz Deutschland, auch ohne Netz. Für die Runden brauchst du kein Konto, und roodle fragt nie nach deinem Standort.</p>
+    <p class="hinweis"><strong>Ehrlich gesagt:</strong> Im Browser siehst du nach der Anmeldung mit deiner Mail Hunde aus allen Städten, die dort ein Profil angelegt haben. roodle zeigt dir niemanden, den es nicht gibt, und nichts, was es nicht kann.</p>
     <div class="knoepfe" id="knoepfe">
       <a class="knopf haupt" href="https://roodle-app.de/app/">Im Browser öffnen</a>
       <a class="knopf zweit" data-link="instagram" href="#">Auf Instagram</a>
       <a class="knopf zweit" data-link="appstore" href="#">Im App Store laden</a>
     </div>
-    <p class="klein">Im Browser kannst du die Gassirunden ansehen und, wenn du magst, ein Hundeprofil anlegen.</p>
+    <p class="klein">Im Browser kannst du die Gassirunden ohne Konto ansehen. Ein Hundeprofil legst du dort mit deiner Mail-Adresse an, die du einmal bestätigst.</p>
     </div>
     <div class="foto" id="start">
       <div class="bild"><img src="assets/fotos/ohren.jpg" alt="Ein Hund hält den Kopf aus dem Autofenster, die Ohren wehen im Fahrtwind" width="615" height="820"></div>
@@ -154,11 +154,11 @@
     <div class="station"><span class="halt"></span><div class="kasten"><div class="foto2"><img src="assets/fotos/rudel.jpg" alt="Zwei Hunde rennen zusammen über eine Wiese" width="820" height="547" loading="lazy"></div>
       <div class="text"><h2 class="disp">Karte ohne Netz.</h2><p>Die Karten der Runden stecken in der App. Auch im Wald ohne Empfang bleibt die Strecke zu sehen.</p></div></div></div>
     <div class="station"><span class="halt"></span><div class="kasten"><div class="foto2"><img src="assets/fotos/chef.jpg" alt="Ein schwarzer Hund mit blauem Jeanshalsband schaut in die Kamera" width="589" height="820" loading="lazy"></div>
-      <div class="text"><h2 class="disp">Alles bleibt bei dir.</h2><p>Kein Konto, kein Standort. Ein Hundeprofil ist freiwillig und bleibt auf deinem Gerät. Keine Serien, keine Punkte, keine Erinnerungen: Ihr sollt rausgehen, nicht aufs Handy schauen.</p></div></div></div>
+      <div class="text"><h2 class="disp">Kein Standort, keine Serien.</h2><p>roodle fragt nie nach deinem Standort, Stadt und Viertel wählst du selbst. Ein Hundeprofil ist freiwillig: In der App aus dem App Store bleibt es auf deinem Gerät, im Browser liegt es nach der Anmeldung in deinem Konto. Keine Serien, keine Punkte, keine Erinnerungen: Ihr sollt rausgehen, nicht aufs Handy schauen.</p></div></div></div>
     <div class="station ziel"><span class="halt"></span>
   <section class="ehrlich" id="vormerken">
-    <p><strong>Deine Stadt vormerken</strong> Nachbarn finden und Hundetreffen kommen später, zuerst in München: mit einem freiwilligen Konto und erst, wenn dort genug Nachbarn dabei sind.</p>
-    <p>Vormerken kannst du dich für München und für jede andere Stadt der App: Stadt aus der Liste wählen, Mail absenden, fertig. Damit sehen wir, wo Hundemenschen auf roodle warten; eine Zusage ist das nicht.</p>
+    <p><strong>Hunde aus allen Städten</strong> Im Browser siehst du nach der Anmeldung die Profile aus allen Städten, die beste Passung zuerst und mit der Stadt am Profil; wufft ihr euch beide an, ist es ein Match, und ihr könnt euch schreiben. In der App aus dem App Store gibt es das noch nicht.</p>
+    <p><strong>Deine Stadt vormerken</strong> Vormerken kannst du dich für jede Stadt der App: Stadt aus der Liste wählen, Mail absenden, fertig. Damit sehen wir, wo Hundemenschen auf roodle warten; eine Zusage ist das nicht.</p>
     <div class="vormerk">
       <label for="stadt">Deine Stadt</label>
       <select id="stadt"><option value="">Stadt wählen</option></select>
@@ -240,6 +240,38 @@
       var q = pfad.getPointAtLength(laenge * t); laeufer.style.left = q.x + "px"; laeufer.style.top = q.y + "px";
     }
     addEventListener("load", zeichnen); addEventListener("resize", zeichnen); addEventListener("scroll", laufen, { passive: true });
+  })();
+</script>
+<script id="zaehlen">
+  // Besucherzahlen (15.12.2026): gezählt wird nur eine Summe je Tag, ohne Cookie, ohne Speicher im Gerät, ohne Kennung.
+  // Gesendet werden Ereignis, Herkunft aus einer festen Liste, Geräteart und beim Vormerken die gewählte Stadt, nie die
+  // Adresse der Herkunftsseite. Nur auf roodle-app.de; „Do Not Track“ und „Global Privacy Control“ schalten das Zählen ab.
+  // Die Tabelle steht in backend/besuche.sql, die Erklärung in Abschnitt 5 der Datenschutzerklärung.
+  (function () {
+    if (!/^(www\.)?roodle-app\.de$/.test(location.hostname) || navigator.doNotTrack === "1" || navigator.globalPrivacyControl === true) return;
+    var ZIEL = "https://fucnpsvaltiwexdgilik.supabase.co/rest/v1/rpc/besuch_zaehlen", SCHLUESSEL = "sb_publishable_4ZJygcfYlxdRnQW7HVl7Hw_SVKXhcrN";
+    var QUELLEN = [["google", /(^|\.)google\./], ["suche", /(^|\.)(bing|duckduckgo|ecosia|yahoo|startpage|qwant)\./], ["instagram", /(^|\.)instagram\.com$/],
+      ["facebook", /(^|\.)(facebook\.com|fb\.me)$/], ["tiktok", /(^|\.)tiktok\.com$/], ["whatsapp", /(^|\.)(whatsapp\.com|wa\.me)$/], ["reddit", /(^|\.)(reddit\.com|redd\.it)$/]];
+    var vonAussen = "", von = new URLSearchParams(location.search).get("von");
+    try { if (document.referrer) vonAussen = new URL(document.referrer).hostname; } catch (e) {}
+    var herkunft = vonAussen ? "andere" : "direkt";
+    QUELLEN.forEach(function (q) { if (q[1].test(vonAussen) || von === q[0]) herkunft = q[0]; });
+    var finger = matchMedia("(pointer: coarse)").matches, geraet = !finger ? "computer" : (Math.min(screen.width, screen.height) >= 700 ? "tablet" : "handy");
+    function zaehlen(ereignis, stadt) {
+      try {
+        fetch(ZIEL, { method: "POST", keepalive: true, credentials: "omit", referrerPolicy: "origin", headers: { apikey: SCHLUESSEL, "Content-Type": "application/json" },
+          body: JSON.stringify({ ereignis: ereignis, herkunft: herkunft, geraet: geraet, stadt: stadt || "" }) }).catch(function () {});
+      } catch (e) {}
+    }
+    // Wer von einer Unterseite zurückkommt, ist kein neuer Aufruf.
+    if (vonAussen !== location.hostname) zaehlen("aufruf");
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a) return;
+      if (a.id === "vormerk-knopf") zaehlen("vormerken", document.getElementById("stadt").value);
+      else if (a.classList.contains("haupt")) zaehlen("web");
+      else if (a.dataset.link === "instagram" || a.dataset.link === "appstore") zaehlen(a.dataset.link);
+    });
   })();
 </script>
 </body>
