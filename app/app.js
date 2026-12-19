@@ -195,6 +195,52 @@ const START_PROFIL_KNOPF = true;
 const START_FOLGT_KONTOLOS = "Zuerst wählst du deine Stadt, dann siehst du die Runden dort, ganz ohne Konto.";
 const START_PROFIL_ANLEGEN = "Hundeprofil anlegen";
 const START_PROFIL_ANSEHEN = "Hundeprofil ansehen";
+// Fußbereich luftiger (Tester, 16.12.2026: „Fußbereich unter dem Knopf entzerren“, Bild 01-handy-start.png): Unter dem Knopf stapelten sich
+// Zusage, „Hundeprofil anlegen“ und der Satz „Ein Hundeprofil ist freiwillig.“ bis an den unteren Rand, und das Schloss hing nur an der ersten
+// Zeile der mittigen Zusage. An heißt: „freiwillig“ steht im Link selbst, die eigene Zeile darunter entfällt; der untere Rand der Spalte wird
+// größer (style.css, Block „Knopf in Daumenreichweite“ und „Großes Handy“), und Schloss und Zusage stehen als eine Einheit, das Schloss mittig
+// zur Höhe des ganzen Textes (zusageEinheit). Aus heißt: Link, Zeile und Schloss wie am 13.12.2026.
+const START_PROFIL_FREIWILLIG = true;
+const START_PROFIL_ANLEGEN_FREIWILLIG = "Hundeprofil anlegen (freiwillig)";
+// Nutzen des Hundeprofils (Tester, 16.12.2026: „Nutzen des Hundeprofils erklären“, Bild 01-handy-start.png): Unter „Hundeprofil anlegen
+// (freiwillig)“ stand kein Grund, eines anzulegen. Jetzt steht in der Schaltfläche eine zweite, ruhige Zeile mit dem Nutzen, den 1.0 schon
+// einlöst: Die Empfehlung des Tages (gassiTagesRunde) liest die Energie des Hundes. Passende Hunde oder Spieltreffs nennt der Satz nicht, die
+// gibt es ohne Nachbarn nicht; die Schaltfläche steht ohnehin nur ohne Nachbarn. Leer ("") heißt: Schaltfläche wie vorher.
+const START_PROFIL_NUTZEN = "Dann passt die Empfehlung zur Energie.";
+// Schloss und Zusage als eine Einheit (START_PROFIL_FREIWILLIG): Der Text kommt in ein eigenes Element neben dem Schloss; style.css stellt
+// Schloss, Text und rechts einen gleich breiten Leerraum in eine Zeile, damit der Text mittig unter dem Knopf bleibt und das Schloss mittig
+// zur Höhe des ganzen Textes steht. Ein umbrochener Text ist in CSS so breit wie der verfügbare Platz, nicht wie seine längste Zeile; dann
+// stünde das Schloss weit vor dem Text. Darum setzt diese Funktion die Breite des Textes auf seine längste Zeile, neu bei anderer Breite,
+// nach dem Übersetzen und nach dem Laden der Schrift. Der Wortlaut bleibt ein Textknoten, sprache.js übersetzt ihn wie vorher.
+function zusageEinheit(h) {
+  const knoten = [...h.childNodes].filter((n) => n.nodeType === 3);
+  if (!knoten.some((n) => n.textContent.trim())) return;
+  const s = document.createElement("span");
+  s.className = "zusage-text";
+  s.setAttribute("data-zusage-text", "");
+  knoten.forEach((n) => s.appendChild(n));
+  h.appendChild(s);
+  const eng = () => {
+    if (!s.isConnected) return;
+    s.style.width = "";
+    const r = document.createRange();
+    r.selectNodeContents(s);
+    const b = [...r.getClientRects()].filter((x) => x.width > 0);
+    if (!b.length) return;
+    const w = Math.max(...b.map((x) => x.right)) - Math.min(...b.map((x) => x.left));
+    s.style.width = Math.ceil(w + 1) + "px";
+  };
+  eng();
+  // Neu gerechnet wird nur bei anderer Breite der Zeile oder anderer Schriftgröße (System-Textgröße), nie wegen der eigenen Änderung.
+  const stand = () => `${Math.round(h.getBoundingClientRect().width * 2)}|${getComputedStyle(h).fontSize}`;
+  let zuletzt = stand();
+  if (window.ResizeObserver) new ResizeObserver(() => {
+    const neu = stand();
+    if (neu !== zuletzt) { zuletzt = neu; eng(); }
+  }).observe(h);
+  if (window.MutationObserver) new MutationObserver(eng).observe(s, { childList: true, characterData: true, subtree: true });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(eng, () => {});
+}
 const startFolgt = () => (START_PROFIL_KNOPF && !kontoAngemeldet() ? START_FOLGT_KONTOLOS : START_FOLGT_ALT);
 // Zeichen der Schritte (Tester, 30.11.2026: „Schritt-Symbole passen nicht zum Text“, die Pfote bei „Starte die Runde“ wirkte zufällig, der
 // Hund von vorn las sich wie ein Affe): An heißt: Schritt 2 trägt einen Weg mit Start- und Zielpunkt, Schritt 3 einen Hundekopf mit
@@ -2875,8 +2921,17 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     // Profilhinweis (START_SCHRITTE_STADT): der Satz, der bis 07.12.2026 Schritt 3 war, steht unter „Hundeprofil anlegen“ (nicht bei
     // „ansehen“, dann ist der Hund schon da). Dieselbe Regel wie zuvor im Schritt: „bleibt auf deinem Gerät“ nur, wo die Zusage es nicht
     // schon sagt und niemand angemeldet ist.
-    const profilHinweis = profilKnopf && !hatHund && START_SCHRITTE_STADT && START_SCHRITTE_KLAR
+    const profilSatz = profilKnopf && !hatHund && START_SCHRITTE_STADT && START_SCHRITTE_KLAR
       ? (kontoAngemeldet() || (ZUSAGE_RUHIG && !GEGENUEBER && SCHLANK) ? START_SCHRITT_PROFIL_KONTO : START_SCHRITT_PROFIL) : "";
+    // Seit 16.12.2026 (START_PROFIL_FREIWILLIG): „freiwillig“ steht im Link, die Zeile darunter entfällt.
+    const profilImLink = START_PROFIL_FREIWILLIG && !!profilSatz;
+    const profilHinweis = profilImLink ? "" : profilSatz;
+    // Nutzen (START_PROFIL_NUTZEN): nur beim Anlegen, als zweite Zeile in der Schaltfläche, die Beschriftung steht dann in eigenem span.
+    const profilNutzen = profilImLink && START_PROFIL_NUTZEN ? START_PROFIL_NUTZEN : "";
+    const profilBeschriftung = hatHund ? START_PROFIL_ANSEHEN : profilImLink ? START_PROFIL_ANLEGEN_FREIWILLIG : START_PROFIL_ANLEGEN;
+    const profilInhalt = profilNutzen && !hatHund
+      ? `<span data-start-profil-text>${profilBeschriftung}</span><span class="ob-start-profil-nutzen" data-start-profil-nutzen>${profilNutzen}</span>`
+      : profilBeschriftung;
     m.innerHTML = "";
     // Die Maße stehen als Klassen in style.css (Abschnitt „Startbild“), damit sie ab 768 px Breite wachsen können
     // (Tester, 01.11.2026: am Rechner stand eine schmale Spalte mit 12-px-Schrift und halbleerer Fläche darunter).
@@ -2917,7 +2972,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
         : `<p class="klein ob-start-ausblick" data-start-ausblick>${START_AUSBLICK_SATZ}</p>`) : ""}
       <button class="btn btn-sun btn-breit ob-start-los" id="los"${folgt ? ' aria-describedby="start-folgt"' : ""}>${losText}</button>
       ${folgt ? `<p class="klein ob-start-folgt" id="start-folgt" data-start-folgt>${startFolgt()}</p>` : ""}
-      ${profilKnopf ? `<button type="button" class="ob-start-profil" id="start-profil" data-start-profil="${hatHund ? "ansehen" : "anlegen"}"${profilHinweis ? ' aria-describedby="start-profil-hinweis"' : ""}>${hatHund ? START_PROFIL_ANSEHEN : START_PROFIL_ANLEGEN}</button>` : ""}
+      ${profilKnopf ? `<button type="button" class="ob-start-profil" id="start-profil" data-start-profil="${hatHund ? "ansehen" : "anlegen"}"${profilHinweis ? ' aria-describedby="start-profil-hinweis"' : ""}>${profilInhalt}</button>` : ""}
       ${profilHinweis ? `<p class="klein ob-start-folgt ob-start-profil-hinweis" id="start-profil-hinweis" data-start-profil-hinweis>${profilHinweis}</p>` : ""}
       ${DOGWALKER && !S.profil ? `<p class="klein" style="margin:16px 0 6px">Du hast keinen Hund?</p>
       <button class="btn btn-ghost btn-breit" id="dw-start">Dogwalker, ohne Hund</button>` : ""}
@@ -2934,6 +2989,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     if (zusageKasten && $("#los")) {
       zusageKasten.setAttribute("data-start-zusage", "unten");
       $("#los").after(zusageKasten);
+      if (START_PROFIL_FREIWILLIG && zusageHinweis) zusageEinheit(zusageHinweis);
     }
     $("#los").onclick = () => (KURZSTART && !S.profil ? zeigeKurzstart() : zeigeOnboarding(1, entwurf));
     if ($("#dw-start")) $("#dw-start").onclick = () => zeigeDogwalkerAnmeldung();

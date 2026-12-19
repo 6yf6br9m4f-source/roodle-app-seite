@@ -114,6 +114,10 @@
     // Ablauf nach dem Knopf (Tester, 07.12.2026, START_PROFIL_KNOPF): ohne Anmeldung mit dem Satz zum Konto, dazu die Schaltfläche zum Profil
     "Zuerst wählst du deine Stadt, dann siehst du die Runden dort, ganz ohne Konto.": "First pick your city, then you’ll see its walks, no account needed.",
     "Hundeprofil ansehen": "View dog profile",
+    // Fußbereich luftiger (Tester, 16.12.2026, START_PROFIL_FREIWILLIG): „freiwillig“ steht im Link statt in einer eigenen Zeile
+    "Hundeprofil anlegen (freiwillig)": "Create dog profile (optional)",
+    // Nutzen des Hundeprofils (Tester, 16.12.2026, START_PROFIL_NUTZEN): zweite Zeile in der Schaltfläche
+    "Dann passt die Empfehlung zur Energie.": "Then the pick fits your dog’s energy.",
     // Ausblick unter den Schritten (Tester, 02.12.2026, START_AUSBLICK): ohne Datum, nur mit der Bedingung
     "Passende Hunde und Spieltreffs kommen dazu, sobald Nachbarn in deiner Stadt dabei sind.": "Matching dogs and playdates join in once neighbors in your city are on board.",
     // Ausblick einladend (Tester, 07.12.2026, START_AUSBLICK_EINLADEND): dieselbe Bedingung, beginnt mit den Nachbarn

@@ -302,7 +302,8 @@ body.auf-start header.kopf .marke{ visibility:hidden; }
    für das, was sie sagt. Jetzt 14 px (wächst mit der Systemschrift; eine Stufe unter dem Ausblick, damit die Rangfolge vom 04.12.2026
    bleibt; bis 600 px Höhe weiter 13 px, im Rahmen 15 px) in einem dunklen Grau (#4A463E, auf Cream etwa 8,7:1, heller als --ink des Ausblicks). Darunter
    die ruhige Schaltfläche zum Hundeprofil (START_PROFIL_KNOPF in app.js): unterstrichener Text in --sun-strong, ohne Fläche und Rahmen,
-   44 px Tippfläche. „Willkommen …“ in qa-lauf.mjs misst beides (stadtHinweisMessen, profilKnopfMessen). */
+   44 px Tippfläche. Seit 17.12.2026 trägt sie einen Rand (Block „Hundeprofil als Umriss-Schaltfläche“ unter „Kompaktes Startbild“), die
+   Regel hier bleibt die Grundlage. „Willkommen …“ in qa-lauf.mjs misst beides (stadtHinweisMessen, profilKnopfMessen). */
 .klein.ob-start-folgt{ margin:8px auto 0; max-width:340px; text-align:center; line-height:1.3; font-size:max(14px, 0.875rem); color:#4A463E; }
 .ob-start-profil{ display:block; margin:2px auto 0; min-height:44px; padding:0 12px; background:none; border:0; box-shadow:none;
   color:var(--sun-strong); font:inherit; font-size:max(15px, 0.9375rem); font-weight:700; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
@@ -311,6 +312,12 @@ body.auf-start header.kopf .marke{ visibility:hidden; }
    Knopf (Größe, Farbe, Umbruch und alle Fenster wie oben), nur ohne Abstand nach oben, weil die Schaltfläche schon 44 px Tippfläche hat.
    Die höhere Gewichtung gewinnt gegen die margin-top-Regeln der kleineren Fenster weiter unten. */
 .klein.ob-start-folgt.ob-start-profil-hinweis{ margin-top:0; }
+/* Nutzen des Hundeprofils (Tester 16.12.2026, START_PROFIL_NUTZEN in app.js): zweite, ruhige Zeile in der Schaltfläche, ohne Unterstrich.
+   Der Unterstrich der Schaltfläche geht dann an die Beschriftung, weil er sonst auf die Blockzeile übergriffe. Beide Zeilen zusammen
+   (etwa 20 und 17 px) passen in die 44 px Tippfläche, die Schaltfläche wird nicht höher. */
+.ob-start-profil:has(.ob-start-profil-nutzen){ text-decoration:none; }
+.ob-start-profil [data-start-profil-text]{ text-decoration:underline; text-underline-offset:3px; }
+.ob-start-profil-nutzen{ display:block; margin-top:1px; font-size:max(13px, 0.8125rem); font-weight:500; line-height:1.3; color:#4A463E; }
 /* Ausblick (START_AUSBLICK, Tester 02.12.2026: „Versprechen und Schritte passen nicht“): Unter Schritt 3 der Fassung ohne Nachbarn eine Zeile,
    was mit Nachbarn dazukommt. Kein Schritt: keine Nummer, kein Zeichen (bis 02.12.2026 mittig in der Schrift der Unterzeile). Am Handy nimmt sie statt der Liste den übrigen Platz (Block „Startbild ohne Lücke in der Mitte“), steht also direkt unter Schritt 3;
    auf kleinen Handys werden Logo und Abstand etwas kleiner, damit Knopf und Zeile darunter ohne Scrollen im Bild bleiben.
@@ -396,7 +403,9 @@ h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
   .ob-start > .ob-start-ausblick{ flex-grow:1; }
   /* Mit der Schaltfläche zum Hundeprofil (07.12.2026, START_PROFIL_KNOPF) zahlt der untere Rand der Spalte einen Teil ihrer Höhe
      (6 statt 20 px), damit Knopf, Zeile und Schaltfläche gemeinsam in Daumenreichweite und im Bild bleiben. */
-  .ob-start:has(.ob-start-profil){ padding-bottom:6px; }
+  /* Seit 16.12.2026 (Tester „Fußbereich unter dem Knopf entzerren“, START_PROFIL_FREIWILLIG): Der Satz unter der Schaltfläche steht im Link,
+     die freie Zeile geht als Luft an den unteren Rand (16 px, auf großen Handys 30 px, Block „Großes Handy“). */
+  .ob-start:has(.ob-start-profil){ padding-bottom:16px; }
 }
 /* Großes Handy (ab 740 px hoch, etwa 390 × 844): Logo und Abstände wachsen mit der Höhe, damit der Block die Fläche füllt statt auseinanderzufallen.
    Das Logo höchstens 170 px breit und 18 Prozent der Höhe, die Abstände in svh mit Ober- und Untergrenze (vh davor für ältere Browser), jede
@@ -413,6 +422,8 @@ h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
   .ob-start:has(.ob-start-ausblick) .ob-start-logo{ max-height:15vh; max-height:15svh; }
   /* Wortmarke (10.12.2026): Das Zeichen gibt ihr 2 Prozent der Höhe ab (13 statt 15 Prozent mit Ausblick). */
   .ob-start:has(.ob-start-ausblick):has(.ob-start-marke) .ob-start-logo{ max-height:13vh; max-height:13svh; }
+  /* Fußbereich (16.12.2026): Knopf, Zusage und Schaltfläche rücken als Gruppe höher, unter der Schaltfläche bleibt Luft bis zum Rand. */
+  .ob-start:has(.ob-start-profil){ padding-bottom:30px; }
 }
 /* Sehr kleines Handy (bis 600 px hoch, etwa 320 × 568): Das Zeichen wird um ein Viertel kleiner als bis 700 px (10,5 statt 14 Prozent der
    Höhe), der Rand unter dem Block schmaler. Schrift und Knopf bleiben, wie sie sind; Logo, alle Schritte, Knopf und Zeile stehen ohne Scrollen
@@ -518,6 +529,21 @@ h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
 }
 @media (min-width: 768px) and (min-height: 560px) {
   .ob-start[data-kompakt] > .btn.ob-start-los{ margin-top:32px; }
+}
+/* Hundeprofil als Umriss-Schaltfläche (Tester 17.12.2026, „Hundeprofil-Link zu klein zum Tippen“, Bild 01-handy-start.png): Die
+   unterstrichene Textzeile sah nicht wie eine Schaltfläche aus und war schwer zu treffen. Jetzt so breit und rund wie der Hauptknopf, Rand
+   1,5 px in --sun-strong (auf Cream etwa 4,9:1), keine Fläche, halbfett statt fett und ohne Unterstrich, mindestens 44 px hoch; der grüne
+   Hauptknopf bleibt die einzige gefüllte Schaltfläche. Die Höhe mehr zahlt auf kleinen Handys das Zeichen oben (bis 700 px Höhe 11 statt 12,
+   bis 600 px 6 statt 8 Prozent der Höhe), nie Knopf, Zusage oder Schaltfläche. „Willkommen …“ in qa-lauf.mjs misst Rand, Fläche, Breite,
+   Gewicht und Höhe (profilKnopfBefunde, dazu Rand und 44 px in jedem Handyfenster). */
+.ob-start .ob-start-profil{ box-sizing:border-box; width:100%; max-width:100%; margin:8px auto 0; padding:4px 16px;
+  border:1.5px solid var(--sun-strong); border-radius:999px; background:transparent; font-weight:600; line-height:1.25; text-decoration:none; }
+.ob-start .ob-start-profil [data-start-profil-text]{ text-decoration:none; }
+@media (max-width: 767px) and (max-height: 700px) {
+  .ob-start[data-kompakt] .ob-start-logo{ max-height:11vh; max-height:11svh; }
+}
+@media (max-width: 767px) and (max-height: 600px) {
+  .ob-start[data-kompakt] .ob-start-logo{ max-height:6vh; max-height:6svh; }
 }
 
 /* Deck */
@@ -1047,6 +1073,15 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
 .ob-start-kasten[data-start-zusage="unten"] .banner-hinweis[data-zusage]{ padding-left:0; padding-right:0; text-align:center; text-wrap:balance; }
 .ob-start-kasten[data-start-zusage="unten"] .zusage-schloss{ position:static; display:inline-block; width:1.3em; height:1.3em;
   vertical-align:top; margin-right:.45em; }
+/* Schloss und Zusage als eine Einheit (Tester 16.12.2026, „Fußbereich unter dem Knopf entzerren“, Bild 01-handy-start.png; START_PROFIL_FREIWILLIG
+   in app.js): Das Schloss hing als Zeichen nur an der ersten Zeile der mittigen Zusage und wirkte verrutscht. Jetzt steht es neben dem ganzen
+   Text (.zusage-text, so breit wie seine längste Zeile, app.js zusageEinheit), senkrecht mittig zu dessen Höhe; rechts hält ein gleich breiter
+   Leerraum (::after) den Text mittig unter dem Knopf. Passt die Zusage in eine Zeile, steht das Schloss direkt davor. Schrift, Farbe und Wortlaut
+   bleiben. „Willkommen …“ in qa-lauf.mjs misst je Zeile die Mitte, das Schloss mittig zum Text und direkt davor (blockBefunde). */
+.ob-start-kasten[data-start-zusage="unten"] .banner-hinweis[data-zusage]:has(.zusage-text){ display:flex; justify-content:center; align-items:center; column-gap:.45em; }
+.ob-start-kasten[data-start-zusage="unten"] .banner-hinweis[data-zusage]:has(.zusage-text)::after{ content:""; flex:0 0 1.3em; }
+.ob-start-kasten[data-start-zusage="unten"] .banner-hinweis[data-zusage]:has(.zusage-text) .zusage-schloss{ flex:0 0 1.3em; margin:0; }
+.zusage-text{ flex:0 1 auto; min-width:0; }
 .hinweis{ background:var(--meadow-tint); border:1px solid var(--edge); border-radius:16px;
   padding:11px 13px; font-size:0.8125rem; margin:0 0 12px; }
 /* OBEN, nicht unten: unten lag das Band auf dem iPhone SE genau auf
