@@ -89,6 +89,10 @@ const WUFF_RUHIG_TEXT = "Wuffs findest du im Entdecken-Reiter. Sende eins, wenn 
 const wuffKachelRuhig = () => `<div class="wuff-kachel wuff-ruhig" role="status"><span class="wuff-text">${WUFF_RUHIG_TEXT}</span></div>`;
 // Der Konto-Weg (www/konto.js) liest die ruhige Fassung hier; null heißt: bisherige Kachel.
 window.WUFF_RUHIG = WUFF_KACHEL_RUHIG ? wuffKachelRuhig : null;
+// Die Wuff-Kachel bei den Matches ganz aus (Felix, Design-Durchgang 15.12.2026: „der Wuff-Kasten kommt raus“). Eine Zahl, wer einen
+// gewufft hat, lockt zum Weiterwischen; die Matches stehen für sich. Gilt für beide Wege, ohne und mit Konto (konto.js liest window.*).
+const WUFF_KACHEL_SICHTBAR = false;
+window.WUFF_KACHEL_SICHTBAR = WUFF_KACHEL_SICHTBAR;
 // Mitteilungen aufs Handy, nur zum Einschalten (Roadmap roodle, Entscheidung Felix und Laura). Aus, bis beide ihn umlegen. Vorbereitet sind
 // nur der Schalter, die Zustimmung (S.mitteilungen, nie vorbelegt) und der Text; versendet wird nichts, es gibt weder Schlüssel noch Apple-Anbindung.
 // Erlaubt sind genau zwei Anlässe: eine Antwort in einem eigenen Chat und eine Antwort auf einen eigenen Treff. Der Text sagt nur, dass etwas
@@ -354,6 +358,13 @@ const START_TAB = TABS_ALLE[0];
 const SUPPORT_KONTAKT = "hello@roodle-app.de";
 // Der eine Satz, der in jedem Fehlertext den Ausweg nennt (Rückweg-Vorgang 25.10.2026). konto.js ruft ihn auf.
 function kontaktSatz() { return SUPPORT_KONTAKT ? `Hilft das nicht, schreib an ${SUPPORT_KONTAKT}.` : ""; }
+// Die Mailadresse bricht nie am Bindestrich um (Design-Durchgang 15.12.2026: ohne Netz stand „hello@roodle-“ am Zeilenende).
+// Nimmt schon maskiertes HTML und legt die Adresse in eine Klammer, die nicht umbricht.
+function mailGanz(html) {
+  if (!SUPPORT_KONTAKT) return html;
+  const a = esc(SUPPORT_KONTAKT);
+  return String(html).split(a).join(`<span class="mail-ganz">${a}</span>`);
+}
 // Datenschutz-Seite (Pflichtlink, Guideline 5.1.1). Leer = die Über-Zeile sagt ehrlich, dass sie
 // zum Release kommt. scripts/release-check.mjs ist rot, solange eine der beiden Konstanten leer ist.
 const DATENSCHUTZ_URL = "https://roodle-app.de/datenschutz/";
@@ -2503,6 +2514,8 @@ function statusBand(text) {
   document.querySelectorAll(".status-band").forEach((x) => x.remove());
   const b = el(`<p class="status-band" role="status">${esc(text)}</p>`);
   bandSetzen(b);
+  // Ein Tipp nimmt das Band weg (Design-Durchgang 15.12.2026: „Dein Profil liegt jetzt im Konto.“ lag fünf Sekunden über Foto und Logo).
+  b.addEventListener("click", () => b.remove());
   if (bandTimer) clearTimeout(bandTimer);
   bandTimer = setTimeout(() => b.remove(), 5000);
 }
@@ -2594,6 +2607,9 @@ function fehlerZeigen(m, probleme) {
   if (!erstes) return;
   const ziel = $(erstes[0]); if (!ziel) return;
   const feld = ziel.closest(".feld"); if (feld) feld.classList.add("zeigt-fehler");
+  // Auch an einem Textfeld steht der Grund als roter Satz direkt darunter (Design-Durchgang 15.12.2026: leer abgeschickt sprang nur der
+  // Fokus ins erste Feld, ohne sichtbaren Satz). fehlerRaeumen nimmt ihn weg, sobald das Feld angefasst wird.
+  if (feld && ziel.matches("input,textarea") && ziel.type !== "file") feld.appendChild(el(`<p class="fehler feld-fehler" style="margin:7px 0 0">Hier fehlt noch ${esc(erstes[1])}.</p>`));
   // Das Datei-Feld ist unsichtbar (der Knopf ist sein Label): Fokus darauf zeigte nichts. Wie bei Chips den Grund daneben schreiben.
   if (ziel.matches("input,textarea") && ziel.type !== "file") { ziel.focus(); return; }
   // Chip-Gruppe: markieren, ansteuern UND den Grund direkt daneben schreiben - der
@@ -2795,6 +2811,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
   document.body.classList.remove("deck-fest");
   // auf-start: nur das Startbild bekommt ab 768 px Breite größere Schrift und eine breitere Spalte (style.css).
   document.body.classList.toggle("auf-start", schritt === 0);
+  document.body.classList.remove("reiter-titel");
   // Die Seitenueberschrift wird nur beim Tabwechsel gesetzt - im Onboarding gibt es
   // keinen, und beim Profil-Bearbeiten stand danach noch „Profil" da. Ergebnis: eine
   // LEERE h1 auf den ersten Bildschirmen (Zielnutzer-Funde 06.09.). Eine leere
@@ -2940,7 +2957,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
       <p class="disp ob-start-marke" data-start-marke aria-hidden="true">${MARKE}</p>
       <p class="claim ob-start-claim">Finde dein Rudel<span class="punkt">.</span></p>
       <p class="klein ob-start-unter">${GEGENUEBER ? "Die Community für glückliche Hunde und ihre Menschen. Reale Treffen, reale Runden: dein Rudel in deinem Viertel." : START_NUTZEN ? (START_UNTERZEILE_HEUTE_AN && !nachbarnHier() ? START_UNTERZEILE_HEUTE : START_UNTERZEILE) : START_EIN_SATZ ? "Gassirunden für dich und deinen Hund, passend zu eurer Zeit." : "Gassirunden für glückliche Hunde und ihre Menschen."}</p>
-      <div class="banner ob-start-kasten"${zusage ? (ZUSAGE_RUHIG ? ' data-zusage="ruhig"' : " data-zusage") : ""}>
+      <div class="banner ob-start-kasten"${zusage ? (ZUSAGE_RUHIG ? ' data-zusage="ruhig"' : " data-zusage") : !GEGENUEBER && START_KASTEN_NUTZEN && nachbarnHier() ? " data-start-ruhig" : ""}>
         ${GEGENUEBER
           ? `<b>Das ist echt:</b> Deine Gassirunden sind echt und sofort da. Die Profile zum Kennenlernen
         sind gekennzeichnete Beispiele${S.profil ? ` aus ${esc(stadtName())}` : ""}, echtes Matching mit
@@ -3349,7 +3366,7 @@ const rundenZahlText = (k) => { const n = (STAEDTE[k] && STAEDTE[k].runden) || 0
 function zeigeKurzstart() {
   const m = $("main");
   document.body.classList.remove("auf-start", "deck-fest");
-  { const t = $("#seitentitel"); if (t) t.textContent = "Deine Stadt"; }
+  document.body.classList.remove("reiter-titel"); { const t = $("#seitentitel"); if (t) t.textContent = "Deine Stadt"; }
   if (obListener) obListener.abort();
   obListener = new AbortController();
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -3363,7 +3380,8 @@ function zeigeKurzstart() {
       <input id="k-suche" placeholder="Stadt suchen oder unten tippen" autocomplete="off" autocapitalize="words" style="margin-bottom:7px">
       <div id="k-staedte"></div>
       <p class="klein" id="k-rest" style="margin:5px 0 0"></p></div>
-    <div class="feld"><label>Dein Viertel <span class="optional">(freiwillig, hilft bei der Runde des Tages)</span></label><div id="k-viertel"></div></div>
+    <details class="auf feld" data-k-viertel-auf><summary>Viertel wählen, freiwillig</summary>
+      <p>Hilft nur bei der Runde des Tages.</p><div id="k-viertel"></div></details>
     <div class="aktionen">
       <button class="btn btn-ghost" id="k-zurueck">Zurück</button>
       <button class="btn btn-sun" id="k-los">Runden zeigen</button>
@@ -3484,11 +3502,9 @@ function zeigeDeck() {
   // „noch X von 25" - die nackte Zahl las sich am frischen Tag wie aufgebraucht
   // („25 von 25 heute"), und das Gruß-Overlay sagte es schon immer richtig.
   // An der Grenze steht im Kopf nichts (Vorgang 2026-12-02-1410, Roadmap „Tageslimit ruhig beantworten“): dort gilt nur der eine Satz.
-  const amEnde = stand.rest <= 0;
-  $("#kopfrechts").textContent = amEnde ? "" : `noch ${stand.rest} Wischer`;
-  $("#kopfrechts").title = amEnde ? "" : `${stand.rest} von ${stand.limit} Wischern heute übrig`;
-  // plus ohne Tagesgrenze: keine Grenze heißt keine Restzahl im Kopf (gezählt wird weiter, gezeigt nicht).
-  if (!Number.isFinite(stand.rest)) $("#kopfrechts").textContent = $("#kopfrechts").title = "";
+  // Keine Restzahl im Kopf (Felix, Design-Durchgang 15.12.2026: „Noch 25 Wischer“ raus). Die Grenze gilt weiter und zählt im
+  // Gerätespeicher; sichtbar wird sie erst am Tagesende als der eine ruhige Satz.
+  $("#kopfrechts").title = ""; $("#kopfrechts").textContent = "";   // ohne Restzahl im Kopf
   m.innerHTML = "";
   // Fest nur, solange eine Karte da ist (siehe style.css, body.deck-fest). Die
   // Leer- und Fehlerzustände unten sind normale Seiten. Ein liegengebliebenes
@@ -3511,7 +3527,7 @@ function zeigeDeck() {
       <p class="gross">Da klemmt etwas.</p>
       <p>Die Beispiel-Profile konnten nicht geladen werden. Bist du gerade offline?
       Dein Profil ist gespeichert, es geht nichts verloren.</p>
-      <p class="klein" data-kontakt>${esc(kontaktSatz())}</p>
+      <p class="klein" data-kontakt>${mailGanz(esc(kontaktSatz()))}</p>
       <button class="btn btn-sun" style="width:100%" id="deck-neu">Nochmal versuchen</button></div>`));
     $("#deck-neu").onclick = () => location.reload();
     return;
@@ -3997,24 +4013,32 @@ function matchFaktenHtml(k) {
   return zeilen ? `<dl class="match-fakten">${zeilen}</dl>` : "";
 }
 // Alles Weitere steht zugeklappt unter „Mehr zu <Name>“: Rasse, Alter, Viertel, der Satz zum Fenster und „Warum ihr passt“.
-function matchMehrHtml(k, satz) {
+function matchMehrHtml(k, satz, fakten = "") {
   const a = Number(k.alter);
   const alter = !Number.isFinite(a) || k.alter == null || k.alter === "" ? "" : a >= 2 ? `${Math.floor(a)} Jahre` : a >= 1 ? "1 Jahr" : "unter einem Jahr";
   const zeile = [k.rasse, alter, k.viertel].filter(Boolean).map((x) => esc(x)).join(" · ");
   return `<details class="match-mehr" data-match-mehr><summary>Mehr zu ${esc(k.hund)}</summary>
     ${zeile ? `<p class="klein" style="margin:6px 0 0">${zeile}</p>` : ""}
+    ${fakten}
     ${satz ? `<p class="klein" style="margin:6px 0 0">${satz}</p>` : ""}
     ${passtKastenHtml(k)}</details>`;
 }
 // Das ganze Fenster für beide Wege (Beispiel-Runde in app.js, Konto in konto.js). Beide Sätze sind schon maskiert:
 // „sichtbar“ steht im Kopf (das „Beispiel“ der Beispiel-Runde darf nie zugeklappt sein), „mehr“ unter „Mehr zu …“.
+// Design-Durchgang 15.12.2026 (Felix' Ja zu allen sechs Paketen): Der Match-Moment ist kein Formular mehr. Oben stehen beide Hundefotos
+// groß, darunter der Satz und genau eine Zeile „Warum ihr passt“ (der erste Grund, matchWarumHtml); die vier Angaben (Größe, Energie,
+// Spielweise, Verträglichkeit) liegen jetzt mit Rasse, Alter und Viertel zugeklappt unter „Mehr zu …“. Der Sicherheitshinweis bleibt sichtbar.
+function matchWarumHtml(k) {
+  const g = passtGruende(k)[0];
+  return g ? `<p class="match-warum" data-match-warum><span class="caps">Warum ihr passt</span> ${esc(g)}</p>` : "";
+}
 function matchFensterHtml(k, { sichtbar = "", mehr = "" } = {}) {
   return `<div class="ovl mitte"><div class="sheet match" role="dialog" aria-modal="true" aria-label="Neues Match" style="text-align:center">
     ${matchKopfHtml(k)}
     ${sichtbar ? `<p class="klein" style="margin:4px 0 0">${sichtbar}</p>` : ""}
-    ${matchFaktenHtml(k)}
+    ${matchWarumHtml(k)}
     ${passtHinweiseHtml(k)}
-    ${matchMehrHtml(k, mehr)}
+    ${matchMehrHtml(k, mehr, matchFaktenHtml(k))}
     <div class="aktionen">
       <button class="btn btn-sun" id="m-chat">Nachricht schreiben</button>
       <button class="btn btn-ghost" id="m-weiter">Später</button>
@@ -6322,7 +6346,7 @@ function zeigeMatches() {
   if (verwaist.length) { verwaist.forEach((id) => delete S.matches[id]); sichern(); ids = matchIdsSortiert(); }
   if (!ids.length) {
     const anderswo = anderswoGespeichert();
-    m.innerHTML = wuffZaehlerKachel() + `<div class="card deck-leer"><p class="gross">Noch kein Doppel-Wuff.</p>
+    m.innerHTML = (WUFF_KACHEL_SICHTBAR ? wuffZaehlerKachel() : "") + `<div class="card deck-leer"><p class="gross">Noch kein Doppel-Wuff.</p>
       <p>Wisch unter <b>Entdecken</b>: wenn es beidseitig funkt, landet euer Match hier.</p>
       ${anderswo.length ? `<p class="klein" style="margin-top:10px">In ${esc(aufzaehlung(anderswo.map((x) => x.stadt), "und"))} ${anderswo.reduce((a, b) => a + b.n, 0) === 1 ? "liegt ein Match" : "liegen " + anderswo.reduce((a, b) => a + b.n, 0) + " Matches"}. Sie sind wieder da, wenn du die Stadt zurückwechselst.</p>` : ""}</div>`;
     const knopf = el(`<button class="btn btn-sun" style="width:100%;margin-top:12px">Zum Entdecken</button>`);
@@ -6330,7 +6354,7 @@ function zeigeMatches() {
     knopf.onclick = () => wechsle("entdecken");
     return;
   }
-  m.innerHTML = wuffZaehlerKachel() + `<p class="caps" style="margin-bottom:8px">Doppel-Wuff · ${ids.length}</p>`;
+  m.innerHTML = (WUFF_KACHEL_SICHTBAR ? wuffZaehlerKachel() : "") + `<p class="caps" style="margin-bottom:8px">Doppel-Wuff · ${ids.length}</p>`;
   ids.forEach((id) => {
     const k = HUNDE.find((h) => h.id === id); if (!k) return;
     const mt = S.matches[id];
@@ -6931,7 +6955,7 @@ function leererReiter(art) {
   const appMatches = kontoMatches && !browserKonto;
   const zumProfil = kontoMatches && !appMatches && !(window.ROODLE_KONTO.vormerkung && window.ROODLE_KONTO.vormerkung.aktiv()) && !!document.querySelector('nav.leiste .n[data-tab="profil"]');
   const k = el(`<div class="card deck-leer" data-leer="${art}"${kontoMatches ? ` style="text-align:left"` : ""}>
-    ${ERKLAER_ZEILEN[art] ? `<p class="klein" data-erklaer="${art}" style="margin:0 0 8px;font-size:.875rem;color:var(--text,#2F2F2F)">${ERKLAER_ZEILEN[art]}</p>` : ""}
+    <div class="leer-symbol" aria-hidden="true">${PFOTE_SVG}</div>
     <p class="gross">${kopf}</p>
     <p>${was}</p>
     <p>${window.ROODLE_KONTO && ["entdecken", "matches", "chats"].includes(art)
@@ -6951,6 +6975,10 @@ function leererReiter(art) {
     ${imKonto ? `<div data-vormerk-konto></div>` : `<a class="btn ${zumProfil || appMatches ? "btn-ghost" : "btn-sun"}" href="${esc(VORMERK_URL)}" target="_blank" rel="noopener" data-vormerken
       style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;margin-top:12px;text-decoration:none;box-sizing:border-box${appMatches ? ";font-size:.8125rem;padding:8px 12px;min-height:0;opacity:.85" : ""}">Für meine Stadt vormerken${browserKonto && ["entdecken", "matches", "chats"].includes(art) ? "" : `<small style="font-weight:400;font-size:.75rem;margin-top:2px">Öffnet ${MARKE}-app.de im Browser</small>`}</a>
     ${browserKonto && ["entdecken", "matches", "chats"].includes(art) ? "" : `<p class="klein" style="margin-top:8px">Die App selbst sendet nichts.</p>`}`}</div>`);
+  // Design-Durchgang 15.12.2026 (Regel „Leere Zustände“): Symbol, Satz, Knopf; die Erklärung des Bereichs steht nicht mehr vor dem
+  // Titel, sondern zugeklappt unter „Wie funktioniert das?“ am Ende der Karte. Der Wortlaut ist derselbe (data-erklaer bleibt).
+  if (ERKLAER_ZEILEN[art]) k.insertAdjacentHTML("beforeend", `<details class="wie-geht" data-wie-geht><summary>Wie funktioniert das?</summary>
+    <p class="klein" data-erklaer="${art}" style="margin:6px 0 0">${ERKLAER_ZEILEN[art]}</p></details>`);
   if (imKonto) window.ROODLE_KONTO.vormerkung.einsetzen(k.querySelector("[data-vormerk-konto]"), S.stadt);
   const pk = k.querySelector("[data-zum-profil]");
   if (pk) pk.onclick = () => wechsle("profil");
@@ -7329,7 +7357,7 @@ function dogwalkerSektion() {
 function zeigeDogwalkerAnmeldung(entwurf = {}) {
   const m = $("main");
   document.body.classList.remove("deck-fest", "auf-start");
-  const t = $("#seitentitel"); if (t) t.textContent = "Dogwalker anmelden";
+  document.body.classList.remove("reiter-titel"); const t = $("#seitentitel"); if (t) t.textContent = "Dogwalker anmelden";
   if (obListener) obListener.abort();
   obListener = new AbortController();
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -8003,9 +8031,30 @@ function setzeCReiter(r) {
 function reiterKlebtNachziehen() {
   const l = document.querySelector(".reiter[data-fest]"); if (!l) return;
   const oben = parseFloat(getComputedStyle(l).top) || 0;
-  l.toggleAttribute("data-klebt", window.scrollY > 0 && l.getBoundingClientRect().top <= oben + 0.5);
+  l.toggleAttribute("data-klebt", rahmenScrollY() > 0 && l.getBoundingClientRect().top <= oben + 0.5);
 }
-window.addEventListener("scroll", reiterKlebtNachziehen, { passive: true });
+window.addEventListener("scroll", reiterKlebtNachziehen, { passive: true, capture: true });
+// Handyrahmen am breiten Bildschirm (style.css, Felix 15.12.2026): Dort scrollt .app statt des Fensters. Jedes window.scrollTo
+// geht darum im Rahmen auch an .app; am Handy ist .app kein Scrollbereich und der Aufruf wirkt wie bisher nur am Fenster.
+const RAHMEN_MQ = typeof matchMedia === "function" ? matchMedia("(min-width: 768px) and (min-height: 560px)") : null;
+function rahmenApp() { return RAHMEN_MQ && RAHMEN_MQ.matches ? document.querySelector(".app") : null; }
+function rahmenScrollY() { const a = rahmenApp(); return a ? a.scrollTop : window.scrollY; }
+(function rahmenScroll() {
+  if (typeof window.scrollTo !== "function" || window.scrollTo.rahmen) return;
+  const fenster = window.scrollTo.bind(window);
+  // „Ganz nach unten“ (Ziel ab der Fensterhöhe des Dokuments, etwa scrollTo(0, scrollHeight)) heißt im Rahmen: ans Ende von .app.
+  const nachUnten = (y) => typeof y === "number" && y > 0 && y >= document.documentElement.scrollHeight - innerHeight;
+  const neu = function (...a) {
+    const app = rahmenApp();
+    if (app) {
+      const y = a[0] && typeof a[0] === "object" ? a[0].top : a[1];
+      if (nachUnten(y)) { if (a[0] && typeof a[0] === "object") app.scrollTo({ ...a[0], top: app.scrollHeight }); else app.scrollTo(a[0] || 0, app.scrollHeight); }
+      else app.scrollTo(...a);
+    }
+    return fenster(...a);
+  };
+  neu.rahmen = true; window.scrollTo = neu;
+})();
 function karteMessen(nachgeholt) {
   const svg = document.getElementById("gassi-svg");
   if (!svg || !svg.getClientRects().length || svg.dataset.vermessen === "1") return;
@@ -8220,9 +8269,12 @@ function zeigeProfil() {
       if (!fehlt.length) return "";
       // Ein ruhiger Satz ohne Pflichtton; der Knopf steht darunter in eigener Zeile.
       const teile = fehlt.map((f) => f.replace(/^ein Satz /, "einen Satz "));
-      const aufzaehlung = teile.length > 1 ? teile.slice(0, -1).join(", ") + " und " + teile[teile.length - 1] : teile[0];
+      // Jeder Teil steht in einem eigenen Textknoten, damit sprache.js ihn einzeln übersetzt (Design-Durchgang 15.12.2026: der Satz
+      // blieb auf Englisch deutsch, weil die Aufzählung als Ganzes kein Eintrag im Wörterbuch ist). Gelesen bleibt er wortgleich.
+      const stueck = teile.map((t) => `<span>${esc(t)}</span>`);
+      const aufzaehlung = stueck.length > 1 ? stueck.slice(0, -1).join(", ") + " und " + stueck[stueck.length - 1] : stueck[0];
       return `<div id="profil-luecken" style="margin:11px 0 0;border-top:1px solid var(--edge);padding-top:9px">
-        <p class="klein" style="margin:0">Du kannst noch ${esc(aufzaehlung)} ergänzen.</p>
+        <p class="klein" style="margin:0">Du kannst noch ergänzen: ${aufzaehlung}.</p>
         <p style="margin:8px 0 0"><button type="button" class="chip" id="luecken-fuellen" style="white-space:nowrap">Profil vervollständigen</button></p></div>`;
     })()}</div></section>`));
   }
@@ -8497,6 +8549,9 @@ function wechsle(tab, chatId) {
     community: GEGENUEBER || reiterLeerAn() ? "Community" : "Runden", profil: "Profil" }[tab] || MARKE;
   const titel = $("#seitentitel");
   if (titel) titel.textContent = tabName;
+  // Großer Seitentitel je Reiter (Design-Durchgang Paket 2, Felix 15.12.2026): dieselbe h1 wird im App-Alltag sichtbar; im Onboarding
+  // und auf Unterseiten (Dogwalker, Deine Stadt) bleibt sie nur für den Screenreader. Die Klasse hängt an body, main wird neu gesetzt.
+  document.body.classList.add("reiter-titel");
   // Reiterwechsel ansagen (Zugänglichkeit Nr. 23): Der Bildschirm zeigt den neuen Reiter, die Vorlesehilfe hörte nichts.
   // Der erste Aufbau beim Start bleibt still, ebenso ein Neuzeichnen im selben Reiter.
   if (angesagterTab !== null && angesagterTab !== tab) melde(`${tabName}, Reiter gewählt`);

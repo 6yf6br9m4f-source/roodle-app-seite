@@ -119,6 +119,8 @@
     // Fehlerseite und Rest
     "Da klemmt etwas.": "Something is stuck.", "Die Beispiel-Profile konnten nicht geladen werden.": "The sample profiles could not be loaded.", "Neu laden": "Reload",
     "Hilft das nicht, schreib an hello@roodle-app.de.": "If that does not help, write to hello@roodle-app.de.",
+    // Seit mailGanz (Design-Durchgang 15.12.2026) steht die Adresse in eigener Klammer; der Satz davor ist ein eigener Textknoten.
+    "Hilft das nicht, schreib an": "If that does not help, write to",
     "Deine angefangene Änderung stand noch offen.": "Your unfinished change was still open.",
     // Abgelaufene Anmeldung im Konto
     "Deine Anmeldung ist abgelaufen.": "Your sign-in has expired.",
@@ -134,6 +136,9 @@
     "Bis dahin findest du die Runden.": "Until then, you'll find the walks.",
     // Community mit Konto in der Startstadt (Q1 Fund 4, 22.11.2026): Spontan und Treffs liegen nur auf dem Gerät, verabredet wird im Chat.
     "Community: Gassirunden findest du schon jetzt. Spontan und Treffs trägst du vorerst nur für dich auf diesem Gerät ein; verabreden kannst du dich mit deinen Matches im Chat.": "Community: you can find walks right now. For now, spontaneous walks and meetups are only noted for you on this device; you can arrange to meet your matches in the chat.",
+    "Wie funktioniert das?": "How does this work?",
+    "Matches: Hunde, die zueinander passen und bei denen beide Menschen zugestimmt haben. Startet in deiner Stadt, sobald genug Nachbarn dabei sind.": "Matches: dogs that suit each other, where both people have said yes. Starts in your city once enough neighbors have joined.",
+    "Chats: Gespräche mit deinen Matches. Starten in deiner Stadt, sobald es erste Matches gibt.": "Chats: conversations with your matches. They start in your city once there are first matches.",
     "Spontan: wer in deiner Nähe jetzt Zeit für eine Runde hat. Andere sehen das erst in einer späteren Version; bis dahin bleibt dein Eintrag auf diesem Gerät.": "Spontaneous: who nearby has time for a walk right now. Others only see this in a later version; until then your entry stays on this device.",
     "Treffs: verabredete Hundetreffen in deiner Stadt. Andere sehen sie erst in einer späteren Version; ein Treffen mit einem Match schlägst du im Chat vor.": "Meetups: arranged dog meetups in your city. Others only see them in a later version; you suggest a meetup with a match in the chat.",
     "Andere sehen das erst in einer späteren Version. Verabreden kannst du dich bis dahin mit deinen Matches im Chat.": "Others only see this in a later version. Until then you can arrange to meet your matches in the chat.",
@@ -310,6 +315,7 @@
     "Ein echter Mensch aus deiner Stadt.": "A real person from your city.",
     "Ein echter Mensch, der sich selbst angemeldet hat.": "A real person who signed up themselves.",
     "Melden und Blockieren stehen unter der Karte.": "Report and Block are below the card.",
+    "Melden und Blockieren stehen im Menü „…“ auf der Karte.": "Report and Block are in the “…” menu on the card.",
     // Wuff mit Gruß, Match
     "Wenn du magst, schick einen kurzen Gruß mit.": "If you like, send a short greeting along.",
     "Die andere Seite": "The other side",
@@ -439,6 +445,10 @@
     ["Gassi-Zeiten: {n0} von {n1}", "Walk times: {n0} of {n1}"],
     ["Mehr über {0}", "More about {0}"],
     ["Wuff an {0}", "Woof for {0}"],
+    // Satzanfänge im Gruß (Design-Durchgang 15.12.2026)
+    ["Spielt {0} gern {1}? {2} auch!", "Does {0} like {1}? So does {2}!"],
+    ["Gehst du auch oft in {0} spazieren?", "Do you often walk in {0} too?"],
+    ["Hallo! {0} würde {1} gern kennenlernen.", "Hi! {0} would love to meet {1}."],
     ["{0} sieht ihn erst, wenn ihr beide gewufft habt.", "{0} only sees it once you have both woofed."],
     ["{n0} von {n1}", "{n0} of {n1}"],
     ["Euer Wuff an {0} ist raus.", "Your woof for {0} is out."],

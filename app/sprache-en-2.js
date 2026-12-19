@@ -76,7 +76,7 @@
     "Dein Geburtsdatum": "Your date of birth",
     "Auf deiner Karte steht dein Alter, damit sich Gleichaltrige leichter finden, das Datum bleibt auf diesem Gerät.": "Your age is shown on your card so people your age find each other more easily; the date stays on this device.",
     "Kurz gesagt: Wer seid ihr?": "In short: who are you two?",
-    "Ein Foto von dir": "A photo of you", "(kannst du später nachreichen)": "(you can add it later)",
+    "Ein Foto von dir": "A photo of you", "ein Foto von dir": "a photo of you", "Du kannst noch ergänzen:": "You can still add:", "und": "and", "(kannst du später nachreichen)": "(you can add it later)",
     "Deine Stadt": "Your city", "Stadt suchen oder unten tippen": "Search for a city or tap below", "Stadt suchen": "Search for a city",
     "Dein Viertel": "Your neighborhood",
     "Wann gehst du meistens los?": "When do you usually head out?", "(so grob, das hilft beim Verabreden)": "(roughly, that helps with arranging meetups)",
@@ -116,7 +116,9 @@
     ["Deine Runden und deine Rückschau aus {0} bleiben gespeichert. Sie sind wieder da, wenn du zurückwechselst.", "Your walks and your recap from {0} stay saved. They are back when you switch back."],
     ["Deine Runden und deine Rückschau aus {0} bleiben gespeichert, sie sind wieder da, wenn du zurückwechselst.", "Your walks and your recap from {0} stay saved, they are back when you switch back."],
     ["Gassirunden in {n0} deutschen Städten.", "Dog walks in {n0} German cities."],
-    ["ein Foto von {0}", "a photo of {0}"], ["ein Satz über {0}", "a sentence about {0}"]
+    ["ein Foto von {0}", "a photo of {0}"], ["ein Satz über {0}", "a sentence about {0}"],
+    // Lücken im Profil, Teil für Teil (Design-Durchgang 15.12.2026, profil-luecken in app.js)
+    ["einen Satz über {0}", "a sentence about {0}"]
   ],
   regeln: []
 });

@@ -49,7 +49,7 @@
   // Eine ruhige Meldung für Laden, das nicht geklappt hat: Du-Ansprache, Textfarbe, keine Zahl, ein Knopf, der dieselbe Aufgabe noch einmal fährt.
   // `ruhigNochmal` hängt den Knopf an `wurzel`; ein zweiter Tipp während des Ladens zählt nicht (der Knopf ist dann aus).
   const kontakt = () => (typeof kontaktSatz === "function" ? kontaktSatz() : "");
-  const ruhig = (attr) => `<div class="ruhig" role="status" ${attr}><p>Gerade klappt die Verbindung nicht. Versuch es gleich noch einmal. <span data-kontakt>${esc(kontakt())}</span></p><button type="button" class="chip" data-nochmal style="min-height:44px;margin:6px 0 0">Nochmal versuchen</button></div>`;
+  const ruhig = (attr) => `<div class="ruhig" role="status" ${attr}><p>Gerade klappt die Verbindung nicht. Versuch es gleich noch einmal. <span data-kontakt>${typeof mailGanz === "function" ? mailGanz(esc(kontakt())) : esc(kontakt())}</span></p><button type="button" class="chip" data-nochmal style="min-height:44px;margin:6px 0 0">Nochmal versuchen</button></div>`;
   const ruhigNochmal = (wurzel, nochmal) => {
     const b = wurzel.querySelector("[data-nochmal]"); if (!b) return;
     b.onclick = () => { if (b.disabled) return; b.disabled = true; nochmal(); };
@@ -560,7 +560,7 @@
       ${plusAn ? "<div data-abo-platz></div>" : ""}
       <label class="klein" style="display:flex;gap:8px;align-items:flex-start;margin:0 0 10px"><input type="checkbox" id="ko-lokal" style="margin-top:3px"><span>Auch löschen, was auf diesem Gerät gespeichert ist (Profil, Rückschau, Runden). Ohne Haken bleibt es hier.</span></label>
       ${FEHLERZEILE}
-      <div class="aktionen"><button type="button" class="btn btn-sun" id="ko-zu">Behalten</button><button type="button" class="btn btn-ghost" id="ko-ja">Konto endgültig löschen</button></div>`);
+      <div class="aktionen"><button type="button" class="btn btn-sun" id="ko-zu">Behalten</button><button type="button" class="btn btn-ghost btn-gefahr" id="ko-ja">Konto endgültig löschen</button></div>`);
     o.querySelector("#ko-zu").onclick = () => o.remove();
     const P = window.ROODLE_PREMIUM;
     if (plusAn && P && typeof P.loeschHinweis === "function") {
@@ -722,7 +722,7 @@
     };
     const offlineZeile = (stand) => `<p class="klein" role="status" data-nb-offline style="margin:0 0 10px">Offline. Das ist der Stand von ${esc(uhr(stand))}. Neues kommt, sobald wieder Netz da ist.</p>`;
     const knopf = (id, t, art) => `<button type="button" class="btn ${art || "btn-sun"}" id="${id}" style="width:100%;margin-top:12px">${esc(t)}</button>`;
-    const karteLeer = (kopfText, text, extra) => el(`<div class="card deck-leer" data-nb-leer><p class="gross">${esc(kopfText)}</p>${text ? `<p>${esc(text)}</p>` : ""}${extra || ""}</div>`);
+    const karteLeer = (kopfText, text, extra) => el(`<div class="card deck-leer" data-nb-leer><p class="gross">${esc(kopfText)}</p>${text ? `<p>${typeof mailGanz === "function" ? mailGanz(esc(text)) : esc(text)}</p>` : ""}${extra || ""}</div>`);
     // Entdecken unter der Schwelle (Vorgang 2026-12-02-1512, Felix' Roadmap-Punkt „Entdecken ohne Profile ehrlich beantworten“): genau dieser
     // eine Satz und der Weg zu den Runden, kein Mensch, keine Zahl, kein Lockruf zum Wiederkommen, kein Kartenstapel. Gemessen in
     // scripts/schwelle-messen.mjs. Wortlaut seit Vorgang 2026-12-15-0923 (Roadmap roodle, „Nachbarn-Ansicht bei weniger als 50 Profilen
@@ -781,7 +781,7 @@
     function ablaufKarte() {
       if (gesperrt()) return sperrKarte();
       const k = karteLeer("Deine Anmeldung ist abgelaufen.", "Melde dich neu an, dann geht es hier weiter. Was du in einem Chat angefangen hast, bleibt auf diesem Gerät.",
-        (kontakt() ? `<p class="klein">${esc(kontakt())}</p>` : "") + knopf("nb-neu-anmelden", "Neu anmelden") + knopf("nb-ohne-konto", "Ohne Konto weiter", "btn-ghost"));
+        (kontakt() ? `<p class="klein">${typeof mailGanz === "function" ? mailGanz(esc(kontakt())) : esc(kontakt())}</p>` : "") + knopf("nb-neu-anmelden", "Neu anmelden") + knopf("nb-ohne-konto", "Ohne Konto weiter", "btn-ghost"));
       k.setAttribute("role", "status"); k.setAttribute("data-nb-abgelaufen", "");
       k.querySelector("#nb-neu-anmelden").onclick = () => anmeldenDialog();
       k.querySelector("#nb-ohne-konto").onclick = () => { api.ablaufVergessen(); ende(); neuzeichnen(); };
@@ -860,8 +860,7 @@
       if (ablaufZeigen(m)) return;
       const stand = wischStand();
       // An der Grenze steht im Kopf nichts, wie ohne Konto (zeigeDeck in app.js, Vorgang 2026-12-02-1410).
-      kopf(stand.rest <= 0 ? "" : `noch ${stand.rest} Wischer`);
-      if (!Number.isFinite(stand.rest)) kopf("");   // plus ohne Tagesgrenze: keine Grenze, keine Restzahl (Vorgang 2026-12-13-1729)
+      kopf("");   // keine Restzahl im Kopf (Felix, Design-Durchgang 15.12.2026); stand bleibt für die Grenze darunter
       if (stand.rest <= 0) {
         // Dieselbe ruhige Karte wie ohne Konto (tagesendeKarte in app.js): ein Satz, kein Knopf, keine Zahl.
         m.innerHTML = "";
@@ -941,6 +940,8 @@
         // für Übersprungene (Felix, 13.12.2026: „nichts wird wiederholt“). Gemessen in scripts/schwelle-messen.mjs, Zeile „Stapel-Ende“.
         const leer = karteLeer(STAPEL_ENDE_SATZ, "", "");
         leer.dataset.nbEnde = "";
+        // Ein ruhiges Symbol über dem Satz (Design-Durchgang 15.12.2026); kein Knopf, kein Text dazu, die Messung „Stapel-Ende“ bleibt gleich.
+        if (typeof PFOTE_SVG === "string") leer.insertAdjacentHTML("afterbegin", `<div class="leer-symbol" aria-hidden="true">${PFOTE_SVG}</div>`);
         m.appendChild(leer);
         return;
       }
@@ -951,13 +952,18 @@
           <button type="button" class="badge" data-nb-passung aria-label="${k.score} % Passung, woraus der Wert besteht">${k.score} % Passung</button>
           <div class="unten">${hin.length ? `<span class="karten-hinweis">${esc(hinweisKurz(hin[0]))}</span>` : ""}<h2 class="disp">${esc(paarName(k))}</h2>
             <p>${esc(k.rasse)}${k.rasse ? " · " : ""}${esc(L(GROESSEN, k.groesse))} · ${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))}</p>${warumZeile(k)}</div>
+          <button type="button" class="menue-auf karte-menue-auf" data-menue aria-haspopup="menu" aria-expanded="false" aria-controls="nb-karte-menue" aria-label="Mehr zu ${esc(k.hund)}">…</button>
+          <div class="chatmenue karte-menue" id="nb-karte-menue" role="menu" hidden>
+            <button type="button" role="menuitem" data-nb-melden>Melden</button>
+            <button type="button" role="menuitem" data-nb-blockieren data-karte>Blockieren</button>
+          </div>
           <button type="button" class="details-auf" data-nb-details aria-haspopup="dialog" aria-label="Mehr über ${esc(k.hund)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
         </div></article>`);
       stapel.appendChild(karte); m.appendChild(stapel);
       document.body.classList.add("deck-fest");
       m.appendChild(el(`<div class="aktionen"><button class="btn btn-ghost" id="a-nein">Weiterschnüffeln</button><button class="btn btn-sun" id="a-ja">Wuff!</button></div>`));
-      m.appendChild(el(`<div class="nb-sicher" style="display:flex;justify-content:center;gap:18px;flex:none;margin-top:6px">
-        <button type="button" class="chip" data-nb-melden>Melden</button><button type="button" class="chip" data-nb-blockieren>Blockieren</button></div>`));
+      // Melden und Blockieren wohnen im „…“-Menü oben links auf der Karte (Design-Durchgang Paket 3, Felix 15.12.2026), wie im Chat;
+      // unter der Karte bleiben nur „Weiterschnüffeln“ und „Wuff!“. Das Menü liegt in der Karte, Wischen fängt auf Knöpfen nicht an.
       fotoEinsetzen(karte);
       const erledigt = () => { if (karte.dataset.erledigt) return true; karte.dataset.erledigt = "1"; return false; };
       m.querySelector("#a-nein").onclick = () => { if (!erledigt()) weiter(k, karte); };
@@ -967,8 +973,20 @@
       const person = { id: k.id, name: k.halter ? `${k.halter} mit ${k.hund}` : k.hund };
       // Wer gemeldet oder blockiert ist, verschwindet aus diesem Stapel.
       const raus = () => { z.deck.liste = z.deck.liste.filter((x) => x.id !== k.id); deck(); };
-      m.querySelector("[data-nb-melden]").onclick = () => meldenDialog(person, raus);
-      m.querySelector("[data-nb-blockieren]").onclick = () => blockierenDialog(person, raus);
+      const menueKnopf = karte.querySelector("[data-menue]"), menue = karte.querySelector(".karte-menue");
+      const ausserhalb = (e) => { if (!menue.contains(e.target) && e.target !== menueKnopf) menueZu(); };
+      function menueZu(fokus) { menue.hidden = true; menueKnopf.setAttribute("aria-expanded", "false"); document.removeEventListener("click", ausserhalb, true); if (fokus) menueKnopf.focus(); }
+      menueKnopf.onclick = (e) => {
+        e.stopPropagation();
+        if (!menue.hidden) return menueZu(true);
+        menue.hidden = false; menueKnopf.setAttribute("aria-expanded", "true");
+        document.addEventListener("click", ausserhalb, true);
+        menue.querySelector("button").focus();
+      };
+      menue.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); menueZu(true); } });
+      menue.addEventListener("pointerdown", (e) => e.stopPropagation());
+      karte.querySelector("[data-nb-melden]").onclick = (e) => { e.stopPropagation(); menueZu(); meldenDialog(person, raus); };
+      karte.querySelector("[data-nb-blockieren]").onclick = (e) => { e.stopPropagation(); menueZu(); blockierenDialog(person, raus); };
       wischGeste(karte, (rechts) => { if (erledigt()) return; rechts ? wuff(k, karte) : weiter(k, karte); });
     }
     // Wischen wie in 1.0: rechts heißt Wuff. Die Knöpfe tun dasselbe; ein Tipp öffnet die Details.
@@ -1037,14 +1055,27 @@
       zaehlen(k.id); deck();
     }
     // Der Gruß beim Wuff (schema-010, freiwillig, höchstens 140 Zeichen). Das Blatt öffnet nur, wenn die Datenbank die Spalte kennt;
-    // sonst geht der Wuff wie bisher sofort hinaus. Es gibt keinen Zwang, keinen Vorschlagstext und keine Zahl in Rot: der Zähler
+    // sonst geht der Wuff wie bisher sofort hinaus. Es gibt keinen Zwang, kein vorausgefülltes Feld und keine Zahl in Rot: der Zähler
     // ist eine ruhige Zeile unter dem Feld, und das Feld nimmt nach 140 Zeichen einfach nichts mehr an.
     // Antwort: der Gruß (leer heißt ohne) oder null, wenn jemand abbricht (Knopf, Escape, Tipp daneben).
+    // Satzanfänge zum Antippen (Design-Durchgang 15.12.2026, Felix' Ja): bis zu drei Vorschläge aus dem Profil des anderen Hundes
+    // (Spielweise, Viertel, Kennenlernen). Ein Tipp legt den Satz ins Feld, ändern oder löschen geht wie immer; gesendet wird nur, was
+    // im Feld steht. Keine Pflicht, kein Vorausfüllen.
+    function grussAnfaenge(k) {
+      const eigen = (S.profil && S.profil.hund) || "";
+      const spiel = (k.spiel || []).find((x) => x && x !== "solo");
+      const satz = [];
+      if (spiel && eigen && typeof L === "function") satz.push(`Spielt ${k.hund} gern ${L(SPIEL, spiel)}? ${eigen} auch!`);
+      if (k.viertel) satz.push(`Gehst du auch oft in ${k.viertel} spazieren?`);
+      if (eigen) satz.push(`Hallo! ${eigen} würde ${k.hund} gern kennenlernen.`);
+      return satz.filter((t) => t.length <= B.GRUSS_MAX).slice(0, 3);
+    }
     function grussDialog(k) {
       return new Promise((fertig) => {
         const max = B.GRUSS_MAX;
         const o = blatt(`Wuff an ${k.hund}`, `
           <p class="klein" style="margin:0 0 8px">Wenn du magst, schick einen kurzen Gruß mit. ${esc(k.halter || "Die andere Seite")} sieht ihn erst, wenn ihr beide gewufft habt. Du kannst auch ohne Gruß wuffen.</p>
+          ${grussAnfaenge(k).length ? `<div class="gruss-anfaenge" data-gruss-anfaenge>${grussAnfaenge(k).map((t) => `<button type="button" class="chip">${esc(t)}</button>`).join("")}</div>` : ""}
           <label class="klein" for="wg-text" style="display:block;margin:0 0 3px">Gruß (freiwillig)</label>
           <textarea id="wg-text" maxlength="${max}" rows="3" style="width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge)"></textarea>
           <p class="klein" id="wg-zahl" style="margin:3px 0 0;text-align:right">0 von ${max}</p>
@@ -1054,6 +1085,10 @@
         o.remove = () => { zu(); if (offen) { offen = false; fertig(null); } };
         const feld = o.querySelector("#wg-text"), zahl = o.querySelector("#wg-zahl");
         feld.addEventListener("input", () => { zahl.textContent = `${feld.value.length} von ${max}`; });
+        // Der Satz kommt aus dem sichtbaren Text des Knopfs, also in der Sprache, die gerade dasteht.
+        o.querySelectorAll("[data-gruss-anfaenge] .chip").forEach((c) => { c.onclick = () => {
+          feld.value = c.textContent.trim().slice(0, max); feld.dispatchEvent(new Event("input")); feld.focus();
+        }; });
         o.querySelector("#wg-zu").onclick = () => o.remove();
         o.querySelector("#wg-senden").onclick = () => {
           if (!offen) return;
@@ -1109,7 +1144,7 @@
         ${k.spiel.length ? `<h3 style="margin-top:8px">Spielt gern</h3><div>${chips(k.spiel, SPIEL)}</div>` : ""}
         ${gruende.length ? `<div class="grund"><h3>Warum ihr passt</h3><ul style="margin:0;padding-left:16px">${gruende.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div>` : ""}
         ${passungTeileHtml(k)}
-        <p class="klein" style="margin-top:10px">Ein echter Mensch, der sich selbst angemeldet hat. Melden und Blockieren stehen unter der Karte.</p></div>
+        <p class="klein" style="margin-top:10px">Ein echter Mensch, der sich selbst angemeldet hat. Melden und Blockieren stehen im Menü „…“ auf der Karte.</p></div>
         <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Schließen</button></div>`);
       o.querySelector("#ko-zu").onclick = () => o.remove();
     }
@@ -1135,8 +1170,9 @@
       if (nr !== z.zeichnung) return;
       m.innerHTML = z.matchesStand ? offlineZeile(z.matchesStand) : "";
       // Die Zahl zählt alle, die euch gewufft haben, die Matches mit. Wer es ist, zeigt sie nicht (Felix, 16.10.2026).
-      if (!z.matchesStand && window.WUFF_RUHIG) m.insertAdjacentHTML("beforeend", window.WUFF_RUHIG());
-      else if (!z.matchesStand && z.wuffs > 0) m.insertAdjacentHTML("beforeend", `<div class="wuff-kachel" role="status"><span class="wuff-zahl">${z.wuffs}</span>
+      const kachel = window.WUFF_KACHEL_SICHTBAR !== false;   // Felix, 15.12.2026: der Wuff-Kasten kommt raus
+      if (kachel && !z.matchesStand && window.WUFF_RUHIG) m.insertAdjacentHTML("beforeend", window.WUFF_RUHIG());
+      else if (kachel && !z.matchesStand && z.wuffs > 0) m.insertAdjacentHTML("beforeend", `<div class="wuff-kachel" role="status"><span class="wuff-zahl">${z.wuffs}</span>
         <span class="wuff-text"><b>${z.wuffs === 1 ? "Ein Mensch hat" : "Menschen haben"} euch gewufft</b><br><span class="klein">Die Matches mitgezählt. Wer noch offen ist, zeigt sich beim Wischen.</span></span></div>`);
       if (!z.matches.length) {
         const k = karteLeer("Noch kein Doppel-Wuff.", "Wisch unter Entdecken. Wenn beide wuffen, landet euer Match hier.", knopf("nb-entdecken", "Zum Entdecken"));

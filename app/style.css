@@ -473,6 +473,18 @@ h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
     box-shadow:0 0 0 8px var(--ink), 0 28px 70px rgba(35,31,119,.28); }
   body.deck-fest .app{ height:calc(100vh - 48px); height:calc(100dvh - 48px); }
   nav.leiste{ border-radius:0 0 40px 40px; }
+  /* Ein Handy, auf dem man scrollt (Felix, 15.12.2026: „nicht ein unendlich langes handy, sondern einfach ein handy auf dem man scrollt“):
+     Der Rahmen ist so hoch wie das Fenster, gescrollt wird nur in ihm; die Leiste haftet unten im Rahmen. Damit die vielen
+     window.scrollTo in app.js und konto.js weiter wirken, reicht app.js sie im Rahmen an .app weiter (rahmenScroll). Das Fenster
+     selbst scrollt nicht mehr. Am Handy (unter 768 px) bleibt alles randlos wie bisher. */
+  body{ height:100vh; height:100dvh; overflow:hidden; }
+  .app{ height:calc(100vh - 48px); height:calc(100dvh - 48px); min-height:0; overflow-x:hidden; overflow-y:auto;
+    overscroll-behavior:contain; scrollbar-width:none; }
+  .app::-webkit-scrollbar{ display:none; }
+  /* Das Startbild hat keine Leiste und scrollt wie vorher mit dem Fenster: im flachen Fenster (1280 × 640) wächst der Rahmen mit, statt
+     die letzte Zeile an seine Unterkante zu drücken (Tester 03.12.2026, Prüfung „Willkommen“). */
+  body.auf-start{ height:auto; overflow:visible; }
+  body.auf-start .app{ height:auto; min-height:calc(100vh - 48px); min-height:calc(100dvh - 48px); overflow:visible; }
   /* Sprachwahl im Rahmen (Tester 07.12.2026, sechster Fund, Bild 02-gross-start.png): Die 20 px vom 01.12. standen, am Rechner wirkte die
      Pille trotzdem an die Kante des dunklen Gehäuses gedrückt. Im Rahmen ist Platz, darum hält sie rechts und oben 28 px zur Fläche .app
      (die erste Zahl liest „Bedienhilfen“ als festen Teil des oberen Rands). Am Handy bleiben 20 px, damit das Startbild nicht höher wird. */
@@ -578,7 +590,10 @@ body.deck-fest .aktionen{ flex:none; margin-top:10px; }
 /* Das Foto IST die Karte: es füllt alles, Name und Zeile liegen darauf. Bild und
    Ersatztext liegen absolut im Feld, damit die Höhe allein vom Flex kommt. */
 .foto{ position:relative; flex:1 1 0; min-height:90px; background:var(--fog); }
-.foto img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+.foto img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block;
+  /* Köpfe sitzen meist im oberen Drittel: der Ausschnitt liegt darum höher als die Mitte (Design-Durchgang 15.12.2026,
+     im Profil war der Kopf oben angeschnitten). */
+  object-position:50% 30%; }
 .foto .leer{ position:absolute; inset:0; display:grid; place-items:center; color:var(--ink2); font-size:0.8125rem; }
 .foto .oben{ position:absolute; left:10px; top:10px; }
 .foto .unten{ position:absolute; left:0; right:0; bottom:0; padding:34px 66px 14px 14px; color:#fff;
@@ -730,7 +745,12 @@ button.badge{ border:0; font-family:inherit; line-height:inherit; cursor:pointer
 /* Match-Fenster auf das Nötige (Laura, 14.11.2026): vier Angaben als ruhige Liste, der Rest hinter „Mehr zu …“.
    Bei Standard-Schrift passt es auf das kleinste iPhone ohne Scrollen; mit großer Schrift darf es scrollen. */
 .ovl.mitte .sheet.match{ padding:16px 16px 20px; }
-.sheet.match .paarfotos img, .sheet.match .paarfotos .fotoleer{ width:56px; height:56px; }
+.sheet.match .paarfotos img, .sheet.match .paarfotos .fotoleer{ width:96px; height:96px; }
+/* Design-Durchgang 15.12.2026: beide Fotos groß, die Tabelle liegt unter „Mehr zu …“; eine Zeile „Warum ihr passt“ unter dem Satz. */
+.sheet.match .paarfotos{ margin-bottom:12px; }
+.sheet.match .paarfotos > * + *{ margin-left:-14px; }
+.match-warum{ margin:10px auto 0; max-width:30ch; font-size:0.9375rem; line-height:1.4; color:var(--ink); }
+.match-warum .caps{ display:block; margin-bottom:2px; }
 .match-fakten{ text-align:left; margin:10px 0 0; padding:0; }
 .match-fakten > div{ display:flex; gap:10px; padding:5px 0; border-top:1px solid var(--edge); font-size:0.875rem; }
 .match-fakten > div:first-child{ border-top:0; }
@@ -950,6 +970,10 @@ details.auf > p{ font-size:0.8438rem; margin:0 0 12px; }
   background:transparent; font-family:inherit; font-size:0.9062rem; color:var(--ink); cursor:pointer; border-radius:10px; }
 .chatmenue button[hidden]{ display:none; }
 .chatmenue button:focus-visible{ outline:2px solid var(--ink); outline-offset:-2px; }
+/* „…“ auf der Entdecken-Karte (Paket 3): oben links, hell hinterlegt, das Menü klappt darunter auf. */
+.karte-menue-auf{ position:absolute; left:10px; top:10px; z-index:3; background:rgba(255,255,255,.88); color:#2F2F2F;
+  box-shadow:0 2px 8px rgba(47,47,47,.18); }
+.karte-menue{ left:10px; right:auto; top:60px; z-index:4; }
 .zeile{ display:flex; justify-content:space-between; align-items:center; gap:10px;
   padding:13px 2px; border-bottom:1px solid var(--edge); }
 .zeile:last-child{ border-bottom:0; }
@@ -1090,7 +1114,11 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
    liegt im Deck nichts Tippbares. */
 .status-band{ position:fixed; left:50%; transform:translateX(-50%); top:calc(62px + env(safe-area-inset-top));
   background:var(--ink); color:var(--cream); border-radius:999px; padding:9px 16px; font-size:0.8125rem;
-  max-width:88%; z-index:45; display:flex; align-items:center; gap:10px; }
+  max-width:88%; z-index:45; display:flex; align-items:center; gap:10px;
+  /* Design-Durchgang 15.12.2026: ein weicher Schatten löst das Band vom Foto darunter, es gleitet kurz herein. */
+  box-shadow:0 8px 24px rgba(35,31,119,.22); animation:band-rein .22s ease-out; }
+@keyframes band-rein{ from{ opacity:0; transform:translate(-50%, -6px); } to{ opacity:1; transform:translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce){ .status-band{ animation:none; } }
 /* Der Rückweg im Band: 44 px hohe Tippfläche wie überall, heller Rahmen auf dunklem
    Grund (Kontrast cream auf ink liegt weit über AA). */
 .band-zurueck{ flex:0 0 auto; min-height:44px; padding:0 14px; border-radius:999px;
@@ -1254,6 +1282,32 @@ html.markenschrift .btn{
 .gassi-zeile:last-child{ border-bottom:0; }
 .gassi-wahl{ display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 10px; }
 .gassi-wahl button[aria-pressed="true"]{ background:var(--sun); color:var(--on-sun); border-color:var(--sun); }
+
+/* Mailadresse am Stück (Design-Durchgang 15.12.2026, mailGanz in app.js). */
+.mail-ganz{ white-space:nowrap; }
+/* Großer Seitentitel je Reiter (Design-Durchgang Paket 2): 28 px fett, links am Rand, kein Erklärsatz davor. */
+body.reiter-titel #seitentitel{ position:static; width:auto; height:auto; margin:6px 16px 8px; padding:0; overflow:visible;
+  clip:auto; clip-path:none; white-space:normal; flex:none; font-family:"Nunito","Trebuchet MS",Avenir,"Segoe UI",sans-serif; font-size:1.75rem; font-weight:800;
+  line-height:2rem; color:var(--ink); letter-spacing:-0.01em; }
+/* Unter dem Titel trägt sein Abstand den Rand; main beginnt ohne eigenen oberen Rand. */
+body.reiter-titel main{ padding-top:0; }
+/* Startbild mit Nachbarn (Design-Durchgang Paket 4): kein Lavendel-Kasten, der Nutzen als Satz, die Zusage darunter in lesbarer Größe.
+   Wortlaut bleibt gleich; nur Fläche, Rahmen und Kleinschrift fallen weg. */
+.banner.ob-start-kasten[data-start-ruhig]{ background:transparent; border:0; box-shadow:none; padding:0 4px; text-align:center; }
+
+/* Endgültiges ist als gefährlich erkennbar (Design-Durchgang 15.12.2026, Regel „Rot nur für Endgültiges“): heller Knopf mit roter Schrift
+   und rotem Rand; die Hauptaktion daneben („Behalten“) bleibt grün. --alert hat auf Cream und im Dunkelmodus genug Kontrast. */
+.btn.btn-gefahr{ color:var(--alert); border-color:var(--alert); }
+/* Satzanfänge im Wuff-Gruß (Design-Durchgang 15.12.2026): ruhige Chips über dem Feld, umbrechend, links bündig. */
+.gruss-anfaenge{ display:flex; flex-wrap:wrap; gap:6px; margin:0 0 10px; }
+.gruss-anfaenge .chip{ margin:0; min-height:40px; text-align:left; white-space:normal; line-height:1.3; }
+/* Leere Zustände (Design-Durchgang 15.12.2026): ein ruhiges Symbol über dem Satz, die Erklärung zugeklappt am Ende. */
+.deck-leer .leer-symbol{ width:56px; height:56px; margin:0 0 10px; border-radius:50%; display:grid; place-items:center;
+  background:var(--sun-tint); color:var(--sun-deep); }
+.deck-leer .leer-symbol svg{ width:28px; height:28px; }
+.deck-leer:not([style*="left"]) .leer-symbol{ margin-left:auto; margin-right:auto; }
+.wie-geht{ margin-top:14px; text-align:left; }
+.wie-geht > summary{ cursor:pointer; font-size:.9375rem; color:var(--ink2); min-height:44px; display:flex; align-items:center; }
 
 /* ===== Sicht neu (Roadmap roodle, Funde 6 und 26 der Zugänglichkeit; Schalter SICHT_NEU in app.js) =====
    Jede Regel hängt an html.sicht-neu. Ohne die Klasse (Schalter aus, heute) gilt nichts von hier, die Ansicht bleibt wie bisher.
