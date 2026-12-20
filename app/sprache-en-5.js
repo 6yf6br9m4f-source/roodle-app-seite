@@ -33,7 +33,7 @@
     "Du kommst nicht mehr dazu.": "You're no longer joining.",
     "Du kommst dazu. Treffpunkt und Uhrzeit stehen auf der Karte.": "You're joining. Meeting point and time are on the map.",
     "Blockiert. Ihr seht euch und eure Runden nicht mehr.": "Blocked. You no longer see each other or each other's walks.",
-    "Danke. Wir sehen jede Meldung innerhalb von 24 Stunden an, auch am Wochenende.": "Thank you. We look at every report within 24 hours, weekends included.",
+    "Danke. Wir sehen jede Meldung innerhalb von 72 Stunden an, auch am Wochenende.": "Thank you. We look at every report within 72 hours, weekends included.",
     "Deine Runde ist abgesagt.": "Your walk is cancelled.",
     // Ende des Tagesvorrats in Entdecken (29.11.2026, TAGESENDE_SATZ; seit 30.11.2026 ohne Hinweis aufs Wiederkommen)
     "Für heute reicht es.": "That's enough for today.",
@@ -118,6 +118,8 @@
     "Hundeprofil anlegen (freiwillig)": "Create dog profile (optional)",
     // Nutzen des Hundeprofils (Tester, 16.12.2026, START_PROFIL_NUTZEN): zweite Zeile in der Schaltfläche
     "Dann passt die Empfehlung zur Energie.": "Then the pick fits your dog’s energy.",
+    // Hundeprofil als schlichter Link (Tester, 20.12.2026, START_PROFIL_LINK): zweite, ruhige Zeile unter „Hundeprofil anlegen“
+    "freiwillig": "optional",
     // Ausblick unter den Schritten (Tester, 02.12.2026, START_AUSBLICK): ohne Datum, nur mit der Bedingung
     "Passende Hunde und Spieltreffs kommen dazu, sobald Nachbarn in deiner Stadt dabei sind.": "Matching dogs and playdates join in once neighbors in your city are on board.",
     // Ausblick einladend (Tester, 07.12.2026, START_AUSBLICK_EINLADEND): dieselbe Bedingung, beginnt mit den Nachbarn
@@ -291,24 +293,12 @@
     "Mit roodle plus gibt es unter Entdecken keine Tagesgrenze. Wählst du eine kleinere Zahl, gilt deine Wahl.":
       "With roodle plus there is no daily limit in Discover. If you choose a smaller number, your choice applies.",
     "Ohne Grenze": "No limit",
-    // roodle plus: weitere Hunde im Profil (14.12.2026, Vorgang 2026-12-13-2342; nur sichtbar mit PLUS_MEHRERE_HUNDE und PREMIUM_SICHTBAR)
-    "Ein Abo über den App Store. Mit ihm legst du weitere Hunde im Profil an.": "A subscription via the App Store. With it, you can add more dogs to your profile.",
-    "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken, und du legst weitere Hunde im Profil an.":
-      "A subscription via the App Store. With it, the daily limit in Discover no longer applies, and you can add more dogs to your profile.",
-    "Mit roodle plus legst du neben deinem ersten Hund weitere Hunde im Profil an. Hunde, die du schon angelegt hast, bleiben auch ohne plus.":
-      "With roodle plus, you can add more dogs to your profile next to your first dog. Dogs you have already added stay, even without plus.",
-    "Weitere Hunde gehören zu roodle plus. Hunde, die du schon angelegt hast, bleiben.": "More dogs are part of roodle plus. Dogs you have already added stay.",
-    "Weiteren Hund hinzufügen, gehört zu roodle plus": "Add another dog, part of roodle plus",
     // roodle plus: eigene Gassirunden speichern (14.12.2026, Vorgang 2026-12-14-0243; nur sichtbar mit EIGENE_RUNDEN_SICHTBAR und PREMIUM_SICHTBAR)
     "Mit roodle plus speicherst du eigene Gassirunden in deinem Konto, nur Name und Strecke. Runden, die du schon gespeichert hast, kannst du auch ohne plus ansehen und löschen.":
       "With roodle plus, you can store your own walks in your account, only name and route. Walks you have already stored can be viewed and deleted even without plus.",
     "Ein Abo über den App Store. Mit ihm speicherst du eigene Gassirunden in deinem Konto.": "A subscription via the App Store. With it, you can store your own walks in your account.",
     "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken. Dazu speicherst du eigene Gassirunden in deinem Konto.":
       "A subscription via the App Store. With it, the daily limit in Discover no longer applies. You can also store your own walks in your account.",
-    "Ein Abo über den App Store. Mit ihm legst du weitere Hunde im Profil an. Dazu speicherst du eigene Gassirunden in deinem Konto.":
-      "A subscription via the App Store. With it, you can add more dogs to your profile. You can also store your own walks in your account.",
-    "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken, und du legst weitere Hunde im Profil an. Dazu speicherst du eigene Gassirunden in deinem Konto.":
-      "A subscription via the App Store. With it, the daily limit in Discover no longer applies, and you can add more dogs to your profile. You can also store your own walks in your account.",
     "Eigene Gassirunden zu speichern gehört zu roodle plus. Runden, die du schon gespeichert hast, kannst du weiter ansehen und löschen.":
       "Storing your own walks is part of roodle plus. Walks you have already stored can still be viewed and deleted.",
     // „Store“, nicht „Save“: „Save walk“ ist schon „Runde merken“ an derselben Karte, und „save“ steht in DRUCK_PLUS.
@@ -320,6 +310,10 @@
     "Ob in deiner Stadt schon Nachbarn zu sehen sind, wissen wir gerade nicht.": "We don't know right now whether neighbors are already visible in your city.",
     "Vorschläge ohne Tagesgrenze: wirkt, sobald Nachbarn zu sehen sind.": "Suggestions without a daily limit: takes effect once neighbors are visible.",
     "Kaufen geht, sobald deine Stadt offen ist.": "You can buy once your city is open.",
+    // roodle plus: Hinweis vor dem Kauf und Freund einladen (19.12.2026, Vorgang 2026-12-19-1307, kaufHinweisSatz in www/premium.js); mit Zahl unter muster
+    "Freund einladen": "Invite a friend",
+    "In deiner Stadt sind bisher wenige Profile angemeldet. Du kannst roodle plus trotzdem schon abonnieren; was Nachbarn braucht, wirkt erst, wenn die Stadt offen ist.":
+      "Only a few profiles have signed up in your city so far. You can still subscribe to roodle plus now; anything that needs neighbors takes effect once the city is open.",
   },
   muster: [
     // Gassi-Karte (15.12.2026): Zeiten, Zahlen, Treffpunkte, Beschriftung der Marken
@@ -342,6 +336,13 @@
     ["Vorgesehen sind {0} pro Monat und {1} pro Jahr. Verbindlich ist der Preis im App Store.", "Planned are {0} per month and {1} per year. The price in the App Store is binding."],
     // roodle plus: Stand der Stadt, geschlossen (14.12.2026, stadtSatz in www/premium.js); der Name der Stadt bleibt
     ["In {0} sind noch keine Nachbarn zu sehen. Sie erscheinen, sobald genug Hunde in deiner Stadt dabei sind.", "No neighbors are visible in {0} yet. They will appear once enough dogs in your city have joined."],
+    // Hinweis vor dem Kauf (Vorgang 2026-12-19-1307): erst die Fassung ohne Namen, dann die mit Stadt, mit und ohne Zahl.
+    ["In deiner Stadt sind bisher {n0} von {n1} Profilen angemeldet. Du kannst roodle plus trotzdem schon abonnieren; was Nachbarn braucht, wirkt erst, wenn die Stadt offen ist.",
+      "So far, {n0} of {n1} profiles have signed up in your city. You can still subscribe to roodle plus now; anything that needs neighbors takes effect once the city is open."],
+    ["In {0} sind bisher {n1} von {n2} Profilen angemeldet. Du kannst roodle plus trotzdem schon abonnieren; was Nachbarn braucht, wirkt erst, wenn die Stadt offen ist.",
+      "So far, {n1} of {n2} profiles have signed up in {0}. You can still subscribe to roodle plus now; anything that needs neighbors takes effect once the city is open."],
+    ["In {0} sind bisher wenige Profile angemeldet. Du kannst roodle plus trotzdem schon abonnieren; was Nachbarn braucht, wirkt erst, wenn die Stadt offen ist.",
+      "Only a few profiles have signed up in {0} so far. You can still subscribe to roodle plus now; anything that needs neighbors takes effect once the city is open."],
     ["alle {n0} Tage", "every {n0} days"], ["alle {n0} Wochen", "every {n0} weeks"], ["alle {n0} Monate", "every {n0} months"], ["alle {n0} Jahre", "every {n0} years"],
     // Gesprochene Beschriftung der Knöpfe Merken und Weitergeben an der Rundenkarte (13.12.2026, merkenBeschriftung in app.js)
     ["Merkung lösen: {0}, gemerkt", "Unsave walk: {0}, saved"],

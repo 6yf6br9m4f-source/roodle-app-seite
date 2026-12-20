@@ -266,7 +266,7 @@
     "Was ist passiert, freiwillig": "What happened, optional",
     "Danke": "Thank you",
     "Die Meldung ist beim roodle-Team angekommen.": "The report has reached the roodle team.",
-    "Wir sehen jede Meldung innerhalb von 24 Stunden an, auch am Wochenende.": "We look at every report within 24 hours, including weekends.",
+    "Wir sehen jede Meldung innerhalb von 72 Stunden an, auch am Wochenende.": "We look at every report within 72 hours, including weekends.",
     "Nur melden": "Report only",
     "Auch blockieren": "Block as well",
     "Nicht gemeldet.": "Not reported.",
@@ -372,8 +372,9 @@
     "Ihr könnt euch jetzt schreiben.": "You can write to each other now.",
     "Bitte wähle erst einen Grund.": "Please choose a reason first.",
     "Dein Konto ist nach einer Meldung gesperrt. Deine Runden und dein Profil auf diesem Gerät bleiben. Wenn du widersprechen möchtest, schreib an": "Your account has been suspended after a report. Your walks and your profile on this device stay. If you want to object, write to",
-    // Datenauskunft für ein gesperrtes Konto (Vorgang 2026-12-06-0011): eigener Textknoten hinter dem Mail-Link.
-    "Eine Auskunft über deine gespeicherten Daten bekommst du ebenfalls über diese Adresse.": "You can also request a copy of your stored data at this address."
+    // Löschen und Auskunft für ein gesperrtes Konto (Vorgang 2026-12-06-0011, seit Vorgang 2026-12-19-1309 mit Löschen und Frist):
+    // eigener Textknoten hinter dem Mail-Link.
+    "Dein Konto löschen lassen oder eine Auskunft über deine gespeicherten Daten bekommen kannst du ebenfalls über diese Adresse, geschrieben von der Adresse deines Kontos. Wir erledigen beides binnen 30 Tagen.": "You can also ask at this address to have your account deleted or to get a copy of your stored data, written from your account's email address. We handle both within 30 days."
   },
   muster: [
     ["Matches, {n0} Match", "Matches, {n0} match"], ["Matches, {n0} Matches", "Matches, {n0} matches"],
@@ -413,9 +414,10 @@
     ["Die Meldung sieht nur das roodle-Team, {0} mit {1} erfährt nichts davon und wird nicht blockiert.", "Only the roodle team sees the report, {0} and {1} will not learn about it and will not be blocked."],
     ["Die Meldung sieht nur das roodle-Team, {0} erfährt nichts davon und wird nicht blockiert.", "Only the roodle team sees the report, {0} will not learn about it and will not be blocked."],
     // Der Dank nach dem Melden steht als ein Textstück da. Ohne ganzes Muster griff zuerst die Aufzählungsregel aus Teil 1 (sie teilt
-    // am Komma hinter „24 Stunden an“), und der mittlere Satz blieb deutsch stehen (gefunden von „Englisch Konto-Fassung“, 15.12.2026).
-    ["Die Meldung ist beim roodle-Team angekommen. Wir sehen jede Meldung innerhalb von 24 Stunden an, auch am Wochenende. Willst du {0} mit {1} auch blockieren?", "The report has reached the roodle team. We look at every report within 24 hours, including weekends. Do you also want to block {0} and {1}?"],
-    ["Die Meldung ist beim roodle-Team angekommen. Wir sehen jede Meldung innerhalb von 24 Stunden an, auch am Wochenende. Willst du {0} auch blockieren?", "The report has reached the roodle team. We look at every report within 24 hours, including weekends. Do you also want to block {0}?"],
+    // am Komma hinter „72 Stunden an“, bis 19.12.2026 „24 Stunden an“), und der mittlere Satz blieb deutsch stehen (gefunden von
+    // „Englisch Konto-Fassung“, 15.12.2026).
+    ["Die Meldung ist beim roodle-Team angekommen. Wir sehen jede Meldung innerhalb von 72 Stunden an, auch am Wochenende. Willst du {0} mit {1} auch blockieren?", "The report has reached the roodle team. We look at every report within 72 hours, including weekends. Do you also want to block {0} and {1}?"],
+    ["Die Meldung ist beim roodle-Team angekommen. Wir sehen jede Meldung innerhalb von 72 Stunden an, auch am Wochenende. Willst du {0} auch blockieren?", "The report has reached the roodle team. We look at every report within 72 hours, including weekends. Do you also want to block {0}?"],
     ["Willst du {0} mit {1} auch blockieren?", "Do you also want to block {0} and {1}?"],
     ["Willst du {0} auch blockieren?", "Do you also want to block {0}?"],
     ["Hier gibt es noch keine Nachricht von {0} mit {1}.", "There is no message from {0} and {1} here yet."],

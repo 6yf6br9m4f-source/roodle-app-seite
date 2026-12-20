@@ -63,6 +63,14 @@
   const PROFIL_SPALTEN = ["id", "vorname", "alter_jahre", "stadt", "viertel", "ueber_mich", "zeiten", "hund_name", "hund_rasse",
     "hund_alter", "hund_groesse", "hund_energie", "hund_geschlecht", "hund_kastriert", "hund_spiel", "hund_vertraeglich",
     "hund_foto", "foto", "sichtbar", "erstellt", "geaendert", "hund_bio", "spiel_frei", "alter_sichtbar"];
+  // Mit schema-032 („Alter nicht zeigen“ auch in der Datenbank) dürfen Angemeldete alter_jahre nicht mehr lesen. Dann fragt die App
+  // alter_oeffentlich (leer, wenn das Alter verborgen ist) und legt den Wert wieder unter alter_jahre ab; das eigene Alter kommt aus mein_alter().
+  const PROFIL_SPALTEN_OEFFENTLICH = PROFIL_SPALTEN.map((s) => (s === "alter_jahre" ? "alter_oeffentlich" : s));
+  function alterAusOeffentlich(z) {
+    if (!z || typeof z !== "object" || !("alter_oeffentlich" in z)) return z;
+    const { alter_oeffentlich: a, ...rest } = z;
+    return { ...rest, alter_jahre: Number.isFinite(a) ? a : null };
+  }
 
   // Die Spalten von weitere_hunde (schema-011), die die App liest.
   const HUND_SPALTEN = ["id", "name", "rasse", "alter_jahre", "groesse", "energie", "geschlecht", "kastriert", "spiel", "vertraeglich",
@@ -525,7 +533,8 @@
       const d = r.daten || {};
       const meldung = String(d.message || d.msg || d.error_description || d.error || "Das hat nicht geklappt.").slice(0, 200);
       if (r.status === 401) return new BackendFehler("abgemeldet", "Bitte melde dich neu an.", 401);
-      if (r.status === 403) return new BackendFehler("abgelehnt", "Das ist nicht erlaubt.", 403);
+      // roh: der Wortlaut der Datenbank, nur für die Erkennung von schema-032 (mitAlter); die Oberfläche zeigt ihn nie.
+      if (r.status === 403) return Object.assign(new BackendFehler("abgelehnt", "Das ist nicht erlaubt.", 403), { roh: meldung });
       if (r.status === 429) return new BackendFehler("zu_oft", "Zu viele Versuche, bitte warte kurz.", 429);
       if (r.status === 400 || r.status === 404 || r.status === 409 || r.status === 422) return new BackendFehler("ungueltig", meldung, r.status);
       return new BackendFehler("server", "Der Server hat gerade ein Problem.", r.status);
@@ -574,6 +583,26 @@
     const rest = (methode, tabelle, a) => anfrage(methode, "/rest/v1/" + tabelle, a);
     const rpc = (name, body) => anfrage("POST", "/rest/v1/rpc/" + name, { body: body || {} });
     const uuidOk = (id) => { if (!UUID.test(String(id))) throw new BackendFehler("ungueltig", "Diese Angabe ist keine gültige Kennung."); return String(id); };
+
+    // schema-032 („Alter nicht zeigen“ auch in der Datenbank). Zuerst fragt die App wie bisher mit alter_jahre. Verweigert die Datenbank das
+    // Lesen (403 mit „permission denied“), ist die Datei eingespielt, und dieselbe Anfrage geht über alter_oeffentlich noch einmal hinaus. Kennt
+    // die Datenbank alter_oeffentlich nicht (400), gilt sie wieder als nicht eingespielt. Scheitert auch der zweite Versuch an derselben Frage,
+    // bleibt alles beim alten Stand und der erste Fehler gilt. Gemerkt nur im Speicher dieser Seite, nie auf dem Gerät.
+    let alterGeschuetzt = false;
+    const alterVerweigert = (e) => e instanceof BackendFehler && e.status === 403 && /permission denied/i.test(String(e.roh || ""));
+    const alterSpalteFehlt = (e) => e instanceof BackendFehler && e.status === 400 && /alter_oeffentlich/.test(e.message);
+    const alterWechsel = (geschuetzt, e) => (geschuetzt ? alterSpalteFehlt(e) : alterVerweigert(e));
+    async function mitAlter(los) {
+      const vorher = alterGeschuetzt;
+      try { return await los(vorher); }
+      catch (e) {
+        if (!alterWechsel(vorher, e)) throw e;
+        alterGeschuetzt = !vorher;
+        try { return await los(alterGeschuetzt); }
+        catch (e2) { if (alterWechsel(alterGeschuetzt, e2)) { alterGeschuetzt = vorher; throw e; } throw e2; }
+      }
+    }
+    const profilSpalten = (geschuetzt) => (geschuetzt ? PROFIL_SPALTEN_OEFFENTLICH : PROFIL_SPALTEN).join(",");
 
     // ---------- Anmeldung ----------
     const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -774,7 +803,13 @@
       try {
         z.hund_foto = p.hundFoto ? await fotoHochladen(p.hundFoto, "hund.jpg", zurueck) : null;
         z.foto = p.foto ? await fotoHochladen(p.foto, "mensch.jpg", zurueck) : null;
-        const rows = await rest("POST", "profile", { query: { on_conflict: "id" }, body: z, kopf: { Prefer: "resolution=merge-duplicates,return=representation" } });
+        // Mit schema-032 kein Upsert: Postgres verlangt für „on conflict do update set alter_jahre = excluded.alter_jahre“ das Leserecht auf
+        // alter_jahre. Darum erst ändern (Antwort nur mit id), und gibt es noch keine Zeile, anlegen; zurück kommt dann, was gesendet wurde.
+        const rows = await mitAlter((g) => (g
+          ? rest("PATCH", "profile", { query: { id: "eq." + id, select: "id" }, body: z, kopf: { Prefer: "return=representation" } })
+            .then((da) => (Array.isArray(da) && da.length ? null : rest("POST", "profile", { body: z, kopf: { Prefer: "return=minimal" } })))
+            .then(() => [{ ...z }])
+          : rest("POST", "profile", { query: { on_conflict: "id" }, body: z, kopf: { Prefer: "resolution=merge-duplicates,return=representation" } })));
         zwischenLeeren("profil");
         return Array.isArray(rows) ? rows[0] : rows;
       } catch (e) {
@@ -785,8 +820,13 @@
     function eigenesProfil() {
       const id = ich();
       return mitStand("profil", async () => {
-        const rows = await rest("GET", "profile", { query: { id: "eq." + id, select: PROFIL_SPALTEN.join(",") } });
-        return Array.isArray(rows) && rows[0] ? rows[0] : null;
+        const { rows, g } = await mitAlter((g) => rest("GET", "profile", { query: { id: "eq." + id, select: profilSpalten(g) } }).then((rows) => ({ rows, g })));
+        if (!Array.isArray(rows) || !rows[0]) return null;
+        if (!g) return rows[0];
+        // Das eigene Alter liest nur mein_alter() (schema-032); antwortet es nicht mit einer Zahl, bleibt das sichtbare Alter.
+        const zeile = alterAusOeffentlich(rows[0]);
+        const a = await rpc("mein_alter");
+        return Number.isFinite(a) ? { ...zeile, alter_jahre: a } : zeile;
       });
     }
     // Profil pausieren („Für andere unsichtbar“, schema-009). Die Spalte pausiert gibt es erst, wenn Felix die Datei eingespielt hat;
@@ -808,7 +848,7 @@
     async function pauseSetzen(an) {
       const id = ich();
       if (typeof an !== "boolean") throw new BackendFehler("ungueltig", "Die Pause ist an oder aus.");
-      const rows = await rest("PATCH", "profile", { query: { id: "eq." + id }, body: { pausiert: an }, kopf: { Prefer: "return=representation" } });
+      const rows = await rest("PATCH", "profile", { query: { id: "eq." + id, select: "pausiert" }, body: { pausiert: an }, kopf: { Prefer: "return=representation" } });
       const z = Array.isArray(rows) ? rows[0] : null;
       if (!z) throw new BackendFehler("ungueltig", "Dein Profil liegt noch nicht im Konto.");
       return z.pausiert === true;
@@ -895,24 +935,47 @@
     }
 
     // ---------- Entdecken und Wuff ----------
+    // Der Stapel kommt aus entdecken_stapel() (schema-034): Wuffs, laufende Matches, das eigene Profil und die Stadt rechnet der Server,
+    // die App schickt nur die Übersprungenen (sie liegen allein auf dem Gerät) im Rumpf mit, höchstens STAPEL_UEBERSPRUNGEN_MAX. So bleibt
+    // die Anfrage kurz, gleich wie viele Wuffs ein Konto hat. Danach holt die App die höchstens 25 Profile über ihre Kennungen.
+    // Fehlt die Funktion (404, die Datei ist noch nicht eingespielt), geht derselbe Aufruf den alten Weg mit der Liste in der Adresse,
+    // gedeckelt auf AUSSCHLUSS_MAX Kennungen (so viele wie MAX_UEBERSPRUNGEN, die sicher in die Adresse passen; zuerst Matches, dann die
+    // jüngsten Übersprungenen, dann Wuffs): Ältere Wuffs und Übersprungene können dort wieder auftauchen, Entdecken bleibt nie leer.
+    const STAPEL_UEBERSPRUNGEN_MAX = 200;
+    const AUSSCHLUSS_MAX = 150;
     async function entdecken(stadt) {
       const id = ich();
       if (!(await stadtOffen(stadt))) return { offen: false, profile: [] };
       const alle = await alleStaedteOffen();
+      const ueber = uebersprungen().slice(-STAPEL_UEBERSPRUNGEN_MAX);
+      let reihe = null;
+      try { reihe = await rpc("entdecken_stapel", { p_uebersprungen: ueber, p_anzahl: MAX_ENTDECKEN }); }
+      catch (e) { if (!(e instanceof BackendFehler && e.status === 404)) throw e; }
+      if (reihe !== null) {
+        const ids = [...new Set((Array.isArray(reihe) ? reihe : []).map((r) => String(r && typeof r === "object" ? r.id : r)))]
+          .filter((x) => UUID.test(x) && x !== id).slice(0, MAX_ENTDECKEN);
+        if (!ids.length) return { offen: true, profile: [] };
+        const anfrage1 = { id: "in.(" + ids.join(",") + ")", sichtbar: "eq.true" };
+        if (!alle) anfrage1.stadt = "eq." + stadt;
+        const ps = await mitAlter((g) => rest("GET", "profile", { query: { ...anfrage1, select: profilSpalten(g) } }));
+        const nachId = new Map((Array.isArray(ps) ? ps : []).map((p) => [p.id, alterAusOeffentlich(p)]));
+        // Die Reihenfolge des Servers bleibt (neueste zuerst); was der Zeilenschutz inzwischen verbirgt, fällt still weg.
+        return { offen: true, profile: ids.map((k) => nachId.get(k)).filter(Boolean) };
+      }
       const [meine, matches] = await Promise.all([
         rest("GET", "wuff", { query: { von: "eq." + id, select: "an" } }),
         rest("GET", "match", { query: { select: "a,b" } }),
       ]);
       const schon = new Set([id]);
-      (meine || []).forEach((w) => schon.add(uuidOk(w.an)));
       (matches || []).forEach((m) => { schon.add(uuidOk(m.a)); schon.add(uuidOk(m.b)); });
-      uebersprungen().forEach((x) => schon.add(x));
+      ueber.slice().reverse().forEach((x) => schon.add(x));
+      (meine || []).forEach((w) => schon.add(uuidOk(w.an)));
       // Mit alle_staedte_offen fragt Entdecken ohne Stadt; welche Profile kommen, entscheidet allein der Zeilenschutz (profil_lesen).
       const query = { sichtbar: "eq.true", select: PROFIL_SPALTEN.join(","), order: "erstellt.desc", limit: String(MAX_ENTDECKEN) };
       if (!alle) query.stadt = "eq." + stadt;
-      query.id = "not.in.(" + [...schon].join(",") + ")";
-      const profile = await rest("GET", "profile", { query });
-      return { offen: true, profile: Array.isArray(profile) ? profile.slice(0, MAX_ENTDECKEN) : [] };
+      query.id = "not.in.(" + [...schon].slice(0, AUSSCHLUSS_MAX).join(",") + ")";
+      const profile = await mitAlter((g) => rest("GET", "profile", { query: { ...query, select: profilSpalten(g) } }));
+      return { offen: true, profile: Array.isArray(profile) ? profile.slice(0, MAX_ENTDECKEN).map(alterAusOeffentlich) : [] };
     }
     // Ist ein schon geladener Nachbar noch zu sehen? Pausiert (schema-009), gesperrt (schema-021) oder gelöscht heißt: der Zeilenschutz
     // liefert die Zeile nicht mehr aus, die Antwort ist leer. Nur eine leere Liste heißt nein; jeder Fehler (ohne Netz, Serverfehler) wirft,
@@ -994,8 +1057,9 @@
         const ms = await rest("GET", "match", { query: { select: "id,a,b,erstellt", order: "erstellt.desc", limit: "200" } });
         if (!Array.isArray(ms) || !ms.length) return [];
         const andere = ms.map((m) => (m.a === id ? m.b : m.a));
-        const ps = await rest("GET", "profile", { query: { id: "in.(" + andere.map(uuidOk).join(",") + ")", select: PROFIL_SPALTEN.join(",") } });
-        const nachId = new Map((ps || []).map((p) => [p.id, p]));
+        const ids = "in.(" + andere.map(uuidOk).join(",") + ")";
+        const ps = await mitAlter((g) => rest("GET", "profile", { query: { id: ids, select: profilSpalten(g) } }));
+        const nachId = new Map((ps || []).map((p) => [p.id, alterAusOeffentlich(p)]));
         // Ein Match, dessen Gegenüber man nicht sehen darf (blockiert, Stadt nicht offen), erscheint nicht.
         return ms.map((m) => ({ id: m.id, erstellt: m.erstellt, partner: nachId.get(m.a === id ? m.b : m.a) || null })).filter((m) => m.partner);
       });

@@ -76,8 +76,9 @@ const RATGEBER_SICHTBAR = false;
 // sein. Aus verhält sich alles wie vorher, im Speicher des Geräts entsteht nichts Neues. Der erste Hund bleibt im Profil.
 const HUNDE_IM_KONTO = false;
 // Klar umrandete Felder und Dunkelmodus nach der Systemeinstellung (Roadmap roodle, Funde 6 und 26 der Zugänglichkeit; style.css, Block „Sicht neu“).
-// Aus, bis Felix und Laura ihn umlegen: Dann setzt init() die Klasse sicht-neu an <html>, und nur dann gilt eine Regel des Blocks. Ein Schalter für beides.
-const SICHT_NEU = false;
+// An seit 19.12.2026 (Felix, Entscheidung (a) „einschalten“): init() setzt die Klasse sicht-neu an <html>, und nur dann gilt eine Regel des Blocks.
+// Ein Schalter für beides; mit false kehrt die Ansicht von vorher zurück (immer hell, Ränder wie bisher).
+const SICHT_NEU = true;
 // Markenschrift League Spartan fett (Laura, 14.11.2026; Felix, 15.11.2026: kommt mit dem ersten Update, nicht in 1.0). Lizenz: SCHRIFT-LIZENZ.md.
 // Aus, bis das Paket der 1.0 geschnitten ist und assets/fonts/league-spartan-700.woff2 im Bundle liegt: Dann setzt init() die Klasse
 // markenschrift an <html>, und nur dann tragen Wortmarke, Überschriften und Knöpfe die Schrift (style.css, Block „Markenschrift“).
@@ -127,16 +128,16 @@ const PREMIUM_SICHTBAR = false;
 const PLUS_OHNE_TAGESGRENZE = false;
 // Der Satz im Block „Vorschläge am Tag“ (konto.js, grenzeZeigen), nur wenn die Grenze mit plus wirklich entfällt.
 const PLUS_GRENZE_SATZ = `Mit ${MARKE} plus gibt es unter Entdecken keine Tagesgrenze. Wählst du eine kleinere Zahl, gilt deine Wahl.`;
-// Weitere Hunde als plus-Vorteil (Roadmap roodle, „Vom Autoflow ergänzt“; Vorgang 2026-12-13-2342). Aus, bis Felix ihn umlegt. Nur wenn dieser
-// Schalter UND PREMIUM_SICHTBAR an sind, legt einen weiteren Hund (neben dem ersten in S.profil) nur an, wer laut Server plus hat (hatPlus in
-// www/premium.js, nur im Arbeitsspeicher); kein Wert im Gerätespeicher schaltet frei. Die Entscheidung fällt allein in weitererHundErlaubt()
-// und hundNeu() unter „Deine Hunde“. Vorhandene Hunde bleiben immer: ansehen, bearbeiten, entfernen gehen ohne plus wie bisher, auch nach dem
-// Ende von plus. Aus (oder PREMIUM_SICHTBAR aus) legt jeder weitere Hunde an wie vorher.
-const PLUS_MEHRERE_HUNDE = false;
+// Weitere Hunde gehören nicht zu roodle plus (Felix und Laura, 19.12.2026, Vorgang 2026-12-19-1308: „mehrere hunde sind kostenlos, halt
+// alle auf 1 profil zugeschnitten“). Jeder legt in jeder Stadt, mit und ohne Konto, bis zu HUNDE_GESAMT Hunde in seinem einen Profil an
+// (unter „Deine Hunde“). Den Schalter dafür vom 14.12.2026 gibt es nicht mehr; der Git-Verlauf hält die alte Fassung.
 // Kaufverbot bis zur Öffnung der Stadt (Vorgang 2026-12-14-0420, Empfehlung hinter Schalter; Felix entscheidet). Aus, bis Felix ihn umlegt. Nur wenn
 // dieser Schalter UND PREMIUM_SICHTBAR an sind, zeigt die plus-Seite den Knopf „Abonnieren“ erst, wenn der Server die Stadt als offen meldet
 // (stadt_offen, www/premium.js); bei geschlossener oder unbekannter Stadt steht dort „Kaufen geht, sobald deine Stadt offen ist.“. „Käufe
 // wiederherstellen“ und „Abo verwalten“ bleiben in jedem Stand. Den Satz zum Stand der Stadt zeigt die Seite auch mit Schalter aus.
+// Entschieden von Felix am 19.12.2026 (Vorgang 2026-12-19-1307): Wahl (b), kaufen geht sofort, auch solange die Stadt zu ist. Der Schalter bleibt
+// aus und eine Prüfung hält ihn so (stadtPruefen in scripts/plus-seite.mjs); bei zu steht vor „Abonnieren“ der Hinweis zur Zahl der Profile und
+// „Freund einladen“ (kaufHinweisSatz in www/premium.js, freundEinladen unten). Der Weg für „an“ bleibt, damit die Entscheidung umkehrbar ist.
 const PLUS_KAUF_ERST_BEI_OFFENER_STADT = false;
 // Match beenden im Konto-Chat (Roadmap roodle; backend/schema-018-match-beenden.sql, www/konto.js `matchBeendenDialog`). Aus, bis Felix die Datei
 // eingespielt hat. Dann steht im Chatmenü „Match beenden“ mit Rückfrage: das Match verschwindet bei beiden, niemand wird blockiert. Aus ist der
@@ -211,6 +212,13 @@ const START_PROFIL_ANLEGEN_FREIWILLIG = "Hundeprofil anlegen (freiwillig)";
 // einlöst: Die Empfehlung des Tages (gassiTagesRunde) liest die Energie des Hundes. Passende Hunde oder Spieltreffs nennt der Satz nicht, die
 // gibt es ohne Nachbarn nicht; die Schaltfläche steht ohnehin nur ohne Nachbarn. Leer ("") heißt: Schaltfläche wie vorher.
 const START_PROFIL_NUTZEN = "Dann passt die Empfehlung zur Energie.";
+// Hundeprofil als schlichter Link (Tester, 20.12.2026: „Gleichrangige Buttons verwirren den Einstieg“, Bild 01-handy-start.png): Die
+// Umriss-Schaltfläche war fast so breit und hoch wie der Hauptknopf, und „(freiwillig)“ stand im Titel; neue Nutzerinnen zögerten, was zuerst
+// kommt. An heißt: „Hundeprofil anlegen“ ist ein unterstrichener Textlink ohne Rand, nur so breit wie sein Text (data-link, style.css Block
+// „Hundeprofil als schlichter Link“), mit „freiwillig“ als zweiter, ruhiger Zeile; Tippfläche weiter mindestens 44 px, Ziel unverändert.
+// Der Hauptknopf bleibt der einzige große Knopf. Aus heißt: Umriss-Schaltfläche mit Nutzen wie am 17.12.2026.
+const START_PROFIL_LINK = true;
+const START_PROFIL_LINK_ZEILE = "freiwillig";
 // Schloss und Zusage als eine Einheit (START_PROFIL_FREIWILLIG): Der Text kommt in ein eigenes Element neben dem Schloss; style.css stellt
 // Schloss, Text und rechts einen gleich breiten Leerraum in eine Zeile, damit der Text mittig unter dem Knopf bleibt und das Schloss mittig
 // zur Höhe des ganzen Textes steht. Ein umbrochener Text ist in CSS so breit wie der verfügbare Platz, nicht wie seine längste Zeile; dann
@@ -302,6 +310,13 @@ const ZUSAGE_RUHIG = true;
 // entdecken“ (derselbe ruhige Kasten mit Schloss, data-start-zusage="unten"), darunter die Schaltfläche zum Hundeprofil. Der Knopf hält
 // Abstand zu den Schritten (style.css, Block „Kompaktes Startbild“). Aus heißt: Zusage oben über den Schritten wie am 12.12.2026.
 const START_KOMPAKT = true;
+// Zusage unter beiden Knöpfen (Tester, 20.12.2026: „Datenschutzhinweis klemmt zwischen Buttons“, Bild 02-gross-start.png): Die Zusage stand
+// zwischen „Stadt wählen“ und „Hundeprofil anlegen“, größer als „freiwillig“ im zweiten Knopf, und las sich wie ein dritter Bedienpunkt; der
+// Link klebte direkt darunter. An heißt: Der Kasten mit der Zusage steht hinter der Schaltfläche zum Hundeprofil (data-zusage-fuss), die zwei
+// Knöpfe stehen mit normalem Knopfabstand untereinander, die Zusage darunter mit eigenem Abstand, klein und gedämpft grau, nie größer als die
+// Beschreibung im zweiten Knopf (style.css, Block „Zusage unter beiden Knöpfen“). Wortlaut und Schloss bleiben. Ohne Schaltfläche zum
+// Hundeprofil bleibt die Zusage direkt unter dem Knopf. Aus heißt: Lage und Schrift wie am 19.12.2026.
+const START_ZUSAGE_FUSS = true;
 // Strecke ehrlich als geschätzt (Tester, 02.12.2026: „Standort-Versprechen widerspricht der Strecke“): Neben „Ohne Konto, ohne Standort“ klang
 // „am Ende siehst du Zeit und ungefähre Strecke“ nach Ortung. gassiAbschluss rechnet die Strecke aus der Zeit („Die Strecke ist aus der Zeit
 // geschätzt.“), also nennt Schritt 2 genau diese Herkunft. Aus heißt: der Wortlaut vom 29.11.2026.
@@ -2944,8 +2959,10 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     const profilImLink = START_PROFIL_FREIWILLIG && !!profilSatz;
     const profilHinweis = profilImLink ? "" : profilSatz;
     // Nutzen (START_PROFIL_NUTZEN): nur beim Anlegen, als zweite Zeile in der Schaltfläche, die Beschriftung steht dann in eigenem span.
-    const profilNutzen = profilImLink && START_PROFIL_NUTZEN ? START_PROFIL_NUTZEN : "";
-    const profilBeschriftung = hatHund ? START_PROFIL_ANSEHEN : profilImLink ? START_PROFIL_ANLEGEN_FREIWILLIG : START_PROFIL_ANLEGEN;
+    // Seit 20.12.2026 (START_PROFIL_LINK): schlichter Link, „freiwillig“ als zweite Zeile statt im Titel und statt des Nutzens.
+    const profilNutzen = START_PROFIL_LINK ? (profilImLink ? START_PROFIL_LINK_ZEILE : "")
+      : profilImLink && START_PROFIL_NUTZEN ? START_PROFIL_NUTZEN : "";
+    const profilBeschriftung = hatHund ? START_PROFIL_ANSEHEN : profilImLink && !START_PROFIL_LINK ? START_PROFIL_ANLEGEN_FREIWILLIG : START_PROFIL_ANLEGEN;
     const profilInhalt = profilNutzen && !hatHund
       ? `<span data-start-profil-text>${profilBeschriftung}</span><span class="ob-start-profil-nutzen" data-start-profil-nutzen>${profilNutzen}</span>`
       : profilBeschriftung;
@@ -2989,7 +3006,7 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
         : `<p class="klein ob-start-ausblick" data-start-ausblick>${START_AUSBLICK_SATZ}</p>`) : ""}
       <button class="btn btn-sun btn-breit ob-start-los" id="los"${folgt ? ' aria-describedby="start-folgt"' : ""}>${losText}</button>
       ${folgt ? `<p class="klein ob-start-folgt" id="start-folgt" data-start-folgt>${startFolgt()}</p>` : ""}
-      ${profilKnopf ? `<button type="button" class="ob-start-profil" id="start-profil" data-start-profil="${hatHund ? "ansehen" : "anlegen"}"${profilHinweis ? ' aria-describedby="start-profil-hinweis"' : ""}>${profilInhalt}</button>` : ""}
+      ${profilKnopf ? `<button type="button" class="ob-start-profil" id="start-profil" data-start-profil="${hatHund ? "ansehen" : "anlegen"}"${START_PROFIL_LINK ? " data-link" : ""}${profilHinweis ? ' aria-describedby="start-profil-hinweis"' : ""}>${profilInhalt}</button>` : ""}
       ${profilHinweis ? `<p class="klein ob-start-folgt ob-start-profil-hinweis" id="start-profil-hinweis" data-start-profil-hinweis>${profilHinweis}</p>` : ""}
       ${DOGWALKER && !S.profil ? `<p class="klein" style="margin:16px 0 6px">Du hast keinen Hund?</p>
       <button class="btn btn-ghost btn-breit" id="dw-start">Dogwalker, ohne Hund</button>` : ""}
@@ -3005,7 +3022,10 @@ function zeigeOnboarding(schritt = 0, entwurf = {}) {
     const zusageKasten = kompakt ? m.querySelector(".ob-start-kasten") : null;
     if (zusageKasten && $("#los")) {
       zusageKasten.setAttribute("data-start-zusage", "unten");
-      $("#los").after(zusageKasten);
+      // Seit 20.12.2026 (START_ZUSAGE_FUSS): hinter die Schaltfläche zum Hundeprofil, also unter beide Knöpfe.
+      const fussNach = START_ZUSAGE_FUSS ? ($("#start-profil-hinweis") || $("#start-profil")) : null;
+      if (fussNach) { zusageKasten.setAttribute("data-zusage-fuss", ""); fussNach.after(zusageKasten); }
+      else $("#los").after(zusageKasten);
       if (START_PROFIL_FREIWILLIG && zusageHinweis) zusageEinheit(zusageHinweis);
     }
     $("#los").onclick = () => (KURZSTART && !S.profil ? zeigeKurzstart() : zeigeOnboarding(1, entwurf));
@@ -7183,10 +7203,21 @@ function eigenBlatt(art, alt) {
   };
 }
 // Packt die fertige Rundenseite in das Feld „Runden“ und stellt Spontan und Treffs daneben.
-// SCHLANK (Fertig-Bild 14.11.2026): Die Runden stehen allein, ohne Reiterleiste. Nur wo die Stadt geprüfte Anlaufstellen hat (heute München),
+// SCHLANK (Fertig-Bild 14.11.2026): Die Runden stehen allein, ohne Reiterleiste. Nur wo die Stadt geprüfte Anlaufstellen hat,
 // kommt ein zweiter Reiter „Anlaufstellen“ dazu, und darin nur die Abschnitte mit Einträgen. Keine Leerkarte, kein Spontan, keine Treffs, keine
 // Community-Zeile: nichts, was ohne Konto ein Versprechen wäre.
-const anlaufstellenDa = () => schulenListe().length + tierheimeListe().length + tieraerzteListe().length > 0;
+// Entscheidung Felix und Laura vom 19.12.2026, Wahl (a): je Stadt nur mit geprüften Einträgen. Geprüft heißt Quelle und Prüfdatum (schuleGueltig),
+// nicht veraltet heißt Prüfdatum höchstens ANLAUF_MONATE alt und nicht in der Zukunft (anlaufFrisch, die Listen lassen Ältere still weg). Den
+// Bereich gibt es erst ab ANLAUF_MIN solchen Einträgen der Stadt, über Hundeschulen, Tierheime und Tierärzte zusammen gezählt.
+const ANLAUF_MIN = 3;
+const ANLAUF_MONATE = 12;
+const anlaufFrisch = (iso, heute = heuteISO()) => {
+  // Grenze ist derselbe Kalendertag ANLAUF_MONATE früher, als Text verglichen (ein Tag wie der 30.02. ordnet sich richtig ein).
+  const monate = Number(heute.slice(0, 4)) * 12 + Number(heute.slice(5, 7)) - 1 - ANLAUF_MONATE;
+  const grenze = `${String(Math.floor(monate / 12)).padStart(4, "0")}-${String((monate % 12) + 1).padStart(2, "0")}-${heute.slice(8, 10)}`;
+  return typeof iso === "string" && iso >= grenze && iso <= heute;
+};
+const anlaufstellenDa = () => schulenListe().length + tierheimeListe().length + tieraerzteListe().length >= ANLAUF_MIN;
 function schlankUmhuellen(m) {
   if (!anlaufstellenDa()) return;
   const reiter = ["runden", "schulen"];
@@ -7695,6 +7726,25 @@ async function rundeWeitergeben(text) {
     await navigator.clipboard.writeText(text); return "kopiert";
   } catch { return "fehler"; }
 }
+// Freund einladen (Vorgang 2026-12-19-1307, Felix 19.12.2026: „werbt-einen-freund-funktion hier verknüpfen“): ein kurzer Text an das
+// Teilen-Blatt, derselbe Weg wie „Runde weitergeben“ (rundeWeitergeben), sonst in die Zwischenablage. Der Text endet mit roodle-app.de, ohne
+// Kennung, ohne Zählzusatz, ohne Anfrage ins Netz; die App merkt sich nichts dazu und belohnt nichts (kein Lohn, keine Zahl „eingeladen“).
+// Erscheint nur auf Tipp: auf der plus-Seite unter dem Hinweis vor dem Kauf und in der Karte „roodle plus“ im Profil (www/premium.js), nie in
+// Entdecken. Englisch schreibt die Funktion selbst, weil der Text die Seite verlässt. Geprüft in stadtPruefen (scripts/plus-seite.mjs).
+function einladenText(en) {
+  return en
+    ? `I walk my dog with ${MARKE}. The more people from our city join, the sooner we see neighbors with dogs there. Take a look: ${RUNDE_WEITER_ADRESSE}`
+    : `Ich gehe mit meinem Hund und ${MARKE} Gassi. Je mehr aus unserer Stadt dabei sind, desto eher sehen wir dort auch Nachbarn mit Hund. Schau es dir an: ${RUNDE_WEITER_ADRESSE}`;
+}
+async function freundEinladen(knopf) {
+  if (knopf && knopf.dataset.laeuft) return;
+  if (knopf) knopf.dataset.laeuft = "1";
+  try {
+    const erg = await rundeWeitergeben(einladenText(EN));
+    if (erg === "kopiert") statusBand(RUNDE_TEILEN_KOPIERT);
+    else if (erg === "fehler") statusBand(RUNDE_TEILEN_FEHLER);
+  } finally { if (knopf) delete knopf.dataset.laeuft; }
+}
 // Brut- und Setzzeit an Runden (Vorgang 2026-12-04-0000, Ziel 2, Schalter LEINENZEIT_HINWEIS oben). Eine Runde darf das optionale Feld
 // `leinenzeit` tragen: { von: "TT.MM", bis: "TT.MM", quelle: { titel, url }, geprueft: "JJJJ-MM-TT" }. Der Zeitraum gilt jedes Jahr gleich,
 // Anfangs- und Endtag zählen mit, ein Zeitraum über den Jahreswechsel (von nach bis) wird richtig gerechnet. Fehlt die Quelle (Titel und
@@ -7776,6 +7826,7 @@ const schulenListe = () => {
   const d = (typeof window !== "undefined" && window.SCHULEN) || {};
   return (Array.isArray(d.eintraege) ? d.eintraege : [])
     .filter((s) => schuleGueltig(s) && s.stadt === S.stadt)
+    .filter((s) => anlaufFrisch(s.geprueft))
     .sort((a, b) => a.name.localeCompare(b.name, "de"));
 };
 const datumDe = (iso) => iso.split("-").reverse().join(".");
@@ -7813,6 +7864,7 @@ const tierheimeListe = () => {
   const d = (typeof window !== "undefined" && window.TIERHEIME) || {};
   return (Array.isArray(d.eintraege) ? d.eintraege : [])
     .filter((t) => schuleGueltig(t) && t.stadt === S.stadt)
+    .filter((t) => anlaufFrisch(t.geprueft))
     .sort((x, y) => x.name.localeCompare(y.name, "de"));
 };
 function tierheimeSektion() {
@@ -7844,6 +7896,7 @@ const tieraerzteListe = () => {
   const d = (typeof window !== "undefined" && window.TIERAERZTE) || {};
   return (Array.isArray(d.eintraege) ? d.eintraege : [])
     .filter((v) => schuleGueltig(v) && v.stadt === S.stadt)
+    .filter((v) => anlaufFrisch(v.geprueft))
     .sort((p, q) => p.name.localeCompare(q.name, "de"));
 };
 function tieraerzteSektion() {
@@ -8078,18 +8131,13 @@ const hundId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypt
 // Die Karte steht nur da, wenn es weitere Hunde gibt; „Weiteren Hund hinzufügen“ ist eine Zeile in der Liste darunter (das Profil
 // bleibt so kurz wie vorher, Prüfung „Profil aufgeräumt“).
 const hundePlatz = () => 1 + weitereHunde().length < HUNDE_GESAMT;
-// Weitere Hunde als plus-Vorteil (PLUS_MEHRERE_HUNDE, Vorgang 2026-12-13-2342). Die eine Entscheidung: ohne beide Schalter immer ja, mit beiden
-// nur, wenn der Server plus für das angemeldete Konto bestätigt hat. Ändern und Entfernen fragen sie nie, darum bleibt jeder vorhandene Hund.
-function weitererHundErlaubt() { return !(PLUS_MEHRERE_HUNDE === true && PREMIUM_SICHTBAR === true) || (typeof window !== "undefined" && !!window.ROODLE_PREMIUM && typeof window.ROODLE_PREMIUM.hatPlus === "function" && window.ROODLE_PREMIUM.hatPlus() === true); }
-// Die eine Stelle, an der ein weiterer Hund dazukommt: neue Liste, oder null, wenn kein Platz ist oder plus fehlt.
-function hundNeu(liste, daten) { return 1 + liste.length >= HUNDE_GESAMT || !weitererHundErlaubt() ? null : [...liste, { id: hundId(), spiel: [], vertraeglich: [], spielFrei: "", ...daten }]; }
-// Ein vorhandener Hund wird geändert, ohne Frage nach plus.
+// Weitere Hunde sind für alle kostenlos (Felix und Laura, 19.12.2026, Vorgang 2026-12-19-1308): keine Frage nach plus, Konto oder Stadt.
+// Die eine Stelle, an der ein weiterer Hund dazukommt: neue Liste, oder null, wenn kein Platz ist.
+function hundNeu(liste, daten) { return 1 + liste.length >= HUNDE_GESAMT ? null : [...liste, { id: hundId(), spiel: [], vertraeglich: [], spielFrei: "", ...daten }]; }
+// Ein vorhandener Hund wird geändert.
 function hundAendern(liste, id, daten) { return liste.map((x) => (x.id === id ? { ...x, ...daten } : x)); }
-const HUND_PLUS_SATZ = `Weitere Hunde gehören zu ${MARKE} plus. Hunde, die du schon angelegt hast, bleiben.`;
-// Der Knopf „Hund hinzufügen“: mit Platz und ohne plus (bei Schalter an) bleibt er sichtbar, ist gesperrt und verweist mit einem ruhigen Satz
-// auf die plus-Seite, damit niemand sucht.
-function hundNeuKnopfHtml() { return weitererHundErlaubt() ? `<button type="button" class="chip" id="hund-hinzufuegen" style="margin:0" aria-label="Weiteren Hund hinzufügen">Hund hinzufügen</button>` : `<button type="button" class="chip" id="hund-hinzufuegen" data-hund-gesperrt aria-disabled="true" aria-describedby="hund-plus-satz" style="margin:0" aria-label="Weiteren Hund hinzufügen, gehört zu ${MARKE} plus">Hund hinzufügen</button>`; }
-function hundPlusSatzHtml() { return weitererHundErlaubt() ? "" : `<p class="klein" id="hund-plus-satz" data-hund-plus style="margin:6px 0 0">${esc(HUND_PLUS_SATZ)}</p><p style="margin:6px 0 0"><button type="button" class="chip" data-hund-plus-oeffnen style="margin:0">${esc(MARKE)} plus ansehen</button></p>`; }
+// Der Knopf „Hund hinzufügen“: steht mit Platz immer frei da.
+function hundNeuKnopfHtml() { return `<button type="button" class="chip" id="hund-hinzufuegen" style="margin:0" aria-label="Weiteren Hund hinzufügen">Hund hinzufügen</button>`; }
 function hundeKarte() {
   const p = S.profil, weitere = weitereHunde();
   const zeile = (h, erster) => `<div data-hund-zeile="${erster ? "erster" : esc(h.id)}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--edge)">
@@ -8116,8 +8164,6 @@ function hundeKarte() {
 // Ein Hund anlegen (h = null) oder ändern. Dieselben Pflichtfelder wie im Profil: Name, Rüde oder Hündin, kastriert, Größe, Energie, Foto.
 function hundBlatt(h) {
   const neu = !h, w = h || {};
-  // Auch ein Aufruf am Knopf vorbei öffnet ohne plus (bei Schalter an) kein Blatt für einen weiteren Hund.
-  if (neu && !weitererHundErlaubt()) { statusBand(HUND_PLUS_SATZ); return; }
   const o = el(`<div class="ovl"><div class="sheet" role="dialog" aria-modal="true" aria-label="${neu ? "Weiteren Hund hinzufügen" : `${esc(w.hund)} bearbeiten`}" data-hund-blatt>
     <p class="disp" style="font-size:1.1875rem;margin:0 0 6px">${neu ? "Weiteren Hund hinzufügen" : `${esc(w.hund)} bearbeiten`}</p>
     <div class="feld"><label for="h-name">Wie heißt dein Hund? ${PFLICHT}</label><input id="h-name" aria-required="true" maxlength="40" value="${esc(w.hund || "")}"></div>
@@ -8171,12 +8217,10 @@ function hundBlatt(h) {
     if (probleme.length) { fehlerZeigen(blatt, probleme); return; }
     const liste = weitereHunde();
     if (neu && 1 + liste.length >= HUNDE_GESAMT) { zu(); statusBand(`Mehr als ${HUNDE_GESAMT} Hunde gehen nicht.`); zeigeProfil(); return; }
-    // plus kann ablaufen, während das Blatt offen ist: dann kommt kein weiterer Hund dazu.
-    if (neu && !weitererHundErlaubt()) { zu(); statusBand(HUND_PLUS_SATZ); zeigeProfil(); return; }
     if (!neu && !liste.some((x) => x.id === h.id)) { zu(); statusBand("Diesen Hund gibt es auf diesem Gerät nicht mehr."); zeigeProfil(); return; }
     const daten = { hund: name, rasse, alter, hundGeschlecht: g, kastriert: ka, groesse: gr, energie: en, hundBio: eigenText(o.querySelector("#h-bio").value, 200), hundFoto: foto };
     const neueListe = neu ? hundNeu(liste, daten) : hundAendern(liste, h.id, daten);
-    if (!neueListe) { zu(); statusBand(HUND_PLUS_SATZ); zeigeProfil(); return; }
+    if (!neueListe) { zu(); statusBand(`Mehr als ${HUNDE_GESAMT} Hunde gehen nicht.`); zeigeProfil(); return; }
     const vorherS = JSON.stringify(S);
     S.weitereHunde = neueListe;
     // Nimmt das Gerät den Hund nicht an, bleibt das Blatt mit allen Eingaben offen, und auf dem Gerät steht der alte Stand.
@@ -8253,7 +8297,7 @@ function zeigeProfil() {
       ${/* Lieblingsrouten antippbar, auch aus anderen Städten (Vorgang 2026-12-13-1346); gezeichnet von lieblingsroutenEinsetzen. */ ""}
       <div data-lieblingsrouten-platz></div>
       ${(p.spiel && p.spiel.length) || p.spielFrei ? `<p><b>Spielt gern:</b> ${esc((p.spiel || []).map((x) => L(SPIEL, x)).join(", "))}${(p.spiel || []).length && p.spielFrei ? ", " : ""}${p.spielFrei ? `<span translate="no">${esc(p.spielFrei)}</span>` : ""}</p>` : ""}
-      ${gassiRouten().length || hundePlatz() ? `<p style="margin:6px 0 0;display:flex;flex-wrap:wrap;gap:6px">${gassiRouten().length ? `<button type="button" class="chip" id="lieblingsrouten-waehlen" style="margin:0">${(p.lieblingsrouten || []).length ? "Lieblingsrouten ändern" : "Lieblingsrouten wählen"}</button>` : ""}${hundePlatz() ? hundNeuKnopfHtml() : ""}</p>${hundePlatz() ? hundPlusSatzHtml() : ""}` : ""}${passungHinweisHtml()}${(() => {
+      ${gassiRouten().length || hundePlatz() ? `<p style="margin:6px 0 0;display:flex;flex-wrap:wrap;gap:6px">${gassiRouten().length ? `<button type="button" class="chip" id="lieblingsrouten-waehlen" style="margin:0">${(p.lieblingsrouten || []).length ? "Lieblingsrouten ändern" : "Lieblingsrouten wählen"}</button>` : ""}${hundePlatz() ? hundNeuKnopfHtml() : ""}</p>` : ""}${passungHinweisHtml()}${(() => {
       // Ehrlich statt anspornend: EINE Zeile, die benennt was fehlt - kein
       // Prozentbalken, kein „Profil zu 60 % vollständig", keine Belohnung wenn
       // es voll ist (dann steht hier nichts). Wer nichts ergänzen will, wird
@@ -8328,8 +8372,6 @@ function zeigeProfil() {
   if (weitereHunde().length) m.appendChild(hundeKarte());
   const hundNeuKnopf = $("#hund-hinzufuegen");
   if (hundNeuKnopf) hundNeuKnopf.onclick = () => hundBlatt(null);
-  const hundPlusKnopf = $("[data-hund-plus-oeffnen]");
-  if (hundPlusKnopf) hundPlusKnopf.onclick = () => { if (window.ROODLE_PREMIUM) window.ROODLE_PREMIUM.seiteOeffnen(); };
   const liste = el(`<section class="card" style="padding:4px 16px"></section>`);
   m.appendChild(liste);
   const zeilen = [
@@ -8395,9 +8437,9 @@ function zeigeProfil() {
       deshalb steht „ca." davor. ${SCHLANK ? `Andere Menschen und Hunde zeigt ${MARKE} nicht, und es erfindet keine.` : `Andere Menschen und Hunde zeigt ${MARKE} in dieser Version nicht:
       Nachbarn finden und Hundetreffen kommen in einer späteren Version, mit echten Menschen und
       nicht mit erfundenen.`}</p>`}
-      <p><b><span>${MARKE}</span> gibt zurück:</b> Wenn ${MARKE} eines Tages Geld verdient,
+      ${PREMIUM_SICHTBAR ? "" /* Mit plus stimmt „weder Einnahmen“ nicht mehr (Vorgang 2026-12-19-1309, Abnahme Fund B3). */ : `<p><b><span>${MARKE}</span> gibt zurück:</b> Wenn ${MARKE} eines Tages Geld verdient,
       wollen wir einen Teil an Hunde in Not geben. Heute ist das ein Vorsatz und kein Versprechen: es gibt weder Einnahmen
-      noch eine ausgewählte Organisation. Sobald beides steht, sagen wir hier, wer es ist.</p></details>
+      noch eine ausgewählte Organisation. Sobald beides steht, sagen wir hier, wer es ist.</p>`}</details>
     <details class="auf"><summary>Deine Daten</summary>
       <p>${kontoKarteHier() && window.ROODLE_KONTO // Mit Konto (19.10.2026): Server genannt; außerhalb der Startstadt nur für Angemeldete, sonst wie 1.0.
         ? "Ohne Anmeldung bleibt alles auf diesem Gerät. Meldest du dich an und übernimmst dein Profil, liegt es zusätzlich in deinem Konto bei unserem Anbieter in der EU, und dort laufen dann auch deine Wuffs, Matches und Nachrichten (Datenschutz, Abschnitt 12). Kein Tracking. Löschen jederzeit über"
@@ -8633,6 +8675,8 @@ function textgroesseDeckeln() {
 
 (async function init() {
   if (SICHT_NEU) document.documentElement.classList.add("sicht-neu");
+  // Mit SICHT_NEU folgt auch die Statusfarbe dem dunklen System (index.html trägt nur Weiß; die erste passende Angabe gilt).
+  if (SICHT_NEU) { const m = document.createElement("meta"); m.name = "theme-color"; m.media = "(prefers-color-scheme: dark)"; m.content = "#17150F"; document.head.prepend(m); }
   if (MARKENSCHRIFT) document.documentElement.classList.add("markenschrift");
   textgroesseDeckeln();
   // iOS ändert die Textgröße zur Laufzeit, wenn man in den Einstellungen dreht

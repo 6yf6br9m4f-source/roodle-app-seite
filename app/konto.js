@@ -62,7 +62,10 @@
   // Darum nennt der Satz die Auskunft über dieselbe Adresse, als eigener Textknoten (Übersetzung in sprache-en-4.js); die App sendet nichts.
   // Wie die Anfrage beantwortet wird, steht in backend/MODERATION.md.
   const SPERR_ADRESSE = () => (typeof SUPPORT_KONTAKT === "string" && SUPPORT_KONTAKT) || "hello@roodle-app.de";
-  const sperrSatz = (stil) => `<p class="klein" data-gesperrt-satz style="${stil == null ? "margin:0 0 8px" : stil}">Dein Konto ist nach einer Meldung gesperrt. Deine Runden und dein Profil auf diesem Gerät bleiben. Wenn du widersprechen möchtest, schreib an <a href="mailto:${esc(SPERR_ADRESSE())}">${esc(SPERR_ADRESSE())}</a>. <span data-gesperrt-auskunft>Eine Auskunft über deine gespeicherten Daten bekommst du ebenfalls über diese Adresse.</span></p>`;
+  // Löschen und Auskunft für ein gesperrtes Konto gehen per Mail (Felix, 19.12.2026, Vorgang 2026-12-19-1309): Die Sperre verhindert die
+  // Anmeldung, darum nennt der Satz beides und die Frist wie die Datenschutzseite; der Link füllt Adresse und Betreff vor, senden tut die Person.
+  const SPERR_BETREFF = "Gesperrtes Konto: Widerspruch, Löschen oder Auskunft";
+  const sperrSatz = (stil) => `<p class="klein" data-gesperrt-satz style="${stil == null ? "margin:0 0 8px" : stil}">Dein Konto ist nach einer Meldung gesperrt. Deine Runden und dein Profil auf diesem Gerät bleiben. Wenn du widersprechen möchtest, schreib an <a href="mailto:${esc(SPERR_ADRESSE())}?subject=${encodeURIComponent(SPERR_BETREFF)}">${esc(SPERR_ADRESSE())}</a>. <span data-gesperrt-auskunft>Dein Konto löschen lassen oder eine Auskunft über deine gespeicherten Daten bekommen kannst du ebenfalls über diese Adresse, geschrieben von der Adresse deines Kontos. Wir erledigen beides binnen 30 Tagen.</span></p>`;
 
   // ---------- Startstadt (Vorgang 2026-11-21-1605) ----------
   // Nachbarn und jeder Hinweis aufs Konto nur in der Startstadt und für die Prüfadresse; die Regel steht einmal in app.js (nachbarnHier).
@@ -374,7 +377,7 @@
     if (!b || !Array.isArray(b.absaetze)) { hinweis("Die Nutzungsbedingungen fehlen in dieser Fassung."); return; }
     const o = blatt("Nutzungsbedingungen", `<div data-bedingungen style="max-height:60vh;overflow:auto">
       <p class="klein" style="margin:0 0 8px">Stand ${esc(b.stand)}</p>
-      ${b.absaetze.map(([t, x]) => `<h3 style="margin:10px 0 3px;font-size:0.9375rem">${esc(t)}</h3><p class="klein" style="margin:0">${esc(x)}</p>`).join("")}
+      ${(typeof b.absaetzeJetzt === "function" ? b.absaetzeJetzt(typeof PREMIUM_SICHTBAR !== "undefined" && PREMIUM_SICHTBAR === true) : b.absaetze).map(([t, x]) => `<h3 style="margin:10px 0 3px;font-size:0.9375rem">${esc(t)}</h3><p class="klein" style="margin:0">${esc(x)}</p>`).join("")}
     </div>
     <div class="aktionen"><button type="button" class="btn btn-sun" id="ko-bed-zu">Schließen</button></div>`);
     o.querySelector("#ko-bed-zu").onclick = () => o.remove();
@@ -618,7 +621,7 @@
         await api.melden(person.id, grund, o.querySelector("#ko-text").value);
         o.remove();
         // Die Frist steht dort, wo man meldet (Q1 Fund 7), im Wortlaut der Datenschutzseite (store/datenschutz.html, Melden).
-        const o2 = blatt("Danke", `<p class="klein" data-melden-frist style="margin:0 0 10px">Die Meldung ist beim roodle-Team angekommen. Wir sehen jede Meldung innerhalb von 24 Stunden an, auch am Wochenende. Willst du ${name} auch blockieren?</p>
+        const o2 = blatt("Danke", `<p class="klein" data-melden-frist style="margin:0 0 10px">Die Meldung ist beim roodle-Team angekommen. Wir sehen jede Meldung innerhalb von 72 Stunden an, auch am Wochenende. Willst du ${name} auch blockieren?</p>
           <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-fertig">Nur melden</button><button type="button" class="btn btn-sun" id="ko-block">Auch blockieren</button></div>`);
         o2.querySelector("#ko-fertig").onclick = () => { o2.remove(); if (danach) danach("gemeldet"); };
         o2.querySelector("#ko-block").onclick = () => { o2.remove(); blockierenDialog(person, danach); };
@@ -2045,7 +2048,7 @@
         const grund = gewaehlterGrund(o);
         if (!grund) { meldung(o, GRUND_FEHLT); return; }
         ja.disabled = true; meldung(o, "");
-        try { await api.gassiMelden(r.id, grund); o.remove(); hinweis("Danke. Wir sehen jede Meldung innerhalb von 24 Stunden an, auch am Wochenende."); await laden(); }
+        try { await api.gassiMelden(r.id, grund); o.remove(); hinweis("Danke. Wir sehen jede Meldung innerhalb von 72 Stunden an, auch am Wochenende."); await laden(); }
         catch (e) { ja.disabled = false; meldung(o, "Nicht gemeldet. " + fehlerText(e)); }
       };
     }
@@ -2136,7 +2139,7 @@
       const s = Math.min((W - 2 * rand) / bx, (H - 2 * rand) / by);
       const ox = (W - bx * s) / 2, oy = (H - by * s) / 2;
       const xy = punkte.map((p) => [ox + (p[1] - minLo) * f * s, oy + (maxLa - p[0]) * s].map((n) => Math.round(n * 10) / 10));
-      return `<svg data-runde-svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Strecke der Runde" style="width:100%;height:auto;background:var(--cream,#FFF6E1);border-radius:12px">
+      return `<svg data-runde-svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Strecke der Runde" style="width:100%;height:auto;background:var(--cream,#FFFFFF);border-radius:12px">
         <polyline points="${xy.map((q) => q.join(",")).join(" ")}" fill="none" stroke="#1B8D5E" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
         <circle cx="${xy[0][0]}" cy="${xy[0][1]}" r="5" fill="#231F77"/></svg>`;
     }

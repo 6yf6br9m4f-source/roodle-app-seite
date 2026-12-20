@@ -61,13 +61,8 @@
   // Der erste Vorteil, „Vorschläge ohne Tagesgrenze“ (Vorgang 2026-12-13-1729), steht nur auf Karte und Seite, wenn sein eigener Schalter
   // PLUS_OHNE_TAGESGRENZE in app.js an ist. Ob er für jemanden gilt, entscheidet tagesGrenze() in app.js mit hatPlus() von hier.
   function ohneGrenzeAn() { return an() && typeof PLUS_OHNE_TAGESGRENZE !== "undefined" && PLUS_OHNE_TAGESGRENZE === true; }
-  // Der zweite Vorteil, „weitere Hunde im Profil“ (Vorgang 2026-12-13-2342), steht nur auf Karte und Seite, wenn sein eigener Schalter
-  // PLUS_MEHRERE_HUNDE in app.js an ist. Ob er für jemanden gilt, entscheidet weitererHundErlaubt() in app.js mit hatPlus() von hier.
-  function hundeAn() { return an() && typeof PLUS_MEHRERE_HUNDE !== "undefined" && PLUS_MEHRERE_HUNDE === true; }
-  function hundeSatz() {
-    return hundeAn() ? "Mit " + MARKE + " plus legst du neben deinem ersten Hund weitere Hunde im Profil an. Hunde, die du schon angelegt hast, bleiben auch ohne plus." : "";
-  }
-  // Der dritte Vorteil, „eigene Gassirunden speichern“ (Vorgang 2026-12-14-0243), steht nur auf Karte und Seite, wenn sein eigener Schalter
+  // Weitere Hunde im Profil sind kein Vorteil von plus: Sie sind für alle kostenlos (Felix und Laura, 19.12.2026, Vorgang 2026-12-19-1308).
+  // Der zweite Vorteil, „eigene Gassirunden speichern“ (Vorgang 2026-12-14-0243), steht nur auf Karte und Seite, wenn sein eigener Schalter
   // EIGENE_RUNDEN_SICHTBAR in app.js an ist. Ob er für jemanden gilt, entscheidet eigeneRundeSpeichernErlaubt() in app.js mit hatPlus() von hier.
   function rundenAn() { return an() && typeof EIGENE_RUNDEN_SICHTBAR !== "undefined" && EIGENE_RUNDEN_SICHTBAR === true; }
   function rundenSatz() {
@@ -79,21 +74,17 @@
   // Ein neuer Vorteil trägt sich hier mit einer Zeile ein und bekommt seinen Satz in inhaltSatz und karteSatz.
   var VORTEILE = [
     { schluessel: "grenze", titel: "Vorschläge ohne Tagesgrenze", an: ohneGrenzeAn, nachbarn: true },
-    { schluessel: "hunde", titel: "Weitere Hunde im Profil", an: hundeAn, nachbarn: false },
     { schluessel: "runden", titel: "Eigene Gassirunden speichern", an: rundenAn, nachbarn: false },
   ];
   function vorteileAn() { return VORTEILE.filter(function (v) { return v.an() === true; }); }
   function inhaltSatz() {
     if (!vorteileAn().length) return MARKE + " plus ist vorbereitet. Welche Vorteile dazugehören, steht hier, sobald sie gebaut sind. Bis dahin ändert ein Abo an der App nichts.";
     if (ohneGrenzeAn()) return MARKE + " plus hebt die Tagesgrenze unter Entdecken auf: Du siehst alle Hunde deiner Stadt, die " + MARKE + " dir zeigen kann, und keinen doppelt. Wählst du im Profil eine kleinere Zahl, gilt deine Wahl.";
-    if (hundeAn()) return hundeSatz();
     return rundenSatz();
   }
   function karteSatz() {
     var dazu = rundenAn() ? KARTE_RUNDEN_DAZU : "";
-    if (ohneGrenzeAn() && hundeAn()) return "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken, und du legst weitere Hunde im Profil an." + dazu;
     if (ohneGrenzeAn()) return "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken." + dazu;
-    if (hundeAn()) return "Ein Abo über den App Store. Mit ihm legst du weitere Hunde im Profil an." + dazu;
     if (rundenAn()) return "Ein Abo über den App Store. Mit ihm speicherst du eigene Gassirunden in deinem Konto.";
     return "Ein Abo über den App Store, vorbereitet und noch ohne eigene Vorteile.";
   }
@@ -140,7 +131,8 @@
   // Arbeitsspeicher, je Konto und Stadt; jedes Öffnen der Seite fragt neu. Drei Stände: offen (der Server sagt ja), zu (er sagt nein) und
   // unbekannt (nicht angemeldet, keine Verbindung, Fehler, noch keine Antwort). Unbekannt gilt nie als offen. Die Stadt ist die aus dem Profil
   // (S.stadt), sonst die Startstadt. Die App rechnet keine Schwelle und nennt keine Zahl.
-  var stadt = { konto: null, schluessel: null, wert: "unbekannt" };
+  // zahl: { profile, grenze } aus stadtStand (schema-023) nur bei „zu“, sonst null; dann steht der Hinweis vor dem Kauf ohne Zahl.
+  var stadt = { konto: null, schluessel: null, wert: "unbekannt", zahl: null };
   function stadtSchluessel() {
     if (typeof S !== "undefined" && S && typeof S.stadt === "string" && S.stadt) return S.stadt;
     return typeof STARTSTADT === "string" && STARTSTADT ? STARTSTADT : "muenchen";
@@ -155,11 +147,34 @@
   }
   function stadtFragen() {
     var k = konto(), key = stadtSchluessel();
-    if (!k || typeof k.api.stadtOffen !== "function") { stadt = { konto: null, schluessel: null, wert: "unbekannt" }; return Promise.resolve("unbekannt"); }
+    if (!k || typeof k.api.stadtOffen !== "function") { stadt = { konto: null, schluessel: null, wert: "unbekannt", zahl: null }; return Promise.resolve("unbekannt"); }
     return Promise.resolve()
       .then(function () { return k.api.stadtOffen(key); })
       .then(function (ja) { return ja === true ? "offen" : ja === false ? "zu" : "unbekannt"; }, function () { return "unbekannt"; })
-      .then(function (w) { stadt = { konto: k.id, schluessel: key, wert: w }; return w; });
+      .then(function (w) {
+        // Bei geschlossener Stadt die Zahl der Profile, dieselbe wie in Entdecken (stadtStand); fehlt sie, steht der Hinweis ohne Zahl.
+        if (w !== "zu" || typeof k.api.stadtStand !== "function") return { w: w, zahl: null };
+        return Promise.resolve().then(function () { return k.api.stadtStand(key); })
+          .then(function (z) { return { w: w, zahl: zahlGueltig(z) ? z : null }; }, function () { return { w: w, zahl: null }; });
+      })
+      .then(function (r) { stadt = { konto: k.id, schluessel: key, wert: r.w, zahl: r.zahl }; return r.w; });
+  }
+  function zahlGueltig(z) {
+    return !!z && Number.isInteger(z.profile) && Number.isInteger(z.grenze) && z.grenze > 0 && z.profile >= 0 && z.profile < z.grenze;
+  }
+  // ---------- Hinweis vor dem Kauf und Freund einladen (Vorgang 2026-12-19-1307, Felix 19.12.2026: Kauf immer, „aber ein hinweis davor, dass
+  // noch wenig nutzer im eigenen gebiet sind“, Einladen „hier verknüpfen“) ----------
+  // Bei geschlossener Stadt und freiem Kauf steht direkt über „Abonnieren“ ein ruhiger Satz: wie viele Profile in der Stadt sind (nur die Zahl
+  // vom Server, sonst ohne Zahl) und dass plus trotzdem kaufbar ist. Kein Hemmnis, kein Druck. Darunter „Freund einladen“ (freundEinladen in
+  // app.js): ein Text mit roodle-app.de an das Teilen-Blatt, ohne Kennung, ohne Zähler, ohne Lohn.
+  function kaufHinweisSatz() {
+    if (stadtWert() !== "zu") return "";
+    var name = stadtNameVon(stadtSchluessel()), wo = name ? "In " + name : "In deiner Stadt", z = stadt.zahl;
+    var erst = z ? wo + " sind bisher " + z.profile + " von " + z.grenze + " Profilen angemeldet." : wo + " sind bisher wenige Profile angemeldet.";
+    return erst + " Du kannst " + MARKE + " plus trotzdem schon abonnieren; was Nachbarn braucht, wirkt erst, wenn die Stadt offen ist.";
+  }
+  function einladenKnopfHtml() {
+    return typeof freundEinladen === "function" ? '<button type="button" class="chip" data-plus-einladen style="min-height:44px;margin:0 0 10px">Freund einladen</button>' : "";
   }
   function stadtSatz(w) {
     if (w === "offen") return "";
@@ -183,6 +198,7 @@
       if (v.nachbarn) h += '<p class="klein" data-plus-wirkt="' + esc(v.schluessel) + '" style="margin:0 0 10px">' + esc(v.titel + WIRKT_SPAETER) + "</p>";
     });
     if (kaufGesperrt()) h += '<p class="klein" data-plus-kauf-spaeter style="margin:0 0 10px">' + esc(KAUF_SPAETER_SATZ) + "</p>";
+    else if (konto() && kaufHinweisSatz()) h += '<p class="klein" data-plus-kauf-hinweis style="margin:0 0 10px">' + esc(kaufHinweisSatz()) + "</p>" + einladenKnopfHtml();
     return '<div data-plus-stadt="' + w + '">' + h + "</div>";
   }
 
@@ -290,11 +306,9 @@
   function seiteHtml() {
     return '<div class="ovl" data-plus-seite><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(MARKE) + ' plus">'
       + '<p class="disp" style="font-size:1.1875rem;margin:0 0 6px"><span style="text-transform:none">' + esc(MARKE) + "</span> plus</p>"
-      + '<p class="klein" data-plus-inhalt' + (vorteileAn().length ? " data-plus-vorteil" : "") + (!ohneGrenzeAn() && hundeAn() ? " data-plus-hunde" : "") + (!ohneGrenzeAn() && !hundeAn() && rundenAn() ? " data-plus-runden" : "") + ' style="margin:0 0 10px">' + esc(inhaltSatz()) + "</p>"
-      // Mit beiden Vorteilen steht der zu den Hunden als eigener Satz unter dem zur Tagesgrenze.
-      + (ohneGrenzeAn() && hundeAn() ? '<p class="klein" data-plus-hunde style="margin:0 0 10px">' + esc(hundeSatz()) + "</p>" : "")
-      // Der Satz zu den eigenen Runden steht als eigener Satz da, sobald ein anderer Vorteil den ersten Absatz trägt.
-      + ((ohneGrenzeAn() || hundeAn()) && rundenAn() ? '<p class="klein" data-plus-runden style="margin:0 0 10px">' + esc(rundenSatz()) + "</p>" : "")
+      + '<p class="klein" data-plus-inhalt' + (vorteileAn().length ? " data-plus-vorteil" : "") + (!ohneGrenzeAn() && rundenAn() ? " data-plus-runden" : "") + ' style="margin:0 0 10px">' + esc(inhaltSatz()) + "</p>"
+      // Der Satz zu den eigenen Runden steht als eigener Satz da, sobald der Vorteil ohne Tagesgrenze den ersten Absatz trägt.
+      + (ohneGrenzeAn() && rundenAn() ? '<p class="klein" data-plus-runden style="margin:0 0 10px">' + esc(rundenSatz()) + "</p>" : "")
       + (hatPlus() ? '<p data-plus-aktiv style="margin:0 0 10px"><b>' + esc(MARKE) + " plus ist aktiv.</b></p>" : "")
       + serverHtml()
       // Ein wartender oder gescheiterter Kauf steht über allem, was gekauft werden kann; ein wartender sieht nie aus wie ein gekaufter.
@@ -584,6 +598,8 @@
         if (ziel && typeof ziel.focus === "function") ziel.focus();
       });
     };
+    var einladen = offen.querySelector("[data-plus-einladen]");
+    if (einladen) einladen.onclick = function () { freundEinladen(einladen); };
     var pruefen = offen.querySelector("[data-plus-pruefen]");
     if (pruefen) pruefen.onclick = function () {
       if (stand.beschaeftigt) return;
@@ -595,7 +611,7 @@
   function seiteOeffnen() {
     if (!an() || offen) return;
     // Jedes Öffnen fragt den Stand der Stadt neu; bis zur Antwort heißt er unbekannt.
-    stadt = { konto: null, schluessel: null, wert: "unbekannt" };
+    stadt = { konto: null, schluessel: null, wert: "unbekannt", zahl: null };
     // Das Ergebnis eines früheren Wiederherstellens gilt nur, solange die Seite offen war.
     wieder = { konto: null, fall: null, grund: null };
     offen = el(seiteHtml());
@@ -612,8 +628,13 @@
     var k = el('<section class="card" id="plus-karte" data-plus-karte style="padding:12px 16px;margin-top:13px" aria-label="' + esc(MARKE) + ' plus">'
       + '<p class="caps" style="margin-bottom:2px"><span style="text-transform:none">' + esc(MARKE) + "</span> plus</p>"
       + '<p class="klein" style="margin:0 0 8px">' + esc(karteSatz()) + "</p>"
-      + '<button type="button" class="btn btn-ghost" id="plus-oeffnen">' + esc(MARKE) + " plus ansehen</button></section>");
+      + '<button type="button" class="btn btn-ghost" id="plus-oeffnen">' + esc(MARKE) + " plus ansehen</button>"
+      // Freund einladen als ruhige Zeile im Profil (Vorgang 2026-12-19-1307): derselbe Weg wie auf der plus-Seite, nur auf Tipp.
+      + (typeof freundEinladen === "function" ? '<button type="button" class="chip" data-plus-einladen id="plus-einladen" style="min-height:44px;margin:8px 0 0">Freund einladen</button>' : "")
+      + "</section>");
     k.querySelector("#plus-oeffnen").onclick = seiteOeffnen;
+    var ein = k.querySelector("#plus-einladen");
+    if (ein) ein.onclick = function () { freundEinladen(ein); };
     return k;
   }
 
@@ -649,11 +670,11 @@
     // Derselbe Weg wie der Zuhörer auf das Ereignis „neuerKauf“ der Brücke (für die Prüfung „Zuhörer schließt erst nach Ja ab“).
     neuerKauf: function (x) { return neuerKauf(x); },
     // Die Sätze zum Vorteil, wie Karte und Seite sie zeigen (für die Prüfung „Plus ohne Tagesgrenze“).
-    inhaltSatz: inhaltSatz, karteSatz: karteSatz, hundeSatz: hundeSatz, rundenSatz: rundenSatz,
+    inhaltSatz: inhaltSatz, karteSatz: karteSatz, rundenSatz: rundenSatz,
     // Der Hinweis beim Konto löschen (www/konto.js, loeschenDialog) und der Weg zu Apples Abo-Verwaltung, derselbe wie der Knopf der Seite.
     loeschHinweis: loeschHinweis, aboLoeschenSatz: aboLoeschenSatz, aboVerwalten: aboVerwalten,
     // Stand der Stadt vor dem Kaufknopf (für die Prüfung „Stand der Stadt auf der plus-Seite“): fragen, ablesen, die Seite als Text.
-    stadtFragen: stadtFragen, stadtStand: stadtWert, laden: laden, seiteHtml: seiteHtml,
+    stadtFragen: stadtFragen, stadtStand: stadtWert, laden: laden, seiteHtml: seiteHtml, kaufHinweisSatz: kaufHinweisSatz,
     // Die Produkte von Apple (für die Prüfung „plus-Seite ohne Produkte von Apple“): der Fall (laedt, geladen, leer, fehler), derselbe Weg
     // wie „Nochmal versuchen“ und der Satz ohne Produkte.
     produkteFall: produkteFall, produkteLaden: function () { return produkteNeu(); }, leerSatz: function () { return LEER_SATZ; },

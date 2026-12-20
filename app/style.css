@@ -1,7 +1,7 @@
 /* roodle - Brand-System "R Pack Heart" (Investoren-Vorgabe 16.08.2026, verbindlich).
    Palette seit 24.10.2026 (Felix und Laura, Redesign der Hauptfarben, Icon Nr. 6):
    grün #1B8D5E (Primäraktion, Hund 1; Flächen mit Schrift #167A51) · blau-violett #231F77 (Sekundär, Hund 2) ·
-   minze #8FD8B4 und lavendel #B7B3EE (dezente Hervorhebung, Erfolg, Herz) · cream #FFF6E1 (Fläche) ·
+   minze #8FD8B4 und lavendel #B7B3EE (dezente Hervorhebung, Erfolg, Herz) · Grund weiß #FFFFFF (seit 19.12.2026, vorher Beige) ·
    ink #2F2F2F (Text, Wortmarke - NICHT #2A2B26!). Vorher (bis 23.10.2026): #FFD56B #B7D6F2 #BFD6B5.
    Typografie: Nunito Bold/ExtraBold (Variable Font, SIL OFL - App-Embedding erlaubt;
    damit ist die im Prompt angeforderte Lizenzprüfung bestätigt).
@@ -29,8 +29,12 @@
   --sky:#231F77; --sky-deep:#18155A; --sky-tint:#E8E7F5; --on-sky:#FFFFFF;
   --meadow:#8FD8B4; --meadow-deep:#2F9D69; --meadow-tint:#EAF7F0;
   --lavendel:#B7B3EE; --lavendel-tint:#F0EFFB;
-  --cream:#FFF6E1; --surface:#FFFFFF; --fog:#F2F2F2;
-  --ink:#2F2F2F; --ink2:#5E5A50; --edge:#EBE4D2; --alert:#8F3B32;
+  --cream:#FFFFFF; --surface:#FFFFFF; --fog:#F2F2F2;
+  --ink:#2F2F2F; --ink2:#5E5A50; --edge:#E3E3E3; --alert:#8F3B32;
+  /* Weißer Grund seit 19.12.2026 (Felix und Laura, Wahl (a): „Beige und Gelb passen nicht, lieber Weiß“, Vorgang 2026-12-19-1311).
+     Der Name --cream bleibt (Kontrakt, viele Stellen lesen ihn), er trägt jetzt Weiß. Der Rand --edge ist neutral grau statt beige;
+     Karten heben sich mit ihm und einem leisen Schatten vom gleich weißen Grund ab. Die Prüfung „Palette exakt …“ misst den
+     Kontrast jeder Schrift auf ihrer Fläche (4,5:1, große Schrift und Zeichen 3:1) und sucht beige Reste. */
   /* --ink2 seit 29.11.2026 #5E5A50 statt #6B675C (Tester: „blass auf Creme und Lila“): auf dem Lila des Kastens (--sky-tint)
      5,6:1 statt 4,6:1, auf Cream 6,4:1, auf Weiß 6,9:1; heller als --ink und als der Platzhalter #58554B. */
   --scrim:rgba(47,47,47,.5);
@@ -59,10 +63,8 @@ body{ font-size:1rem; }
 /* Ein Wort, das breiter ist als seine Zeile („Tiergesundheitszentrum“ bei 200 % Schrift), bricht um, statt über
    den Kartenrand zu laufen und dort abgeschnitten zu werden. Wörter, die in die Zeile passen, bleiben unberührt. */
 body{ overflow-wrap:break-word; }
-body{ background-image:
-  radial-gradient(560px 420px at 12% 8%, var(--sun-tint), transparent 70%),
-  radial-gradient(520px 400px at 80% 12%, var(--meadow-tint), transparent 70%);
-  background-attachment:fixed; }
+/* Bis 19.12.2026 lag hier ein grüner Schimmer (zwei Verläufe aus --sun-tint und --meadow-tint) auf dem Grund. Seit dem weißen
+   Grund ist er weg: am Handy ist die Seite weiß. Den Verlauf hinter dem Handyrahmen am Rechner setzt der Block „Handyrahmen“. */
 .app{ max-width:430px; margin:0 auto; min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; }
 .disp{ font-family:"Nunito","Trebuchet MS",Avenir,"Segoe UI",sans-serif; font-weight:800; letter-spacing:-.01em; }
 .claim{ font-family:"Nunito",sans-serif; font-weight:700; letter-spacing:.34em; text-transform:uppercase;
@@ -77,7 +79,7 @@ body{ background-image:
 .caps{ font-size:0.75rem; letter-spacing:.15em; text-transform:uppercase; color:var(--ink2); font-weight:600; }
 h2.caps, h3.caps{ margin:0; font-size:0.75rem; }
 .klein{ font-size:0.7812rem; color:var(--ink2); }
-#profil-energie, #profil-luecken{ color:#4A463D; } /* nur im Profil dunkler, etwa 9:1 auf Cream */
+#profil-energie, #profil-luecken{ color:#4A463D; } /* nur im Profil dunkler, etwa 9:1 auf Weiß */
 .fehler{ color:var(--alert); font-size:0.7812rem; font-weight:600; }
 /* Ruhige Meldung bei fehlender Verbindung: Textfarbe, keine Warnfarbe, keine Zahl. */
 .ruhig{ color:var(--ink); font-size:0.875rem; margin:8px 0 0; }
@@ -126,7 +128,7 @@ main{ flex:1; padding:4px 16px max(calc(92px + env(safe-area-inset-bottom)), cal
    Seit 01.12.2026 Kopf 20 + 0, Seite 0, zusammen 20. */
 #main{ padding-top:0; }
 
-.card{ background:var(--surface); border:1px solid var(--edge); border-radius:22px; overflow:hidden; }
+.card{ background:var(--surface); border:1px solid var(--edge); border-radius:22px; overflow:hidden; box-shadow:0 1px 3px rgba(47,47,47,.07); }
 /* max-width + Ellipse: „Los - <sehr langer Hundename> wartet" lief sonst über den
    rechten Bildrand hinaus (Flotten-Fund). flex-shrink bleibt 0, damit Knöpfe
    nebeneinander nicht zerdrückt werden - die Breite deckelt jetzt max-width. */
@@ -167,7 +169,8 @@ main{ flex:1; padding:4px 16px max(calc(92px + env(safe-area-inset-bottom)), cal
   background:var(--surface); color:var(--ink); font:inherit; font-size:1.5rem; line-height:1; cursor:pointer; padding:0; }
 .stapel-pfeil:disabled{ opacity:.35; cursor:default; }
 .stapel-karte{ touch-action:pan-y; user-select:none; -webkit-user-select:none; overflow-x:hidden;
-  border:1px solid var(--edge); border-radius:18px; background:var(--cream); padding:12px 14px; outline:none; }
+  border:1px solid var(--edge); border-radius:18px; background:var(--cream); padding:12px 14px; outline:none;
+  box-shadow:0 1px 3px rgba(47,47,47,.07); }
 .stapel-zahlen{ display:flex; gap:22px; margin:6px 0 4px; }
 .stapel-zahlen b{ display:block; font-size:1.75rem; line-height:1.1; font-weight:800; }
 .stapel-zahlen span{ display:block; font-size:0.75rem; color:var(--ink2); }
@@ -513,8 +516,12 @@ h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
 @media (min-width: 768px) and (min-height: 560px) {
   .ob-start .ob-start-logo{ flex:100 1 0px; min-height:48px; max-height:min(18vh, 136px); max-height:min(18svh, 136px); }
 }
+/* Polster unten (Tester 20.12.2026, „Rechner-Ansicht schneidet Inhalt knapp ab“, Bild 02-gross-start.png): Mit 8 px Rand der Spalte und 12 px
+   von main stand das letzte Teil des Startbilds (seit 20.12.2026 die Zusage unter beiden Knöpfen) nur 20 px über der Innenkante und wirkte
+   angeklebt. Jetzt hält die Spalte unten wie in hohen Fenstern 20 px, zusammen 32 px; die Höhe zahlt das Logo (bis hinunter auf 48 px),
+   reicht sie nicht, wird der Rahmen länger und das Fenster scrollt. „Willkommen …“ misst das letzte sichtbare Teil: 24 bis 48 px. */
 @media (min-width: 768px) and (min-height: 560px) and (max-height: 960px) {
-  .ob-start{ padding-top:8px; padding-bottom:8px; --block-luecke:16px; --block-abstand:32px; }
+  .ob-start{ padding-top:8px; padding-bottom:20px; --block-luecke:16px; --block-abstand:32px; }
   .ob-start-logo{ margin:2px auto 4px; }
   .claim.ob-start-claim{ margin-bottom:6px; }
   .klein.ob-start-unter{ line-height:1.3; }
@@ -551,11 +558,43 @@ h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
 .ob-start .ob-start-profil{ box-sizing:border-box; width:100%; max-width:100%; margin:8px auto 0; padding:4px 16px;
   border:1.5px solid var(--sun-strong); border-radius:999px; background:transparent; font-weight:600; line-height:1.25; text-decoration:none; }
 .ob-start .ob-start-profil [data-start-profil-text]{ text-decoration:none; }
+/* Rückmeldung beim Antippen (19.12.2026): Der Daumen sieht sofort, dass die Schaltfläche getroffen ist. Ein heller grüner Ton (--sun-tint)
+   unter dem Rand, ohne Größenänderung und ohne Bewegung; der Rand und die 44 px Höhe bleiben, der grüne Hauptknopf bleibt die einzige
+   dauerhaft gefüllte Fläche. */
+.ob-start .ob-start-profil:active{ background:var(--sun-tint); }
+/* Hundeprofil als schlichter Link (Tester 20.12.2026, „Gleichrangige Buttons verwirren den Einstieg“, Bild 01-handy-start.png; START_PROFIL_LINK
+   in app.js): Die Umriss-Schaltfläche stand fast so breit und hoch wie der Hauptknopf da. Mit data-link ist sie ein Textlink: kein Rand, keine
+   Fläche, nur so breit wie ihr Text, mittig unter dem Knopf, Beschriftung unterstrichen in --sun-strong (auf Weiß etwa 5,4:1), halbfett, darunter
+   „freiwillig“ ohne Unterstrich in #4A463E. Die Tippfläche bleibt mindestens 44 px hoch; der grüne Hauptknopf ist der einzige große Knopf.
+   „Willkommen …“ in qa-lauf.mjs misst Rand, Breite, Unterstrich und Höhe (profilKnopfBefunde und die Schleife je Fenster). */
+.ob-start .ob-start-profil[data-link]{ width:fit-content; max-width:100%; margin:6px auto 0; padding:4px 12px; border:0; border-radius:12px;
+  background:transparent; font-weight:600; line-height:1.25; }
+.ob-start .ob-start-profil[data-link] [data-start-profil-text]{ text-decoration:underline; text-underline-offset:3px; }
+.ob-start .ob-start-profil[data-link]:not(:has([data-start-profil-text])){ text-decoration:underline; text-underline-offset:3px; }
+.ob-start .ob-start-profil[data-link] .ob-start-profil-nutzen{ margin-top:0; }
 @media (max-width: 767px) and (max-height: 700px) {
   .ob-start[data-kompakt] .ob-start-logo{ max-height:11vh; max-height:11svh; }
 }
 @media (max-width: 767px) and (max-height: 600px) {
   .ob-start[data-kompakt] .ob-start-logo{ max-height:6vh; max-height:6svh; }
+}
+/* Schritte am Knopf (Tester 18.12.2026, „Leere Fläche über dem Button“, Bild 01-handy-start.png): Auf dem großen Handy lag der freie Platz
+   unter dem letzten Schritt, die Schritte standen wie Beiwerk über einer Lücke, der Knopf weit darunter. Jetzt bilden Schritte und Knopf eine
+   Gruppe: Die Liste nimmt keinen freien Platz mehr, der Füller vor dem Knopf ist klein gedeckelt (mit dem Rand des Knopfs höchstens 38 px
+   von Schritt 3 bis zum Knopf), und was an Höhe übrig ist, steht zwischen dem Satz unter dem Leitspruch und Schritt 1, also zwischen Kopf
+   und Gruppe. Die Schritte stehen dazu weiter auseinander (10 px bei 740 px Höhe, wachsend bis 26 px ab etwa 844 px) und ab 820 px Höhe
+   eine Stufe größer (17 statt 15 px); Untertitel und Zusage wachsen mit, weil sie dieselbe Schrift tragen („Ein Block, eine Schrift“).
+   Gilt nur für das kompakte Startbild am Handy ab 740 px Höhe; kleine Handys und der Handyrahmen bleiben, wie sie sind.
+   „Willkommen …“ in qa-lauf.mjs misst auf 390 × 844 den Abstand von Schritt 3 zum Knopf, Schrift und Abstand der Schritte. */
+@media (max-width: 767px) and (min-height: 740px) {
+  .ob-start[data-kompakt]:has(.ob-start-schritte){ --block-luecke:clamp(10px, calc(10px + (100vh - 740px) * 0.154), 26px); }
+  @supports (height: 1svh) { .ob-start[data-kompakt]:has(.ob-start-schritte){ --block-luecke:clamp(10px, calc(10px + (100svh - 740px) * 0.154), 26px); } }
+  .ob-start[data-kompakt] > .ob-start-schritte{ flex-grow:0; }
+  .ob-start[data-kompakt]:has(.ob-start-schritte)::before{ max-height:none; }
+  .ob-start[data-kompakt]:has(.ob-start-schritte)::after{ max-height:14px; }
+}
+@media (max-width: 767px) and (min-height: 820px) {
+  .ob-start[data-kompakt]:has(.ob-start-schritte){ --schritt-schrift:max(17px, 1.0625rem); }
 }
 
 /* Deck */
@@ -795,7 +834,7 @@ button.badge{ border:0; font-family:inherit; line-height:inherit; cursor:pointer
 .chatansicht .von-mir{ align-self:flex-end; }
 .chatansicht .von-ihm{ align-self:flex-start; background:var(--cream); border:1px solid var(--edge); }
 .blasenzeit{ display:block; margin-top:3px; font-size:0.75rem; line-height:1; opacity:.72; text-align:right; }
-.chattag{ align-self:center; margin:8px 0 6px; padding:3px 10px; border-radius:999px; font-size:0.75rem; color:var(--ink2); background:var(--cream); }
+.chattag{ align-self:center; margin:8px 0 6px; padding:3px 10px; border-radius:999px; font-size:0.75rem; color:var(--ink2); background:var(--fog); }
 .chatanfang{ text-align:center; padding:6px 8px 14px; margin-bottom:6px; }
 .chatanfang .anfang-titel{ margin:8px 0 10px; font-weight:700; font-size:0.9375rem; }
 .chatanfang .gruss{ max-width:84%; margin:0 auto 8px; padding:9px 13px; border-radius:16px; background:var(--sun-tint);
@@ -1106,6 +1145,34 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
 .ob-start-kasten[data-start-zusage="unten"] .banner-hinweis[data-zusage]:has(.zusage-text)::after{ content:""; flex:0 0 1.3em; }
 .ob-start-kasten[data-start-zusage="unten"] .banner-hinweis[data-zusage]:has(.zusage-text) .zusage-schloss{ flex:0 0 1.3em; margin:0; }
 .zusage-text{ flex:0 1 auto; min-width:0; }
+/* Zusage deutlich und bündig (Tester 19.12.2026, „Datenschutzhinweis schwach und schief“, Bild 01-handy-start.png): Unter dem Knopf stand
+   der Satz klein in --ink2, und weil jede Zeile für sich mittig stand, rückte eine kürzere zweite Zeile vom Schloss weg. Jetzt steht er in der
+   Grundfarbe --ink (auf Cream etwa 12:1) eine Stufe größer als die Schritte (1 px), und beide Zeilen beginnen an derselben Kante direkt rechts
+   neben dem Schloss; die Einheit aus Schloss, Text und Leerraum bleibt mittig unter dem Knopf. Das Schloss wächst über em mit. Wortlaut und
+   normale Stärke bleiben. „Willkommen …“ in qa-lauf.mjs misst je Zeile die linke Kante, die Mitte des Textes gegen den Knopf, das Schloss und
+   die Größe gegen die Schritte (blockBefunde). */
+.ob-start-kasten[data-start-zusage="unten"] .banner-hinweis[data-zusage]{ color:var(--ink); font-size:max(15px, calc(var(--schritt-schrift) * 1.0667)); }
+.ob-start-kasten[data-start-zusage="unten"] .banner-hinweis[data-zusage] .zusage-text{ text-align:left; }
+.ob-start-kasten[data-start-zusage="unten"] .zusage-schloss{ color:var(--ink); }
+/* Zusage unter beiden Knöpfen (Tester 20.12.2026, „Datenschutzhinweis klemmt zwischen Buttons“, Bild 02-gross-start.png; START_ZUSAGE_FUSS in
+   app.js, data-zusage-fuss am Kasten): Die Zusage stand zwischen „Stadt wählen“ und „Hundeprofil anlegen“, größer als „freiwillig“ im zweiten
+   Knopf, und wirkte wie ein dritter Bedienpunkt. Jetzt steht sie unter beiden Knöpfen: der Link 12 px unter dem Knopf (normaler Knopfabstand),
+   die Zusage 16 px darunter (bis 600 px Höhe 10 px, im Rahmen 20 px), in der Größe der Beschreibung im zweiten Knopf (13 px, im Rahmen beide
+   15 px, die Mindestgröße der breiten Ansicht) und in der gedämpften Textfarbe --ink2 (auf Weiß etwa 6:1), das Schloss ebenso. Schloss,
+   Einheit und Mitte bleiben wie oben. Die höhere Gewichtung gewinnt gegen „Zusage deutlich und bündig“. „Willkommen …“ in qa-lauf.mjs misst
+   Reihenfolge, Abstände, Größe gegen die Beschreibung, Farbe und Lage im Bild (blockBefunde, Fußbereich). */
+.ob-start:has(.ob-start-kasten[data-zusage-fuss]) .ob-start-profil{ margin-top:12px; }
+.banner.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss]{ margin:16px 0 0; }
+.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss] .banner-hinweis[data-zusage]{ color:var(--ink2); font-size:max(13px, 0.8125rem); line-height:1.3; }
+.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss] .zusage-schloss{ color:var(--ink2); }
+@media (max-width: 767px) and (max-height: 600px) {
+  .banner.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss]{ margin-top:10px; }
+}
+@media (min-width: 768px) and (min-height: 560px) {
+  .ob-start .ob-start-profil-nutzen{ font-size:0.8824rem; }
+  .banner.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss]{ margin-top:20px; }
+  .ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss] .banner-hinweis[data-zusage]{ font-size:0.8824rem; }
+}
 .hinweis{ background:var(--meadow-tint); border:1px solid var(--edge); border-radius:16px;
   padding:11px 13px; font-size:0.8125rem; margin:0 0 12px; }
 /* OBEN, nicht unten: unten lag das Band auf dem iPhone SE genau auf
@@ -1167,7 +1234,7 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
   display:flex; align-items:center; justify-content:center; }
 /* Der gemalte Knopf sitzt IN der Tippfläche und ist kleiner als sie. */
 .karte-knoepfe button::before{ content:""; position:absolute; width:32px; height:32px;
-  border-radius:10px; background:rgba(255,246,225,.92); border:1px solid var(--edge);
+  border-radius:10px; background:rgba(255,255,255,.92); border:1px solid var(--edge);
   box-shadow:0 1px 2px rgba(47,47,47,.12); }
 .karte-knoepfe button > *, .karte-knoepfe button{ position:relative; }
 .karte-knoepfe button span{ position:relative; z-index:1; }
@@ -1204,7 +1271,7 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
   display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap-reverse;
   gap:4px 8px; padding:0 8px; margin:0 0 max(6px, 0.375rem); min-height:22px; pointer-events:none; }
 .karte-quelle{ margin:0; font-size:0.75rem; color:var(--ink2);
-  background:rgba(255,246,225,.82); padding:2px 6px; border-radius:8px; }
+  background:rgba(255,255,255,.82); padding:2px 6px; border-radius:8px; }
 
 /* Maßstab: Eine Karte, die man zoomen kann, braucht einen Bezug. Die Zahl ist
    aus der Bounding-Box der eingebackenen Geometrie gerechnet, nicht geschätzt. */
@@ -1212,7 +1279,7 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
   border-left:2px solid var(--ink2); border-right:2px solid var(--ink2);
   border-bottom:2px solid var(--ink2); border-radius:0 0 2px 2px;
   font:600 0.75rem/1 -apple-system,system-ui,sans-serif; color:var(--ink2);
-  text-align:center; padding-top:2px; background:rgba(255,246,225,.72);
+  text-align:center; padding-top:2px; background:rgba(255,255,255,.72);
   pointer-events:none; }
 .karte-massstab[hidden]{ display:none; }
 
@@ -1310,7 +1377,8 @@ body.reiter-titel main{ padding-top:0; }
 .wie-geht > summary{ cursor:pointer; font-size:.9375rem; color:var(--ink2); min-height:44px; display:flex; align-items:center; }
 
 /* ===== Sicht neu (Roadmap roodle, Funde 6 und 26 der Zugänglichkeit; Schalter SICHT_NEU in app.js) =====
-   Jede Regel hängt an html.sicht-neu. Ohne die Klasse (Schalter aus, heute) gilt nichts von hier, die Ansicht bleibt wie bisher.
+   Jede Regel hängt an html.sicht-neu. Der Schalter ist seit 19.12.2026 an (Felix, Entscheidung (a)); ohne die Klasse gilt nichts von hier.
+   Die feste Vorgabe html{ color-scheme:light } oben gilt nur ohne Klasse: im Dunkeln setzt die erste Regel in Teil 3 light dark.
    Teil 1: Ränder von Feldern, Chips, Pfeilen, Reitern und Ghost-Knöpfen mit mindestens 3:1 zu Creme und Weiß (--rand).
    Teil 2: bei Kontrastwunsch (prefers-contrast: more) und bei großer System-Schrift (Klasse sicht-gross, ab 120 %) noch kräftiger.
    Teil 3: dunkles System (prefers-color-scheme: dark): dunkle Flächen, helle Schrift, Ränder mit mindestens 3:1, Text mit
@@ -1336,6 +1404,8 @@ html.sicht-neu.sicht-gross .feld input, html.sicht-neu.sicht-gross .feld textare
     --scrim:rgba(0,0,0,.6); --rand:#8F8978; }
   html.sicht-neu.sicht-gross{ --rand:#B3AD9B; }
   html.sicht-neu #profil-energie, html.sicht-neu #profil-luecken{ color:var(--ink2); }
+  /* Seit Oktober dazugekommen, mit fester dunkler Schrift: im Dunkeln die zweite Schrift (19.12.2026 nachgezogen). */
+  html.sicht-neu .klein.ob-start-folgt, html.sicht-neu .ob-start-profil-nutzen, html.sicht-neu [data-highlights] .klein{ color:var(--ink2); }
   html.sicht-neu .feld input::placeholder, html.sicht-neu .feld textarea::placeholder{ color:#BDB7A6; }
   html.sicht-neu .feld.zeigt-fehler input{ box-shadow:0 0 0 3px rgba(255,154,140,.2); }
   /* Was hell über Foto oder Karte liegt, bleibt hell mit dunkler Schrift. */
