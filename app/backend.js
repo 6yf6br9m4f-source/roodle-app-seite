@@ -24,6 +24,18 @@
   // Nur die Kennung des Kontos, dessen Anmeldung abgelaufen ist (kein Token, keine Adresse). Weg mit dem nächsten Anmelden oder Abmelden.
   const ABLAUF_KEY = "roodle-abgelaufen";
   const MAX_ENTDECKEN = 25;
+  // Frist jeder Anfrage (Vorgang 2026-12-20-1951): Antwortet das Netz nicht, bricht die App nach dieser Zeit ab und meldet „offline“
+  // mit NETZ_FRIST_SATZ, statt zu hängen. Fotos hoch und herunter bekommen mehr Zeit. Nichts wird von selbst wiederholt.
+  const NETZ_FRIST_MS = 15000;
+  const FOTO_FRIST_MS = 60000;
+  const NETZ_FRIST_SATZ = "Das Netz antwortet gerade nicht. Versuch es gleich noch einmal.";
+  // Echtzeit erholt sich selbst (Vorgang 2026-12-20-2330, Fund F1 der Abnahme vom 15.12.2026): ein Lebenszeichen je ECHTZEIT_HERZ_MS;
+  // bleibt die Antwort auf ECHTZEIT_OHNE_ANTWORT Lebenszeichen hintereinander aus, gilt die Verbindung als tot und wird neu aufgebaut.
+  // Weitere Anläufe warten länger (1, 2, 4, 8, 16 Sekunden), höchstens ECHTZEIT_ANLAUF_MAX_MS. Still: kein Hinweis, kein Zähler.
+  const ECHTZEIT_HERZ_MS = 25000;
+  const ECHTZEIT_ANLAUF_MS = 1000;
+  const ECHTZEIT_ANLAUF_MAX_MS = 30000;
+  const ECHTZEIT_OHNE_ANTWORT = 2;
   const MELDEGRUENDE = ["belaestigung", "unangemessen", "fake", "gefahr", "anderes"];
   // Der Schlüssel einer Stadt, wie in www/assets/staedte.js und in der Tabelle stadt_vormerkung (schema-004).
   const STADT_SCHLUESSEL = /^[a-z0-9-]{2,60}$/;
@@ -82,6 +94,44 @@
     constructor(art, text, status) { super(text); this.name = "BackendFehler"; this.art = art; this.status = status || 0; }
   }
 
+  // Lehnt der Server etwas ab, zeigt die App nur eigene Sätze, nie den Wortlaut des Servers (Vorgang 2026-12-21-0728). fehlerAus wählt nach
+  // Status und Fehlercode einen Namen, der Satz dazu steht hier, die englische Fassung in sprache-en-4.js. Am Fehler bleiben Status, code und
+  // merkmale (nur Namen aus FEHLER_MERKMALE), der Wortlaut nicht. Wer hier einen Satz ergänzt, übersetzt ihn; scripts/fehlersaetze.test.mjs prüft es.
+  const FEHLER_SAETZE = {
+    neu_anmelden: "Bitte melde dich neu an.",
+    verboten: "Das ist nicht erlaubt.",
+    zu_oft: "Zu viele Versuche, bitte warte kurz.",
+    mail: "Diese E-Mail-Adresse nimmt der Server nicht an. Prüfe sie bitte.",
+    angabe: "Diese Angabe passt nicht. Prüfe sie und versuch es noch einmal.",
+    schon: "Das gibt es schon.",
+    weg: "Das gibt es nicht mehr.",
+    fehlt: "Das geht noch nicht.",
+    server: "Der Server hat gerade ein Problem.",
+    unbekannt: "Das hat nicht geklappt. Versuch es noch einmal.",
+    fuenf_meldungen: "Mehr als fünf Meldungen in 24 Stunden gehen nicht.",
+    viele_meldungen: "So viele Meldungen auf einmal gehen nicht.",
+    profil_zuerst: "Dafür braucht es zuerst dein Profil im Konto.",
+    zeitpunkt: "Diese Zeit passt nicht. Wähl bitte eine andere.",
+  };
+  const FEHLER_CODES = new Map([
+    ["validation_failed", "mail"], ["email_address_invalid", "mail"], ["email_address_not_authorized", "mail"],
+    ["22023", "angabe"], ["22P02", "angabe"], ["22001", "angabe"], ["23502", "angabe"], ["23514", "angabe"],
+    ["23505", "schon"], ["email_exists", "schon"], ["user_already_exists", "schon"],
+    ["23503", "weg"], ["not_found", "weg"],
+    ["PGRST202", "fehlt"], ["PGRST204", "fehlt"], ["PGRST205", "fehlt"], ["42P01", "fehlt"], ["42703", "fehlt"], ["42883", "fehlt"], ["NOT_FOUND", "fehlt"],
+  ]);
+  // Unsere eigenen Datenbank-Funktionen melden mehrere Gründe unter demselben Code (P0001, 22023). Erkannt wird nur der genaue Wortlaut aus
+  // den Schema-Dateien 012, 031, 038 und 042; gezeigt wird auch dann der Satz oben.
+  const FEHLER_GRUENDE = new Map([
+    ["Höchstens fünf Meldungen in 24 Stunden.", "fuenf_meldungen"], ["Zu viele Meldungen an einem Tag.", "viele_meldungen"],
+    ["Zuerst ein Profil im Konto anlegen.", "profil_zuerst"],
+    ["Das Zeitfenster passt nicht zu heute.", "zeitpunkt"], ["Der Zeitpunkt passt nicht.", "zeitpunkt"],
+  ]);
+  // Woran die App am Wortlaut etwas erkennen muss (fehlende Spalte, vorhandene Datei, Tagesgrenze der Treffs): nur ob es zutrifft, bleibt am Fehler.
+  const FEHLER_MERKMALE = [["verweigert", /permission denied/i], ["alter-spalte", /alter_oeffentlich/], ["schon-da", /exists|duplicate/i],
+    ["treff-grenze", /roodle_treff_grenze/], ["nachricht-spalte", /nachricht_(id|text)/]];
+  const hatMerkmal = (e, name) => e instanceof BackendFehler && Array.isArray(e.merkmale) && e.merkmale.includes(name);
+
   function rolleAusSchluessel(k) {
     const t = String(k || "").split(".");
     if (t.length !== 3) return null;
@@ -122,6 +172,55 @@
     /*  Zeilentrenner, von \s oben abgedeckt:   */
     if (t.length > GRUSS_MAX) throw new BackendFehler("ungueltig", `Der Gruß ist zu lang (höchstens ${GRUSS_MAX} Zeichen).`);
     return t;
+  }
+
+  // ---------- Treffs mit Konto (schema-042, Vorgang 2026-12-19-1311) ----------
+  // Dieselben Längen wie das Blatt auf dem Gerät (eigenBlatt in app.js) und die Prüfungen in backend/schema-042-treff-teilnahme.sql.
+  const TREFF_TITEL_MAX = 50, TREFF_ORT_MAX = 60, TREFF_TEXT_MAX = 140;
+  const TREFF_STAENDE = ["kommt", "spaeter", "abgesagt"];
+  const TREFF_ANLEGEN_GRENZE_SATZ = "Mehr offene Treffs gehen nicht. Lösch zuerst einen.";
+  const TREFF_NACHRICHT_GRENZE_SATZ = "Bei diesem Treff hast du schon genug geschrieben. Mehr Nachrichten gehen hier nicht.";
+
+  // ---------- Wortfilter (Vorgang 2026-12-19-1240, Abnahme vom 15.12.2026, Fund A2) ----------
+  // Eine feste Liste in www/assets/sperrwoerter.js (Beleidigungen, sexuelle Begriffe, Tierverkauf), keine KI, kein Netz. Geprüft werden
+  // Profiltexte, Gruß und Nachricht, bevor etwas hinausgeht; trifft ein Wort, geht nichts an den Server, und die Oberfläche zeigt
+  // WORTFILTER_SATZ. Verglichen wird Wort für Wort und als Wortfolge, nie als Teilstück: klein, ä, ö, ü, ß ausgeschrieben, alles außer
+  // a bis z und Ziffern trennt. Dieselbe Regel prüft die Datenbank (text_erlaubt in backend/schema-033-wortfilter.sql); deren Ablehnung
+  // (Meldung „roodle_wortfilter“) bildet fehlerAus auf denselben Satz ab. Fehlt die Liste, geht kein Text hinaus.
+  const WORTFILTER_SATZ = "Dieser Text enthält ein Wort, das roodle nicht erlaubt. Bitte formuliere ihn anders.";
+  const WORTFILTER_GRUPPEN = ["beleidigung", "sexuell", "tierverkauf"];
+  const WORTFILTER_MELDUNG = "roodle_wortfilter";
+  // Die Spalten von profile, die ein Mensch frei tippt; dieselben prüft der Auslöser wortfilter_profil in schema-033.
+  const PROFIL_TEXTE = ["vorname", "ueber_mich", "hund_name", "hund_rasse", "hund_bio", "spiel_frei"];
+  function wortfilterNorm(t) {
+    return " " + String(t == null ? "" : t).normalize("NFC").toLowerCase()
+      .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+      .replace(/[^a-z0-9]+/g, " ").trim() + " ";
+  }
+  let sperrGeladen = null;
+  function sperrListe() {
+    if (sperrGeladen) return sperrGeladen;
+    let roh = wurzel.ROODLE_SPERRWOERTER || null;
+    if (!roh && typeof require === "function" && typeof __dirname === "string") { try { roh = require(__dirname + "/assets/sperrwoerter.js"); } catch { roh = null; } }
+    if (!roh || typeof roh !== "object") return null;
+    sperrGeladen = WORTFILTER_GRUPPEN.map((g) => [g, (Array.isArray(roh[g]) ? roh[g] : []).map(wortfilterNorm).filter((w) => w.trim())]);
+    return sperrGeladen;
+  }
+  // { ok, gruppe }: ok heißt, kein Wort der Liste steht im Text. Das getroffene Wort gibt die Funktion nie heraus.
+  function textErlaubt(text) {
+    const l = sperrListe();
+    if (!l) return { ok: false, gruppe: null, ohneListe: true };
+    const t = wortfilterNorm(text);
+    for (const [g, woerter] of l) if (woerter.some((w) => t.includes(w))) return { ok: false, gruppe: g };
+    return { ok: true, gruppe: null };
+  }
+  function textePruefen(texte) {
+    for (const x of texte) {
+      const r = textErlaubt(x);
+      if (r.ok) continue;
+      if (r.ohneListe) throw new BackendFehler("nicht_konfiguriert", "Die Wortliste fehlt, darum geht der Text nicht hinaus.");
+      throw new BackendFehler("wortfilter", WORTFILTER_SATZ);
+    }
   }
 
   // App-Profil (S.profil in app.js) zu einer Zeile der Tabelle profile.
@@ -404,6 +503,11 @@
     const speicher = o.speicher || (typeof localStorage !== "undefined" ? localStorage : null);
     const jetzt = o.jetzt || (() => Date.now());
     const zeit = o.zeit || { setTimeout: (f, t) => setTimeout(f, t), clearTimeout: (x) => clearTimeout(x), setInterval: (f, t) => setInterval(f, t), clearInterval: (x) => clearInterval(x) };
+    // Die Frist läuft auf der echten Uhr der Seite, nicht auf `zeit` (das Prüfungen für die Echtzeit anhalten). Prüfungen dürfen sie
+    // über o.fristen verkürzen, nie abschalten: ein Wert, der keine positive Zahl ist, heißt die feste Frist.
+    const fristMs = (w, fest) => (Number.isFinite(Number(w)) && Number(w) > 0 ? Number(w) : fest);
+    const fristen = { netz: fristMs(o.fristen && o.fristen.netz, NETZ_FRIST_MS), foto: fristMs(o.fristen && o.fristen.foto, FOTO_FRIST_MS),
+      herz: fristMs(o.fristen && o.fristen.herz, ECHTZEIT_HERZ_MS), anlauf: fristMs(o.fristen && o.fristen.anlauf, ECHTZEIT_ANLAUF_MS) };
 
     // ---------- Status ----------
     let verbindung = "ungeprueft";
@@ -522,22 +626,49 @@
       else if (a.body !== undefined) { body = JSON.stringify(a.body); k["Content-Type"] = "application/json"; }
       Object.assign(k, a.kopf || {});
       const q = a.query ? "?" + new URLSearchParams(a.query).toString() : "";
-      let r;
-      try { r = await holen(url + pfad + q, { method: methode, headers: k, body }); }
-      catch { statusSetzen("offline"); throw new BackendFehler("offline", "Keine Verbindung."); }
-      statusSetzen("online");
-      if (a.antwort === "bytes" && r.ok) return { status: r.status, ok: true, daten: new Uint8Array(await r.arrayBuffer()) };
-      return { status: r.status, ok: r.ok, daten: await jsonSicher(r) };
+      const abbruch = typeof AbortController === "function" ? new AbortController() : null;
+      const lauf = (async () => {
+        let r;
+        try { r = await holen(url + pfad + q, { method: methode, headers: k, body, signal: abbruch ? abbruch.signal : undefined }); }
+        catch { statusSetzen("offline"); throw new BackendFehler("offline", "Keine Verbindung."); }
+        statusSetzen("online");
+        if (a.antwort === "bytes" && r.ok) return { status: r.status, ok: true, daten: new Uint8Array(await r.arrayBuffer()) };
+        return { status: r.status, ok: r.ok, daten: await jsonSicher(r) };
+      })();
+      return mitFrist(lauf, a.bytes || a.antwort === "bytes" ? fristen.foto : fristen.netz, abbruch);
     }
+    // Die Frist umfasst die ganze Anfrage samt Lesen der Antwort. Läuft sie ab, wird die Anfrage abgebrochen (signal) und dieselbe Art
+    // „offline“ geworfen wie ohne Verbindung: die Oberfläche zeigt dann den letzten Stand, „nicht gesendet“ oder lässt den Text stehen.
+    function mitFrist(lauf, ms, abbruch) {
+      if (typeof setTimeout !== "function") return lauf;   // nur in Prüfkästen ohne Uhr; Browser und iPhone haben immer eine
+      let uhr = null;
+      const frist = new Promise((_, nein) => {
+        uhr = setTimeout(() => {
+          try { if (abbruch) abbruch.abort(); } catch { /* egal */ }
+          statusSetzen("offline");
+          nein(new BackendFehler("offline", NETZ_FRIST_SATZ));
+        }, ms);
+      });
+      lauf.catch(() => { /* ein Fehler nach Ablauf der Frist bleibt still */ });
+      return Promise.race([lauf, frist]).finally(() => clearTimeout(uhr));
+    }
+    // Aus einer Ablehnung wird ein eigener Satz (FEHLER_SAETZE), nie der Wortlaut des Servers. Eine leere oder unlesbare Antwort zählt nach Status.
     function fehlerAus(r) {
-      const d = r.daten || {};
-      const meldung = String(d.message || d.msg || d.error_description || d.error || "Das hat nicht geklappt.").slice(0, 200);
-      if (r.status === 401) return new BackendFehler("abgemeldet", "Bitte melde dich neu an.", 401);
-      // roh: der Wortlaut der Datenbank, nur für die Erkennung von schema-032 (mitAlter); die Oberfläche zeigt ihn nie.
-      if (r.status === 403) return Object.assign(new BackendFehler("abgelehnt", "Das ist nicht erlaubt.", 403), { roh: meldung });
-      if (r.status === 429) return new BackendFehler("zu_oft", "Zu viele Versuche, bitte warte kurz.", 429);
-      if (r.status === 400 || r.status === 404 || r.status === 409 || r.status === 422) return new BackendFehler("ungueltig", meldung, r.status);
-      return new BackendFehler("server", "Der Server hat gerade ein Problem.", r.status);
+      const d = r.daten && typeof r.daten === "object" ? r.daten : {};
+      const wortlaut = String(d.message || d.msg || d.error_description || d.error || "").slice(0, 200);
+      const roher = String(d.error_code || (typeof d.code === "string" ? d.code : ""));
+      const code = /^[A-Za-z0-9_]{1,40}$/.test(roher) ? roher : "";
+      const merkmale = FEHLER_MERKMALE.filter(([, muster]) => muster.test(wortlaut)).map(([name]) => name);
+      const mache = (art, name) => Object.assign(new BackendFehler(art, FEHLER_SAETZE[name], r.status), { code, merkmale });
+      const grund = FEHLER_GRUENDE.get(wortlaut);
+      if (r.status === 401) return mache("abgemeldet", "neu_anmelden");
+      if (r.status === 403) return mache("abgelehnt", grund || "verboten");
+      if (r.status === 429) return mache("zu_oft", "zu_oft");
+      // Der Wortfilter der Datenbank (schema-033): derselbe ruhige Satz wie vor dem Senden.
+      if (wortlaut === WORTFILTER_MELDUNG) return new BackendFehler("wortfilter", WORTFILTER_SATZ, r.status);
+      if (r.status >= 500) return mache("server", "server");
+      const art = r.status === 400 || r.status === 404 || r.status === 409 || r.status === 422 ? "ungueltig" : "server";
+      return mache(art, grund || FEHLER_CODES.get(code) || (r.status === 404 ? "weg" : r.status === 409 ? "schon" : "unbekannt"));
     }
     let erneuernLaeuft = null;
     function erneuern() {
@@ -589,8 +720,8 @@
     // die Datenbank alter_oeffentlich nicht (400), gilt sie wieder als nicht eingespielt. Scheitert auch der zweite Versuch an derselben Frage,
     // bleibt alles beim alten Stand und der erste Fehler gilt. Gemerkt nur im Speicher dieser Seite, nie auf dem Gerät.
     let alterGeschuetzt = false;
-    const alterVerweigert = (e) => e instanceof BackendFehler && e.status === 403 && /permission denied/i.test(String(e.roh || ""));
-    const alterSpalteFehlt = (e) => e instanceof BackendFehler && e.status === 400 && /alter_oeffentlich/.test(e.message);
+    const alterVerweigert = (e) => e instanceof BackendFehler && e.status === 403 && hatMerkmal(e, "verweigert");
+    const alterSpalteFehlt = (e) => e instanceof BackendFehler && e.status === 400 && hatMerkmal(e, "alter-spalte");
     const alterWechsel = (geschuetzt, e) => (geschuetzt ? alterSpalteFehlt(e) : alterVerweigert(e));
     async function mitAlter(los) {
       const vorher = alterGeschuetzt;
@@ -714,11 +845,14 @@
       sitzungSetzen(sitzungAus({ access_token: access, refresh_token: refresh, expires_in: p.get("expires_in"), user: r.daten }, "code"));
       return true;
     }
+    // Abmelden wirkt sofort auf dem Gerät (Vorgang 2026-12-20-1951): erst Anmeldung, Zwischenstand und gemerkte Fotos weg, dann geht die
+    // Abmeldung mit dem alten Token still an den Server, ohne dass jemand darauf wartet. Ein hängendes Netz hält das Abmelden nie auf.
     async function abmelden() {
       livesSchliessen();
-      if (sitzung) { try { await roh("POST", "/auth/v1/logout", {}); } catch { /* offline abmelden geht trotzdem: lokal ist es sofort getan */ } }
+      const altesToken = sitzung ? sitzung.access : null;
       zwischenLeeren(); fotoMerker.clear();
       sitzungSetzen(null);
+      if (altesToken) roh("POST", "/auth/v1/logout", { token: altesToken }).catch(() => { /* still: auf dem Gerät ist es schon getan */ });
     }
 
     // ---------- Fotos ----------
@@ -756,7 +890,7 @@
         const pfad = `${id}/${name.replace(/\.jpg$/, "")}-${fingerabdruck(d.bytes)}.jpg`;
         if (!FOTO_PFAD.test(pfad)) throw new BackendFehler("ungueltig", "Der Name des Fotos ist nicht erlaubt.");
         try { await anfrage("POST", "/storage/v1/object/fotos/" + pfad, { bytes: d.bytes, typ: d.typ }); }
-        catch (e) { if (!(e instanceof BackendFehler && (e.status === 409 || (e.status === 400 && /exists|duplicate/i.test(e.message))))) throw e; }
+        catch (e) { if (!(e instanceof BackendFehler && (e.status === 409 || (e.status === 400 && hatMerkmal(e, "schon-da"))))) throw e; }
         return pfad;
       }
       const pfad = `${id}/${name}`;
@@ -778,6 +912,16 @@
       const wartend = new Set((Array.isArray(rows) ? rows : []).map((z) => (z && typeof z === "object" ? z.foto_wartend : z)));
       return eigene.filter((p) => wartend.has(p));
     }
+    // Gemeldete Fotos (schema-036): welche eigenen Fotos sind nach einer Meldung für andere ausgeblendet? Nur der Server weiß es; fehlt die
+    // Datei (404), ist nichts ausgeblendet. Andere bekommen ein ausgeblendetes Foto vom Speicher nicht und sehen den Platzhalter.
+    async function fotoAusgeblendet() {
+      const id = ich();
+      let rows;
+      try { rows = await rpc("meine_fotos_ausgeblendet"); }
+      catch (e) { if (e instanceof BackendFehler && e.status === 404) return []; throw e; }
+      return (Array.isArray(rows) ? rows : []).map((z) => (z && typeof z === "object" ? z.meine_fotos_ausgeblendet : z))
+        .filter((p) => FOTO_PFAD.test(String(p || "")) && String(p).split("/")[0] === id);
+    }
     async function fotoLaden(pfad) {
       if (!FOTO_PFAD.test(String(pfad || ""))) throw new BackendFehler("ungueltig", "Das ist kein Fotopfad.");
       if (fotoMerker.has(pfad)) return fotoMerker.get(pfad);
@@ -797,6 +941,7 @@
       const z = profilZuZeile(p, stadt, id, new Date(jetzt()).toISOString());
       const fehlt = profilProbleme(z);
       if (fehlt.length) throw new BackendFehler("ungueltig", "Es fehlt noch: " + fehlt.join(", ") + ".");
+      textePruefen(PROFIL_TEXTE.map((s) => z[s]));   // Wortfilter: vor den Fotos, damit bei einem Treffer gar nichts hinausgeht
       // Erst beide Fotos, dann die Zeile: Die Zeile zeigt nie auf ein Foto, das nicht oben liegt. Scheitert ein Schritt, kommen überschriebene
       // Fotos zurück (ohne Fotoprüfung, siehe altesFoto). Gelingt das nicht (die Verbindung riss mittendrin), trägt der Fehler fotoSchonNeu.
       const zurueck = fotoPruefungAn() ? null : [];
@@ -954,7 +1099,7 @@
       if (reihe !== null) {
         const ids = [...new Set((Array.isArray(reihe) ? reihe : []).map((r) => String(r && typeof r === "object" ? r.id : r)))]
           .filter((x) => UUID.test(x) && x !== id).slice(0, MAX_ENTDECKEN);
-        if (!ids.length) return { offen: true, profile: [] };
+        if (!ids.length) return { offen: true, profile: [], serverEnde: await vorschlagHeute() };
         const anfrage1 = { id: "in.(" + ids.join(",") + ")", sichtbar: "eq.true" };
         if (!alle) anfrage1.stadt = "eq." + stadt;
         const ps = await mitAlter((g) => rest("GET", "profile", { query: { ...anfrage1, select: profilSpalten(g) } }));
@@ -977,13 +1122,20 @@
       const profile = await mitAlter((g) => rest("GET", "profile", { query: { ...query, select: profilSpalten(g) } }));
       return { offen: true, profile: Array.isArray(profile) ? profile.slice(0, MAX_ENTDECKEN).map(alterAusOeffentlich) : [] };
     }
+    // Zählt der Server die Vorschläge des Tages (schema-041, Entscheidung vom 19.12.2026), liefert entdecken_stapel an der Grenze nur noch, was
+    // heute schon gezeigt war. Ist der Stapel dann leer, fragt die App einmal nach, ob das die Grenze ist (nur ja oder nein, keine Zahl), damit
+    // sie den Satz am Tagesende zeigt statt „alle gezeigt“. Fehlt die Funktion (404) oder antwortet der Server nicht, gilt nein, und die
+    // Grenze bleibt die des Geräts wie bisher.
+    async function vorschlagHeute() {
+      try { return (await rpc("vorschlag_heute", {})) === true; } catch (e) { return false; }
+    }
     // Ist ein schon geladener Nachbar noch zu sehen? Pausiert (schema-009), gesperrt (schema-021) oder gelöscht heißt: der Zeilenschutz
     // liefert die Zeile nicht mehr aus, die Antwort ist leer. Nur eine leere Liste heißt nein; jeder Fehler (ohne Netz, Serverfehler) wirft,
     // dann zeigt der Stapel die Karte wie bisher (Vorgang 2026-12-15-1520). Gefragt wird nur die Kennung, nichts sonst.
     async function nochSichtbar(an, stadt) {
       ich(); uuidOk(an);
       const r = await rest("GET", "profile", { query: Object.assign({ id: "eq." + an }, alleStaedte ? {} : { stadt: "eq." + String(stadt) }, { sichtbar: "eq.true", select: "id", limit: "1" }) });
-      if (!Array.isArray(r)) throw new BackendFehler("ungueltig", "Antwort auf die Sichtbarkeit ist keine Liste");
+      if (!Array.isArray(r)) throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
       return r.length > 0;
     }
     // Gibt es die Spalte gruss? Bis Felix schema-010 einspielt, antwortet die Datenbank beim Lesen mit 400; dann geht der Wuff ohne Gruß.
@@ -1000,6 +1152,7 @@
     async function wuffen(an, gruss) {
       const id = ich(); uuidOk(an);
       const g = grussBereinigt(gruss);
+      if (g) textePruefen([g]);   // Wortfilter: vor jeder Anfrage, auch vor der Frage nach der Spalte gruss
       const body = { von: id, an };
       if (g && (await grussMoeglich())) body.gruss = g;
       let wiederholt = false;
@@ -1079,23 +1232,42 @@
       const t = String(nachricht == null ? "" : nachricht).trim();
       if (!t) throw new BackendFehler("ungueltig", "Die Nachricht ist leer.");
       if (t.length > 2000) throw new BackendFehler("ungueltig", "Die Nachricht ist zu lang (höchstens 2000 Zeichen).");
+      textePruefen([t]);   // Wortfilter: ein Treffer geht nicht hinaus
       const body = { match_id: matchId, von: id, text: t };
       if (kennung != null) body.id = uuidOk(kennung);
       let rows;
       try { rows = await rest("POST", "nachricht", { body, kopf: { Prefer: "return=representation" } }); }
       catch (e) {
-        if (!(kennung != null && e instanceof BackendFehler && e.status === 409)) throw e;
+        // 409 mit 23503 heißt: das Match gibt es nicht mehr (Fremdschlüssel), nicht „schon gesendet“.
+        if (!(kennung != null && e instanceof BackendFehler && e.status === 409 && e.code !== "23503")) throw e;
         zwischenLeeren("nachrichten:" + matchId);
         const da = await rest("GET", "nachricht", { query: { id: "eq." + body.id, select: "id,match_id,von,text,erstellt" } }).catch(() => null);
         const z = Array.isArray(da) ? da[0] : null;
         if (z && z.von === id && z.match_id === matchId) return z;
         if (z) throw e;   // die Kennung gehört einer fremden Zeile: nicht als gesendet zählen
+        if (Array.isArray(da) && e.code !== "23505") throw e;   // ein anderer Konflikt, und die Zeile gibt es nicht: nicht gesendet
         return { id: body.id, match_id: matchId, von: id, text: t, erstellt: new Date().toISOString() };
       }
       zwischenLeeren("nachrichten:" + matchId);
       return Array.isArray(rows) ? rows[0] : rows;
     }
     const nachrichtKennung = () => uuidNeu();
+    // Besteht der Chat noch? Gefragt nur, wenn der Server eine Nachricht abgelehnt hat (Vorgang 2026-12-21-0728): Match und Gegenüber müssen
+    // beide lesbar sein. Fehlt eines, sagt die App nur, dass der Chat beendet ist, nie warum (blockiert, gelöscht, gesperrt oder Match beendet).
+    // Bevor sie das sagt, erneuert sie die Anmeldung: Ist das eigene Konto gesperrt, wirft das „gesperrt“, und es gilt der Satz zur Sperre.
+    // Ohne Verbindung wirft jede der drei Anfragen, dann weiß die App es nicht.
+    async function chatBesteht(matchId, an) {
+      ich(); uuidOk(matchId); uuidOk(an);
+      const da = async (tabelle, id) => {
+        const r = await rest("GET", tabelle, { query: { id: "eq." + id, select: "id", limit: "1" } });
+        if (!Array.isArray(r)) throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
+        return r.length > 0;
+      };
+      if (await da("match", matchId) && await da("profile", an)) return true;
+      await erneuern();
+      zwischenLeeren("matches"); zwischenLeeren("nachrichten:" + matchId);
+      return false;
+    }
     // Match beenden (schema-018): Gibt es die Spalte beendet? Bis Felix die Datei einspielt, antwortet die Datenbank beim Lesen mit 400;
     // dann bleibt der Eintrag im Chatmenü weg. Nur ein Ja wird gemerkt, ein Nein beim nächsten Öffnen neu erfragt.
     let beendenDa = false;
@@ -1132,52 +1304,98 @@
     // ---------- Neue Nachrichten und Matches live ----------
     const lives = new Set();
     function livesSchliessen() { [...lives].forEach((l) => l.schliessen()); }
+    // Erholung (Vorgang 2026-12-20-2330): Vor jedem Verbinden ist die Anmeldung frisch. Lehnt der Server sie ab (Antwort auf den Beitritt
+    // mit Fehler, phx_error, phx_close oder eine Systemmeldung mit Fehler, so meldet Supabase ein abgelaufenes Token), wird sie vor dem
+    // nächsten Anlauf erneuert. Scheitert das Erneuern endgültig, gilt der ruhige Weg für abgelaufene Anmeldungen (ablaufen), und es wird
+    // nicht weiter verbunden. Ohne Netz geht es mit wachsender Pause weiter; kommt das Netz zurück (Ereignis „online“), sofort.
     function live(bei) {
       if (!WS) throw new BackendFehler("nicht_konfiguriert", "Kein WebSocket in dieser Umgebung.");
       ich();
       const thema = "realtime:roodle";
-      let ws = null, zu = false, versuch = 0, herz = null, timer = null, nr = 0;
-      const schicken = (m) => { try { ws.send(JSON.stringify(m)); } catch { /* Verbindung weg: onclose kümmert sich */ } };
-      const tokenNeu = (t) => schicken({ topic: thema, event: "access_token", payload: { access_token: t }, ref: String(++nr) });
+      let ws = null, zu = false, versuch = 0, herz = null, timer = null, nr = 0, joinRef = null, frischNoetig = false, unterwegs = false;
+      const herzOffen = new Set();   // Lebenszeichen ohne Antwort
+      const schicken = (m) => { try { ws.send(JSON.stringify(m)); } catch { /* Verbindung weg: der Abbau kümmert sich */ } };
+      const tokenNeu = (t) => { if (ws) schicken({ topic: thema, event: "access_token", payload: { access_token: t }, ref: String(++nr) }); };
+      const anlaufWarten = (n) => Math.min(fristen.anlauf * (ECHTZEIT_ANLAUF_MAX_MS / ECHTZEIT_ANLAUF_MS), fristen.anlauf * 2 ** Math.min(n - 1, 5));
       function wiederVersuchen() {
+        if (zu || timer || unterwegs || !sitzung) return;
         versuch++;
-        timer = zeit.setTimeout(verbinden, Math.min(30000, 1000 * 2 ** Math.min(versuch, 5)));
+        timer = zeit.setTimeout(verbinden, anlaufWarten(versuch));
       }
-      function verbinden() {
-        if (zu || !sitzung) return;
-        try { ws = new WS(url.replace(/^http/, "ws") + "/realtime/v1/websocket?apikey=" + encodeURIComponent(anonKey) + "&vsn=1.0.0"); }
+      // Die alte Verbindung wird ganz gelöst (kein Ereignis von ihr zählt mehr), dann geht es mit einem neuen Anlauf weiter.
+      function abbauen(anmeldungAbgelehnt) {
+        if (herz) { zeit.clearInterval(herz); herz = null; }
+        herzOffen.clear();
+        const alt = ws; ws = null; joinRef = null;
+        if (alt) { alt.onopen = alt.onmessage = alt.onerror = alt.onclose = null; try { alt.close(); } catch { /* schon zu */ } }
+        if (anmeldungAbgelehnt) frischNoetig = true;
+        if (zu) return;
+        bei({ art: "status", online: false });
+        wiederVersuchen();
+      }
+      function lebenszeichen() {
+        if (herzOffen.size >= ECHTZEIT_OHNE_ANTWORT) { abbauen(false); return; }
+        const ref = String(++nr);
+        herzOffen.add(ref);
+        schicken({ topic: "phoenix", event: "heartbeat", payload: {}, ref });
+      }
+      async function anmeldungFrisch() {
+        if (frischNoetig || sitzung.ablauf - jetzt() < 60000) await erneuern();
+        frischNoetig = false;
+      }
+      async function verbinden() {
+        timer = null;
+        if (zu || !sitzung || unterwegs || ws) return;
+        unterwegs = true;
+        try { await anmeldungFrisch(); }
+        catch { unterwegs = false; if (!zu && sitzung) wiederVersuchen(); return; }
+        unterwegs = false;
+        if (zu || !sitzung || ws) return;
+        let diese;
+        try { diese = new WS(url.replace(/^http/, "ws") + "/realtime/v1/websocket?apikey=" + encodeURIComponent(anonKey) + "&vsn=1.0.0"); }
         catch { wiederVersuchen(); return; }
-        ws.onopen = () => {
-          versuch = 0;
-          schicken({ topic: thema, event: "phx_join", ref: String(++nr), payload: {
+        ws = diese;
+        diese.onopen = () => {
+          if (ws !== diese) return;
+          joinRef = String(++nr);
+          schicken({ topic: thema, event: "phx_join", ref: joinRef, payload: {
             config: { broadcast: { ack: false, self: false }, presence: { key: "" }, postgres_changes: [
               { event: "INSERT", schema: "public", table: "nachricht" }, { event: "INSERT", schema: "public", table: "match" }] },
-            access_token: sitzung.access } });
-          herz = zeit.setInterval(() => schicken({ topic: "phoenix", event: "heartbeat", payload: {}, ref: String(++nr) }), 25000);
+            access_token: sitzung ? sitzung.access : "" } });
+          herz = zeit.setInterval(lebenszeichen, fristen.herz);
         };
-        ws.onmessage = (e) => {
+        diese.onmessage = (e) => {
+          if (ws !== diese) return;
           let m; try { m = JSON.parse(e.data); } catch { return; }
-          if (m.event === "phx_reply" && m.topic === thema) bei({ art: "status", online: !!(m.payload && m.payload.status === "ok") });
+          if (m.topic === "phoenix" && m.event === "phx_reply") { if (herzOffen.has(String(m.ref))) herzOffen.clear(); return; }
+          if (m.topic !== thema) return;
+          if (m.event === "phx_reply" && joinRef && String(m.ref) === joinRef) {
+            if (m.payload && m.payload.status === "ok") { versuch = 0; bei({ art: "status", online: true }); }
+            else abbauen(true);
+            return;
+          }
+          if (m.event === "phx_error" || m.event === "phx_close" || (m.event === "system" && m.payload && m.payload.status === "error")) { abbauen(true); return; }
           if (m.event === "postgres_changes" && m.payload && m.payload.data && m.payload.data.type === "INSERT" && m.payload.data.record) {
             const d = m.payload.data;
             if (d.table === "nachricht") bei({ art: "nachricht", nachricht: d.record });
             if (d.table === "match") bei({ art: "match", match: d.record });
           }
         };
-        ws.onclose = () => {
-          if (herz) { zeit.clearInterval(herz); herz = null; }
-          if (zu) return;
-          bei({ art: "status", online: false });
-          wiederVersuchen();
-        };
-        ws.onerror = () => { /* onclose folgt */ };
+        diese.onclose = () => { if (ws === diese) abbauen(false); };
+        diese.onerror = () => { /* onclose folgt */ };
       }
+      // Kommt das Netz zurück, wartet ein geplanter Anlauf nicht bis zu seiner Zeit.
+      const netzZurueck = () => { if (zu || !timer) return; zeit.clearTimeout(timer); timer = null; versuch = 0; verbinden(); };
+      const netzOrt = typeof wurzel.addEventListener === "function" ? wurzel : null;
+      if (netzOrt) netzOrt.addEventListener("online", netzZurueck);
       tokenHoerer.add(tokenNeu);
       const handle = { schliessen() {
         zu = true; tokenHoerer.delete(tokenNeu); lives.delete(handle);
-        if (timer) zeit.clearTimeout(timer);
-        if (herz) zeit.clearInterval(herz);
-        try { if (ws) ws.close(); } catch { /* schon zu */ }
+        if (netzOrt) netzOrt.removeEventListener("online", netzZurueck);
+        if (timer) { zeit.clearTimeout(timer); timer = null; }
+        if (herz) { zeit.clearInterval(herz); herz = null; }
+        const alt = ws; ws = null;
+        try { if (alt) alt.close(); } catch { /* schon zu */ }
       } };
       lives.add(handle);
       verbinden();
@@ -1312,6 +1530,79 @@
       try { const n = await rpc("gassi_anzahl", { p_stadt: stadt }); return Number.isInteger(n) && n >= 0 && n <= 100000 ? n : null; }
       catch (e) { if (fehltAufServer(e)) return null; throw e; }
     }
+    // ---------- Treffs: sehen, wer kommt (schema-042, Entscheidung vom 19.12.2026, Wahl (a), Vorgang 2026-12-19-1311) ----------
+    // Ein Treff mit Konto liegt am Server. Wer ihn angelegt oder zugesagt hat, sieht die Hunde der Teilnehmenden und ihre kurzen Nachrichten;
+    // alle anderen derselben Stadt sehen nur Titel, Ort, Zeit und Notiz. Das entscheiden die Funktionen in schema-042, nicht diese Datei.
+    // Fehlt die Datei auf dem Server (404), heißt das tabelle false, nicht „keine Treffs“. Texte gehen erst nach dem Wortfilter hinaus.
+    const TAG_ISO = /^\d{4}-\d{2}-\d{2}$/;
+    const treffText = (t) => String(t == null ? "" : t).replace(/[\x00-\x1f\x7f]+/g, " ").replace(/\s+/g, " ").trim();
+    const treffGrenze = (e, anlegen) => (hatMerkmal(e, "treff-grenze") ? new BackendFehler("grenze", anlegen ? TREFF_ANLEGEN_GRENZE_SATZ : TREFF_NACHRICHT_GRENZE_SATZ, e.status) : e);
+    async function treffLesen() {
+      ich();
+      let r;
+      try { r = await rpc("treff_lesen"); }
+      catch (e) { if (fehltAufServer(e)) return { tabelle: false, liste: [] }; throw e; }
+      const liste = (Array.isArray(r) ? r : []).filter((z) => z && UUID.test(String(z.id)) && TAG_ISO.test(String(z.tag)) && minuteOk(z.zeit) && text(z.titel, TREFF_TITEL_MAX) && text(z.ort, TREFF_ORT_MAX))
+        .map((z) => ({ id: z.id, titel: text(z.titel, TREFF_TITEL_MAX), ort: text(z.ort, TREFF_ORT_MAX), notiz: text(z.notiz, TREFF_TEXT_MAX), tag: String(z.tag), zeit: z.zeit,
+          stand: ["gastgeber", "kommt", "spaeter"].includes(z.mein_stand) ? z.mein_stand : null }));
+      return { tabelle: true, liste };
+    }
+    async function treffAnlegen(t) {
+      ich();
+      const titel = treffText(t && t.titel), ort = treffText(t && t.ort), notiz = treffText(t && t.notiz);
+      if (!titel || titel.length > TREFF_TITEL_MAX) throw new BackendFehler("ungueltig", `Bitte gib dem Treff einen Titel (höchstens ${TREFF_TITEL_MAX} Zeichen).`);
+      if (!ort || ort.length > TREFF_ORT_MAX) throw new BackendFehler("ungueltig", `Bitte gib einen Ort an (höchstens ${TREFF_ORT_MAX} Zeichen).`);
+      if (notiz.length > TREFF_TEXT_MAX) throw new BackendFehler("ungueltig", `Die Notiz darf höchstens ${TREFF_TEXT_MAX} Zeichen haben.`);
+      if (!TAG_ISO.test(String(t && t.tag)) || !minuteOk(t && t.zeit)) throw new BackendFehler("ungueltig", "Bitte wähl Datum und Uhrzeit.");
+      textePruefen([titel, ort, notiz]);   // Wortfilter: ein Treffer geht nicht hinaus
+      let neu;
+      try { neu = await rpc("treff_anlegen", { p_titel: titel, p_ort: ort, p_notiz: notiz, p_tag: t.tag, p_zeit: t.zeit }); }
+      catch (e) { throw treffGrenze(e, true); }
+      if (!UUID.test(String(neu))) throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
+      return neu;
+    }
+    async function treffLoeschen(id) { ich(); uuidOk(id); return (await rpc("treff_loeschen", { p_id: id })) === true; }
+    // stand: „kommt“, „spaeter“ (Ich komme später) oder „abgesagt“ (Ich sage ab). Antwort false: der Treff ist nicht mehr da oder nicht sichtbar.
+    async function treffZusage(id, stand) {
+      ich(); uuidOk(id);
+      if (!TREFF_STAENDE.includes(stand)) throw new BackendFehler("ungueltig", "Das geht nicht.");
+      try { return (await rpc("treff_zusage_setzen", { p_id: id, p_stand: stand })) === true; }
+      catch (e) { throw treffGrenze(e, false); }
+    }
+    // Wer kommt: je Konto der Hund, ohne Vorname des Menschen. Leer, wenn das eigene Konto nicht teilnimmt.
+    async function treffTeilnehmende(id) {
+      ich(); uuidOk(id);
+      const r = await rpc("treff_teilnehmende", { p_id: id });
+      return (Array.isArray(r) ? r : []).filter((z) => z && UUID.test(String(z.konto)) && text(z.hund, 40) && ["gastgeber", "kommt", "spaeter"].includes(z.rolle))
+        .map((z) => ({ konto: z.konto, rolle: z.rolle, ich: z.ich === true, hund: text(z.hund, 40),
+          jahre: Number.isInteger(z.hund_jahre) && z.hund_jahre >= 0 && z.hund_jahre <= 30 ? z.hund_jahre : null,
+          groesse: ERLAUBT.groesse.includes(z.groesse) ? z.groesse : null, geschlecht: ERLAUBT.geschlecht.includes(z.geschlecht) ? z.geschlecht : null,
+          spiel: liste(z.spiel, ERLAUBT.spiel), foto: FOTO_PFAD.test(String(z.foto || "")) ? z.foto : null }));
+    }
+    async function treffNachrichten(id) {
+      ich(); uuidOk(id);
+      const r = await rpc("treff_nachrichten", { p_id: id });
+      return (Array.isArray(r) ? r : []).filter((z) => z && UUID.test(String(z.id)) && ["text", "spaeter", "absage"].includes(z.art) && UUID.test(String(z.von)))
+        .map((z) => ({ id: z.id, art: z.art, text: text(z.inhalt, TREFF_TEXT_MAX), zeit: z.angelegt, von: z.von, ich: z.ich === true, hund: text(z.hund, 40) }));
+    }
+    async function treffSchreiben(id, nachricht) {
+      ich(); uuidOk(id);
+      const t = treffText(nachricht);
+      if (!t) throw new BackendFehler("ungueltig", "Die Nachricht ist leer.");
+      if (t.length > TREFF_TEXT_MAX) throw new BackendFehler("ungueltig", `Die Nachricht darf höchstens ${TREFF_TEXT_MAX} Zeichen haben.`);
+      textePruefen([t]);   // Wortfilter der Treff-Nachricht: ein Treffer geht nicht hinaus
+      let neu;
+      try { neu = await rpc("treff_schreiben", { p_id: id, p_text: t }); }
+      catch (e) { throw treffGrenze(e, false); }
+      if (!UUID.test(String(neu))) throw new BackendFehler("server", "Die Antwort des Servers war unvollständig.");
+      return neu;
+    }
+    async function treffNachrichtMelden(id, grund) {
+      ich(); uuidOk(id);
+      if (!MELDEGRUENDE.includes(grund)) throw new BackendFehler("ungueltig", "Bitte wähl einen Grund.");
+      return (await rpc("treff_nachricht_melden", { p_id: id, p_grund: grund })) === true;
+    }
+
     // Minute des Tages in Deutschland, wie der Server sie rechnet (gassi_minute).
     function berlinMinute() {
       const t = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(jetzt()));
@@ -1380,11 +1671,32 @@
         return { bezug: true, schon: false };
       } catch (e) {
         if (e instanceof BackendFehler && e.status === 409) return { bezug: true, schon: true };
-        if (!(e instanceof BackendFehler && e.art === "ungueltig" && e.status === 400 && /nachricht_(id|text)/.test(e.message))) throw e;
+        if (!(e instanceof BackendFehler && e.art === "ungueltig" && e.status === 400 && hatMerkmal(e, "nachricht-spalte"))) throw e;
       }
       const mitAbschrift = text(`${frei ? frei + "\n\n" : ""}Gemeldete Nachricht: ${text(abschrift, 2000)}`, 1000);
       await rest("POST", "meldung", { body: { von: id, ueber, grund, text: mitAbschrift }, kopf: { Prefer: "return=minimal" } });
       return { bezug: false, schon: false };
+    }
+    // Den Gruß zum Wuff melden, von der Match-Karte aus (Vorgang 2026-12-20-1951). Eine eigene Spalte gibt es nicht und kommt nicht dazu: Die
+    // Meldung geht über die Person, und der Gruß steht wörtlich als Abschrift vorn im Freitext hinter „Gemeldeter Gruß:“ (der Auslöser aus
+    // schema-020 lässt eine Meldung ohne Nachrichtenkennung zu). Vorn, damit ein langer Freitext beim Kürzen nie die Abschrift abschneidet.
+    // Ob dieser Gruß schon gemeldet ist, merkt sich nur dieses Gerät im Zwischenspeicher (weg beim Abmelden), denn Meldungen liest über die
+    // App niemand. Antwort: { schon }. Den eigenen Gruß meldet man nicht.
+    const grussSchluessel = (matchId, ueber) => matchId + ":" + ueber;
+    async function grussMelden(ueber, matchId, gruss, grund, freitext) {
+      const id = ich(); uuidOk(ueber); uuidOk(matchId);
+      if (ueber === id) throw new BackendFehler("ungueltig", "Den eigenen Gruß kannst du nicht melden.");
+      if (!MELDEGRUENDE.includes(grund)) throw new BackendFehler("ungueltig", "Bitte wähl einen Grund.");
+      const abschrift = text(gruss, GRUSS_MAX);
+      if (!abschrift) throw new BackendFehler("ungueltig", "Hier gibt es keinen Gruß zu melden.");
+      const e0 = zwischenLesen().eintraege.grussGemeldet, schon = (e0 && Array.isArray(e0.daten)) ? e0.daten : [];
+      const s = grussSchluessel(matchId, ueber);
+      if (schon.includes(s)) return { schon: true };
+      const frei = text(freitext, 1000);
+      const grussText = text(`Gemeldeter Gruß: ${abschrift}${frei ? "\n\n" + frei : ""}`, 1000);
+      await rest("POST", "meldung", { body: { von: id, ueber, grund, text: grussText }, kopf: { Prefer: "return=minimal" } });
+      zwischenSchreiben("grussGemeldet", [...schon, s].slice(-200));
+      return { schon: false };
     }
     // Wer blockiert ist, ist für einen selbst unsichtbar (so will es der Zeilenschutz): den Namen für die Liste „Blockierte“
     // merkt sich nur dieses Gerät, im Zwischenspeicher, und er verschwindet beim Abmelden.
@@ -1437,7 +1749,7 @@
     }
 
     // roodle plus (schema-008, backend/functions/kauf-pruefen; Vorgang 2026-12-13-1725). kaufPruefen schickt nur die von Apple signierte
-    // Transaktion; das Konto kennt der Server aus der Anmeldung. Die Antwort ist eines von vier Wörtern, alles andere gilt als Fehler.
+    // Transaktion; das Konto kennt der Server aus der Anmeldung. Die Antwort ist eines von fünf Wörtern, alles andere gilt als Fehler.
     // hatPlus fragt hat_plus(): nur ein echtes true heißt ja. Beides schreibt nichts in den Speicher des Geräts, auch nicht in den
     // Zwischenstand, damit ohne Verbindung nie eine frühere Antwort gilt.
     async function kaufPruefen(jws) {
@@ -1469,14 +1781,15 @@
       // „Ohne Konto weiter“: die Meldung verschwindet, die Reiter sind wieder leer wie ohne Anmeldung.
       ablaufVergessen() { abgelaufen = null; gesperrt = false; if (speicher) speicher.removeItem(ABLAUF_KEY); },
       linkAnfordern, codePruefen, passwortVergessen, istPruefAdresse, passwortAnmelden, passwortAendern, emailAendern, sitzungAusAdresse, abmelden,
-      profilSpeichern, eigenesProfil, pauseLesen, pauseSetzen, hundeLesen, hundeAbgleichen, hundeHochschreiben, stadtOffen, alleStaedteOffen, stadtStand, fotoLaden, fotoWartet,
+      profilSpeichern, eigenesProfil, pauseLesen, pauseSetzen, hundeLesen, hundeAbgleichen, hundeHochschreiben, stadtOffen, alleStaedteOffen, stadtStand, fotoLaden, fotoWartet, fotoAusgeblendet,
       entdecken, nochSichtbar, wuffen, grussMoeglich, matchGruesse, wuffZurueckholen, anzahlWuffs, ueberspringen, uebersprungen, uebersprungenLeeren,
-      matches, nachrichten, senden, nachrichtKennung, matchBeendenMoeglich, matchBeenden, live, gelesenSetzen, gelesenBis,
+      matches, nachrichten, senden, nachrichtKennung, chatBesteht, matchBeendenMoeglich, matchBeenden, live, gelesenSetzen, gelesenBis,
       vormerkungen, vormerken, vormerkungZuruecknehmen,
       runden, rundeSpeichern, rundeLoeschen,
       ortZahl, einchecken, auschecken, meinCheckin, gefahren, gefahrMelden, gefahrHinweis, gefahrZurueckziehen,
       gassiLesen, gassiAnkuendigen, gassiAbsagen, gassiDazu, gassiMelden, gassiSperren, gassiAnzahl, berlinMinute,
-      melden, nachrichtMelden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, meineDaten,
+      treffLesen, treffAnlegen, treffLoeschen, treffZusage, treffTeilnehmende, treffNachrichten, treffSchreiben, treffNachrichtMelden,
+      melden, nachrichtMelden, grussMelden, blockieren, blockadeAufheben, blockierte, kontoLoeschen, meineDaten,
       kaufPruefen, hatPlus,
     };
   }
@@ -1484,14 +1797,18 @@
   // Wie lange Link und Code aus der Anmelde-Mail gelten. Das legt Supabase fest (Authentication, Sign In / Providers, Email,
   // "Email OTP Expiration", Standard 3600 Sekunden), nicht dieser Code: wer dort etwas anderes einstellt, ändert diese Zeile mit.
   const ANMELDE_GUELTIG = "1 Stunde";
-  // roodle plus: die vier Antworten von kauf-pruefen (gleich ERGEBNISSE in backend/functions/kauf-pruefen/regeln.mjs) und die Länge einer JWS.
-  const PLUS_ERGEBNISSE = ["bestaetigt", "abgelehnt", "abgelaufen", "erstattet"];
+  // roodle plus: die fünf Antworten von kauf-pruefen (gleich ERGEBNISSE in backend/functions/kauf-pruefen/regeln.mjs) und die Länge einer JWS.
+  // anderes-konto (Vorgang 2026-12-20-0808): der Kauf trägt die Kennung eines anderen roodle-Kontos; dieselbe Ablehnung wie abgelehnt, nur benannt.
+  const PLUS_ERGEBNISSE = ["bestaetigt", "abgelehnt", "abgelaufen", "erstattet", "anderes-konto"];
   const PLUS_JWS_MAX = 20000;
 
   const api = { erzeuge, BackendFehler, ANMELDE_GUELTIG, profilZuZeile, profilAbweichung, profilProbleme, zeileZuProfil, schluesselErlaubt, urlErlaubt,
     hundeAbgleich, hundZuZeile, HUNDE_MAX, HUND_SPALTEN, RUNDE_NAME_MAX, RUNDE_PUNKTE_MAX, RUNDEN_MAX, runde5,
     ORT_SCHLUESSEL, CHECKIN_ARTEN, CHECKIN_HUNDE_MAX, GEFAHR_ARTEN, GEFAHR_TAGE, GEFAHR_STELLE_MAX, GEFAHR_TEXT_MAX, gefahrGueltig,
-    MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, GRUSS_MAX, grussBereinigt, SITZUNG_KEY, ZWISCHEN_KEY, ABLAUF_KEY, MAX_ENTDECKEN, PLUS_ERGEBNISSE };
+    MELDEGRUENDE, STADT_SCHLUESSEL, PROFIL_SPALTEN, ERLAUBT, GRUSS_MAX, grussBereinigt, SITZUNG_KEY, ZWISCHEN_KEY, ABLAUF_KEY, MAX_ENTDECKEN, PLUS_ERGEBNISSE,
+    textErlaubt, wortfilterNorm, WORTFILTER_SATZ, WORTFILTER_GRUPPEN, WORTFILTER_MELDUNG, PROFIL_TEXTE,
+    TREFF_TITEL_MAX, TREFF_ORT_MAX, TREFF_TEXT_MAX, TREFF_STAENDE, TREFF_ANLEGEN_GRENZE_SATZ, TREFF_NACHRICHT_GRENZE_SATZ,
+    NETZ_FRIST_MS, FOTO_FRIST_MS, NETZ_FRIST_SATZ, ECHTZEIT_HERZ_MS, ECHTZEIT_ANLAUF_MS, ECHTZEIT_ANLAUF_MAX_MS, ECHTZEIT_OHNE_ANTWORT };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else wurzel.ROODLE_BACKEND = api;
 })(typeof window !== "undefined" ? window : globalThis);

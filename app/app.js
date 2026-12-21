@@ -117,9 +117,19 @@ const EIGENE_RUNDEN_SICHTBAR = false;
 // backend/schema-038-gassi-karte.sql, Oberfläche: GASSI in www/konto.js. Ohne Konto-Dateien (1.0) erscheint nichts. Eingeschaltet am 15.12.2026 nach
 // Felix' Ja („Ja, live schalten“) und seinem Einspielen von schema-038 (Prüfabfrage 10, 3, true); der Absatz data-gassi-karte in store/datenschutz.html gilt seither.
 const GASSI_KARTE_SICHTBAR = true;
+// Treffs: sehen, wer kommt (Entscheidung von Felix und Laura am 19.12.2026, Wahl (a), Vorgang 2026-12-19-1311). Mit Konto liegt ein Treff am
+// Server: Wer ihn angelegt oder zugesagt hat, sieht die Hunde der anderen Teilnehmenden (Foto, Name, Alter, grobe Eigenschaften) und kurze
+// Nachrichten wie eine Absage, die man melden kann; alle anderen derselben Stadt sehen nur Titel, Ort und Zeit. Server:
+// backend/schema-042-treff-teilnahme.sql (nach dem Bündel, Felix spielt sie ein), Oberfläche: TREFFS in www/konto.js. Aus wird nichts gelesen
+// oder geschrieben, und die Treffs auf dem Gerät bleiben wie sie sind. Umlegen erst nach dem Einspielen und dem Absatz data-treff-teilnahme auf
+// der Datenschutzseite; scripts/release-check.mjs verlangt beides, sobald der Schalter an ist.
+const TREFF_TEILNAHME_SICHTBAR = false;
+const treffTeilnahmeAn = () => TREFF_TEILNAHME_SICHTBAR === true && !!window.ROODLE_KONTO && !!window.ROODLE_KONTO.treffs && window.ROODLE_KONTO.treffs.aktiv();
 // roodle plus (Roadmap roodle, Etappe 2, erste Karte; zurückgeholt am 13.12.2026): Abo über Apple, Seite und Weg zur Kauf-Brücke in www/premium.js,
 // die Brücke in ios/App/App/RoodleKauf.swift. Aus, bis Felix ihn umlegt (Produkte in App Store Connect, Preise, Vorteile, Datenschutz). Aus steht im
 // Profil keine Karte, keine Seite öffnet, und die Kauf-Brücke wird nie gerufen. Die Seite zeigt nur Pflichtangaben, nie Druck (Prüfung „Gelöschte Funktionen …“).
+// An allein genügt nicht (Vorgang 2026-12-19-1645): Karte, Seite und Kauf gibt es nur, wo plusKaufbar() in www/premium.js ja sagt (Konto am Ort
+// über nachbarnHier und mindestens ein eingeschalteter Vorteil); Käufer behalten überall „roodle plus verwalten“.
 const PREMIUM_SICHTBAR = false;
 // plus ohne Tagesgrenze (Roadmap roodle, Etappe 2, vierte Karte; Vorgang 2026-12-13-1729; Felix, 13.12.2026: „Ganz aufheben“). Aus, bis Felix ihn
 // umlegt. Nur wenn dieser Schalter UND PREMIUM_SICHTBAR an sind UND der Server plus für das angemeldete Konto bestätigt hat (hatPlus in
@@ -151,6 +161,9 @@ const LEINENZEIT_HINWEIS = false;
 // Laura ihn umlegen (zusammen mit dem Schalter foto_schalter in der Datenbank). An lädt die App neue Fotos unter einem Namen nach ihrem Inhalt hoch,
 // ohne zu überschreiben, und die Konto-Karte sagt „Wird geprüft“, solange ein Foto des Profils wartet. Andere sehen es erst nach der Freigabe; das
 // erzwingt die Datenbank. Aus bleibt alles wie heute.
+// Entschieden am 19.12.2026 (Felix und Laura, Wahl (a), Vorgang 2026-12-19-1307): Fotos prüft niemand vorab, der Schalter bleibt aus. Ein
+// gemeldetes Foto verschwindet stattdessen sofort für alle außer der Besitzerin (backend/schema-036-foto-nach-meldung.sql). Der Weg hinter
+// diesem Schalter bleibt im Code, damit eine Prüfung vorab (Wahl (b)) später ohne Neubau geht.
 const FOTO_PRUEFUNG = false;
 // Fertig-Bild 14.11.2026 (Akte ~/cockpit/PROJEKTE/roodle/fertig-bild-2026-11-14.md). Felix hat E1 (zwei Reiter), E2 (Kurzstart) und E9 (keine
 // Runde der Woche) am 14.11.2026, 19:36, im Büro mit Ja beantwortet; seitdem an. Auf false ist alles wie vorher. SCHLANK: Die Leiste trägt nur Runden und Profil, und nichts verspricht, was es ohne Konto nicht gibt:
@@ -313,8 +326,8 @@ const START_KOMPAKT = true;
 // Zusage unter beiden Knöpfen (Tester, 20.12.2026: „Datenschutzhinweis klemmt zwischen Buttons“, Bild 02-gross-start.png): Die Zusage stand
 // zwischen „Stadt wählen“ und „Hundeprofil anlegen“, größer als „freiwillig“ im zweiten Knopf, und las sich wie ein dritter Bedienpunkt; der
 // Link klebte direkt darunter. An heißt: Der Kasten mit der Zusage steht hinter der Schaltfläche zum Hundeprofil (data-zusage-fuss), die zwei
-// Knöpfe stehen mit normalem Knopfabstand untereinander, die Zusage darunter mit eigenem Abstand, klein und gedämpft grau, nie größer als die
-// Beschreibung im zweiten Knopf (style.css, Block „Zusage unter beiden Knöpfen“). Wortlaut und Schloss bleiben. Ohne Schaltfläche zum
+// Knöpfe stehen mit normalem Knopfabstand untereinander, die Zusage darunter mit eigenem Abstand, seit 21.12.2026 in der Textfarbe und gut
+// lesbar groß (style.css, Block „Zusage unter beiden Knöpfen“). Wortlaut und Schloss bleiben. Ohne Schaltfläche zum
 // Hundeprofil bleibt die Zusage direkt unter dem Knopf. Aus heißt: Lage und Schrift wie am 19.12.2026.
 const START_ZUSAGE_FUSS = true;
 // Strecke ehrlich als geschätzt (Tester, 02.12.2026: „Standort-Versprechen widerspricht der Strecke“): Neben „Ohne Konto, ohne Standort“ klang
@@ -2150,6 +2163,17 @@ const wischTagSpaeter = () => typeof S.wischTag === "string" && /^\d{4}-\d{2}-\d
 function plusOhneGrenze() { return PLUS_OHNE_TAGESGRENZE === true && PREMIUM_SICHTBAR === true && typeof window !== "undefined" && !!window.ROODLE_PREMIUM && typeof window.ROODLE_PREMIUM.hatPlus === "function" && window.ROODLE_PREMIUM.hatPlus() === true; }
 function tagesGrenze() { const w = S.tagesGrenze; if (w !== 5 && w !== 10 && plusOhneGrenze()) return Infinity; return Math.min(TAGES_WISCHER, w === 5 || w === 10 ? w : TAGES_WISCHER); }
 function tagesGrenzeSetzen(n) { if (n === 5 || n === 10) S.tagesGrenze = n; else delete S.tagesGrenze; sichern(); }
+// plus gilt sofort nach der Anmeldung (Vorgang 2026-12-19-2250): www/premium.js ruft diese Stelle, wenn der Server den Stand von plus
+// geändert hat (nach der Anmeldung, bei Rückkehr in den Vordergrund, bei wiederkehrendem Netz, beim Abmelden). Entdecken mit Konto
+// zeichnet den Stapel neu, ohne ihn neu zu laden; im Profil wechselt nur die Karte von plus. Kein Dialog wird geschlossen, kein Band entfernt.
+function plusNeuZeichnen() {
+  if (typeof S === "undefined" || !S) return;
+  const nb = window.ROODLE_KONTO && window.ROODLE_KONTO.nachbarn;
+  if (S.tab === "entdecken" && nb && typeof nb.plusGeaendert === "function") { nb.plusGeaendert(); return; }
+  const P = window.ROODLE_PREMIUM, alt = S.tab === "profil" ? document.getElementById("plus-karte") : null;
+  if (!P || !alt) return;
+  if (P.karteArt()) alt.replaceWith(P.karte()); else alt.remove();
+}
 function wischStand() {
   if (S.wischTag !== heuteISO() && !wischTagSpaeter()) { S.wischTag = heuteISO(); S.wischZahl = 0; sichern(); }
   return { benutzt: S.wischZahl, limit: tagesGrenze(), rest: Math.max(0, tagesGrenze() - S.wischZahl) };
@@ -5744,7 +5768,8 @@ function gassiSektionInnen() {
     // gibt, und die nächste größere Stadt mit Runden. Ein Stadtwechsel räumt Einträge und Rückschau um, deshalb öffnet der
     // Knopf den gewohnten Dialog „Stadt ändern“ mit der Stadt vorgewählt, statt selbst zu wechseln.
     const naechste = naechsteStadtMitRunden(S.stadt);
-    const treffWeg = C_REITER.includes("treffs");
+    // Nur wo der Reiter Treffs wirklich dasteht (spontanTreffsReiter), sonst führte der Knopf ins Leere (Befund vom 15.11.2026).
+    const treffWeg = C_REITER.includes("treffs") && spontanTreffsReiter();
     const leer = el(`<section class="card" data-leere-stadt style="padding:16px;margin-bottom:13px">
       <p class="caps">Gassirunden</p>
       <p class="disp" style="font-size:1.0625rem;margin:2px 0 6px">Für ${esc(stadtName())} haben wir noch keine.</p>
@@ -6971,9 +6996,10 @@ function leererReiter(art) {
   // Matches mit Konto-Dateien (Browser und App): kurzer, linksbündiger Text und ein Knopf, der mit einem Tipp im Profil
   // landet, wo die Anmeldung liegt. Fehlt der Profil-Reiter in der Leiste, entfällt der Knopf und der Text verweist nicht darauf.
   const kontoMatches = art === "matches" && !!window.ROODLE_KONTO;
-  // In der iPhone-App steht stattdessen ein eigener Satz mit Link zum Browser, die Warteliste wird zur kleinen zweiten Handlung.
-  const appMatches = kontoMatches && !browserKonto;
-  const zumProfil = kontoMatches && !appMatches && !(window.ROODLE_KONTO.vormerkung && window.ROODLE_KONTO.vormerkung.aktiv()) && !!document.querySelector('nav.leiste .n[data-tab="profil"]');
+  // Die iPhone-App geht denselben Weg wie der Browser (Vorgang 2026-12-20-1953, Abnahme 15.12.2026 Fund A6): Anmelden liegt im Profil,
+  // kein Satz „im Browser“, kein Link nach roodle-app.de. Darum steht in der App unter Matches auch keine Vormerkung über die Seite.
+  const appOhneSeite = kontoMatches && !browserKonto;
+  const zumProfil = kontoMatches && !(window.ROODLE_KONTO.vormerkung && window.ROODLE_KONTO.vormerkung.aktiv()) && !!document.querySelector('nav.leiste .n[data-tab="profil"]');
   const k = el(`<div class="card deck-leer" data-leer="${art}"${kontoMatches ? ` style="text-align:left"` : ""}>
     <div class="leer-symbol" aria-hidden="true">${PFOTE_SVG}</div>
     <p class="gross">${kopf}</p>
@@ -6982,7 +7008,7 @@ function leererReiter(art) {
       // Mit Konto: der Weg zu echten Nachbarn steht schon offen, nur ohne Anmeldung bleibt es leer.
       // Im Browser sagt der Leerzustand wie Startseite und Profil: mit Konto geht es, sobald genug Nachbarn dabei sind.
       ? (kontoMatches
-        ? (appMatches ? `Matchen geht bisher im Browser, mit einem Konto auf <a href="https://${MARKE}-app.de" target="_blank" rel="noopener" data-im-browser>${MARKE}-app.de</a>.` : zumProfil ? `Jetzt: Melde dich an, dann kannst du matchen, sobald genug Nachbarn aus deiner Stadt dabei sind. Später: Hundetreffen mit deinen Matches, in einer späteren Version.` : `Dafür brauchst du ein Konto, sobald genug Nachbarn aus deiner Stadt dabei sind.`)
+        ? (zumProfil ? `Jetzt: Melde dich an, dann kannst du matchen, sobald genug Nachbarn aus deiner Stadt dabei sind. Später: Hundetreffen mit deinen Matches, in einer späteren Version.` : `Dafür brauchst du ein Konto, sobald genug Nachbarn aus deiner Stadt dabei sind.`)
         : browserKonto
         ? `Melde dich unter Profil an, dann geht das mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind.`
         : `Das geht mit einem Konto, sobald genug Nachbarn aus deiner Stadt dabei sind: unter Profil, Konto, Anmelden und dein Profil übernehmen. Ohne Anmeldung bleibt es hier leer, und ${MARKE} erfindet keine Nachbarn.`)
@@ -6992,8 +7018,8 @@ function leererReiter(art) {
       ? `Andere sehen das erst in einer späteren Version. Verabreden kannst du dich bis dahin mit deinen Matches im Chat.`
       : `Das kommt in einer späteren Version, mit echten Menschen. Heute gibt es in der App noch keine Nachbarn, und ${MARKE} erfindet keine.`}</p>
     ${zumProfil ? `<button type="button" class="btn btn-sun" data-zum-profil style="display:block;width:100%;margin-top:12px;box-sizing:border-box">Anmelden</button>` : ""}
-    ${imKonto ? `<div data-vormerk-konto></div>` : `<a class="btn ${zumProfil || appMatches ? "btn-ghost" : "btn-sun"}" href="${esc(VORMERK_URL)}" target="_blank" rel="noopener" data-vormerken
-      style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;margin-top:12px;text-decoration:none;box-sizing:border-box${appMatches ? ";font-size:.8125rem;padding:8px 12px;min-height:0;opacity:.85" : ""}">Für meine Stadt vormerken${browserKonto && ["entdecken", "matches", "chats"].includes(art) ? "" : `<small style="font-weight:400;font-size:.75rem;margin-top:2px">Öffnet ${MARKE}-app.de im Browser</small>`}</a>
+    ${imKonto ? `<div data-vormerk-konto></div>` : appOhneSeite ? "" : `<a class="btn ${zumProfil ? "btn-ghost" : "btn-sun"}" href="${esc(VORMERK_URL)}" target="_blank" rel="noopener" data-vormerken
+      style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;margin-top:12px;text-decoration:none;box-sizing:border-box">Für meine Stadt vormerken${browserKonto && ["entdecken", "matches", "chats"].includes(art) ? "" : `<small style="font-weight:400;font-size:.75rem;margin-top:2px">Öffnet ${MARKE}-app.de im Browser</small>`}</a>
     ${browserKonto && ["entdecken", "matches", "chats"].includes(art) ? "" : `<p class="klein" style="margin-top:8px">Die App selbst sendet nichts.</p>`}`}</div>`);
   // Design-Durchgang 15.12.2026 (Regel „Leere Zustände“): Symbol, Satz, Knopf; die Erklärung des Bereichs steht nicht mehr vor dem
   // Titel, sondern zugeklappt unter „Wie funktioniert das?“ am Ende der Karte. Der Wortlaut ist derselbe (data-erklaer bleibt).
@@ -7251,8 +7277,15 @@ function schlankUmhuellen(m) {
     document.getElementById("reiter-" + reiter[ziel]).focus();
   });
 }
+// München ohne „kommt später“ (Vorgang 2026-12-20-1723, Fund A5 der Abnahme vom 15.12.2026, Apple 2.1): Spontan und Treffs teilt
+// roodle erst mit echten Nachbarn (GEGENUEBER). Bis dahin zeigt die ausgelieferte Fassung (SCHLANK) auch mit Konto keine zwei Reiter,
+// die nur sagen, dass andere sie erst in einer späteren Version sehen; die Community sieht in München aus wie außerhalb (schlankUmhuellen).
+// Die Altfassung (SCHLANK aus) und die Treffs mit Teilnahme über das Konto (TREFF_TEILNAHME_SICHTBAR) behalten die volle Leiste.
+// Der Code beider Reiter bleibt unverändert stehen.
+const spontanTreffsReiter = () => GEGENUEBER || !SCHLANK || treffTeilnahmeAn();
 function reiterLeerUmhuellen(m) {
-  const NAMEN = { runden: "Runden", spontan: "Spontan", treffs: "Treffs", dogwalker: "Dogwalker", schulen: "Anlaufstellen", ratgeber: "Ratgeber" };
+  if (!spontanTreffsReiter()) { schlankUmhuellen(m); return; }
+  const NAMEN ={ runden: "Runden", spontan: "Spontan", treffs: "Treffs", dogwalker: "Dogwalker", schulen: "Anlaufstellen", ratgeber: "Ratgeber" };
   const felder = {
     ...(DOGWALKER ? { dogwalker: el(`<div class="reiterfeld" role="tabpanel" id="feld-dogwalker" aria-labelledby="reiter-dogwalker"></div>`) } : {}),
     ratgeber: el(`<div class="reiterfeld" role="tabpanel" id="feld-ratgeber" aria-labelledby="reiter-ratgeber"></div>`),
@@ -7264,6 +7297,12 @@ function reiterLeerUmhuellen(m) {
   while (m.firstChild) felder.runden.appendChild(m.firstChild);
   felder.spontan.appendChild(eigeneSektion("spontan"));
   felder.spontan.appendChild(leererReiter("spontan"));
+  // Treffs mit Konto (schema-042): nur mit TREFF_TEILNAHME_SICHTBAR und Anmeldung; sonst entsteht nicht einmal der Platz.
+  if (treffTeilnahmeAn()) {
+    const platz = el(`<div data-treff-konto></div>`);
+    felder.treffs.appendChild(platz);
+    window.ROODLE_KONTO.treffs.einsetzen(platz);
+  }
   felder.treffs.appendChild(eigeneSektion("treffs"));
   felder.treffs.appendChild(leererReiter("treffs"));
   if (DOGWALKER) felder.dogwalker.appendChild(dogwalkerSektion());
@@ -8434,7 +8473,7 @@ function zeigeProfil() {
       Version. Matches mit Beispielen entstehen automatisch bei guter Passung.</p>`
         : `<p>Die Gassirunden sind echt: Wege aus OpenStreetMap, Leinenregeln dort, wo sie belegt sind,
       die Viertel sind echtes ${esc(stadtName())}. Entfernungen sind grob geschätzte Luftlinien,
-      deshalb steht „ca." davor. ${SCHLANK ? `Andere Menschen und Hunde zeigt ${MARKE} nicht, und es erfindet keine.` : `Andere Menschen und Hunde zeigt ${MARKE} in dieser Version nicht:
+      deshalb steht „ca." davor. ${SCHLANK_OHNE_KONTO() ? `Andere Menschen und Hunde zeigt ${MARKE} nicht, und es erfindet keine.` : SCHLANK ? "" /* Mit Konto in der Startstadt zeigt roodle Nachbarn (Vorgang 2026-12-20-1953, Abnahme Fund C5). */ : `Andere Menschen und Hunde zeigt ${MARKE} in dieser Version nicht:
       Nachbarn finden und Hundetreffen kommen in einer späteren Version, mit echten Menschen und
       nicht mit erfundenen.`}</p>`}
       ${PREMIUM_SICHTBAR ? "" /* Mit plus stimmt „weder Einnahmen“ nicht mehr (Vorgang 2026-12-19-1309, Abnahme Fund B3). */ : `<p><b><span>${MARKE}</span> gibt zurück:</b> Wenn ${MARKE} eines Tages Geld verdient,
@@ -8477,9 +8516,14 @@ function zeigeProfil() {
       <button type="button" class="btn btn-sun" id="konto-hund-anlegen">Hundeprofil anlegen</button></section>`));
     $("#konto-hund-anlegen").onclick = () => hundeprofilAnlegen(() => zeigeOnboarding(1, { stadt: S.stadt, viertel: p.viertel || "", _ergaenzen: true }));
   }
+  // Angemeldet ohne Hund (Vorgang 2026-12-20-2330, Abnahme 15.12.2026 Fund B6): „Alles zurücksetzen“ löscht nur das Gerät und meldet nicht ab.
+  // Wer danach angemeldet ist, findet hier immer Abmelden und Konto löschen (Apple 5.1.1(v)), in jeder Stadt; konto.js zeigt dann nur diese
+  // zwei Zeilen und nichts, was einen Hund braucht. Die Kontowege hängen an der Anmeldung, nicht am Hundeprofil.
+  if (window.ROODLE_KONTO && kurzProfil() && kontoAngemeldet()) m.appendChild(window.ROODLE_KONTO.karte({ ohneHund: true }));
   { const ru = rundenAusKonto(); if (ru) m.appendChild(ru.karte()); }
-  // roodle plus (www/premium.js): die Karte nur mit Schalter; sie öffnet die Seite mit Preis, Zeitraum und Pflichtangaben.
-  if (PREMIUM_SICHTBAR && window.ROODLE_PREMIUM) m.appendChild(window.ROODLE_PREMIUM.karte());
+  // roodle plus (www/premium.js): die Karte nur, wo plus kaufbar ist (Schalter, Konto am Ort, mindestens ein Vorteil an) oder für Käufer
+  // mit laufendem plus als Zeile „roodle plus verwalten“ (karteArt, Vorgang 2026-12-19-1645); sonst steht nichts von plus da.
+  if (window.ROODLE_PREMIUM && window.ROODLE_PREMIUM.karteArt()) m.appendChild(window.ROODLE_PREMIUM.karte());
   // Zurücksetzen steht ganz unten und für sich: es zerstört, also teilt es sich keine Liste mit
   // Bearbeiten und Export. Der Weg über die Bestätigung bleibt derselbe.
   const ende = el(`<section class="card" style="padding:4px 16px;margin-top:26px"><button type="button" class="zeile" style="width:100%;background:none;border:0;font-family:inherit;text-align:left;cursor:pointer;color:inherit"><div class="t"><b>Alles zurücksetzen</b><span>${GEGENUEBER ? "Wischer, Chats und Profil" : "Profil und Rückschau"} löschen · nur auf diesem Gerät</span></div><span aria-hidden="true">›</span></button></section>`);

@@ -22,6 +22,7 @@
     </div>
     <div class="kopf-r">
       <span class="caps" id="kopfrechts"></span>
+      <span class="sprachwort" id="sprachwort" aria-hidden="true">Sprache</span>
       <span class="sprachwahl" id="sprachwahl" role="group" aria-label="Sprache"><button type="button" data-sprache="de" aria-label="Deutsch" lang="de">DE</button><button type="button" data-sprache="en" aria-label="English" lang="en">EN</button></span>
     </div>
   </header>
@@ -55,6 +56,8 @@
 <script src="assets/highlights.js"></script>
 <script src="assets/parks.js"></script>
 <script src="assets/hundeverbot-hinweis.js"></script>
+<!-- Feste Sperrliste für Texte von Nutzern (Wortfilter der Fassung mit Konto). Die Fassung ohne Konto nutzt sie nicht. -->
+<script src="assets/sperrwoerter.js"></script>
 <!-- Sprachwechsel: sprache.js zuerst (liest die Wahl, baut bei Englisch das Wörterbuch aus den Teilen davor), app.js danach. -->
 <script src="sprache-en-1.js"></script>
 <script src="sprache-en-2.js"></script>

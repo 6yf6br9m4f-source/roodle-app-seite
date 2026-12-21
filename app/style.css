@@ -119,7 +119,18 @@ header.kopf{ padding:calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-
 /* 46 und 48 statt genau 44 px: Bei genau 44 px liegt ein Tipp 22 px neben der Mitte schon auf der Kante, und der Browser rundet
    ihn auf ganze Pixel in den Nachbarknopf (Prüfung „Bedienhilfen“, 01.11.2026 bei 320 px rot). Die Pille sitzt im Kopf unter dem
    festen Teil des oberen Rands (calc(16px + env(safe-area-inset-top))) und damit unter der Statusleiste; „Bedienhilfen“ misst es. */
-.sprachwahl button[aria-pressed="true"]{ background:var(--sun-strong); color:var(--on-sun); font-weight:800; }
+/* Tester 21.12.2026 (siebter Fund, „Sprachwahl DE/EN unklar bedient“, Bild 01-handy-start.png): Das kräftige Grün gehört dem Hauptknopf.
+   Die gewählte Seite trägt darum das gedämpfte Dunkel --ink2 mit der Farbe der Fläche als Schrift (6,9:1; im Dunkeln kehrt sich beides
+   um und bleibt über 7:1). Größe, Schrift und Ränder zum Kopf sind unverändert. */
+.sprachwahl button[aria-pressed="true"]{ background:var(--ink2); color:var(--surface); font-weight:800; }
+/* Das Wort „Sprache“ links neben dem Schalter, nur auf dem Startbild (body.auf-start), wo man die App kennenlernt. Es ist stumm
+   (aria-hidden), weil die Gruppe selbst „Sprache“ heißt. Wächst wie DE und EN nur bis 16 px, damit „Language“ auch bei 200 % Schrift
+   neben die unsichtbare Kopfzeilenmarke passt; unter 360 px Breite fällt es weg. „Bedienhilfen“ misst Lage, Kontrast und Wegfall. */
+.sprachwort{ display:none; flex:none; white-space:nowrap; color:var(--ink2); font-size:clamp(15px, 0.9375rem, 16px); line-height:1.25; }
+body.auf-start .sprachwort{ display:block; }
+/* Die Marke ist dort unsichtbar: wird es eng, gibt sie ihren Platz ab, nicht Wort und Schalter. */
+body.auf-start .marke{ min-width:0; flex-shrink:1000; }
+@media (max-width: 359px) { body.auf-start .sprachwort{ display:none; } }
 .sprachwahl button:focus-visible{ outline:2px solid var(--ink); outline-offset:-3px; }
 .marke{ display:flex; align-items:center; gap:7px; }
 .marke b{ font-size:1.3125rem; }
@@ -565,32 +576,57 @@ h1, h2, h3, .claim, .klein.ob-start-unter{ text-wrap:balance; }
 /* Hundeprofil als schlichter Link (Tester 20.12.2026, „Gleichrangige Buttons verwirren den Einstieg“, Bild 01-handy-start.png; START_PROFIL_LINK
    in app.js): Die Umriss-Schaltfläche stand fast so breit und hoch wie der Hauptknopf da. Mit data-link ist sie ein Textlink: kein Rand, keine
    Fläche, nur so breit wie ihr Text, mittig unter dem Knopf, Beschriftung unterstrichen in --sun-strong (auf Weiß etwa 5,4:1), halbfett, darunter
-   „freiwillig“ ohne Unterstrich in #4A463E. Die Tippfläche bleibt mindestens 44 px hoch; der grüne Hauptknopf ist der einzige große Knopf.
+   „freiwillig“ ohne Unterstrich in #4A463E. Die Tippfläche steht seit 21.12.2026 in einer eigenen Regel darunter; der grüne Hauptknopf ist der einzige große Knopf.
    „Willkommen …“ in qa-lauf.mjs misst Rand, Breite, Unterstrich und Höhe (profilKnopfBefunde und die Schleife je Fenster). */
 .ob-start .ob-start-profil[data-link]{ width:fit-content; max-width:100%; margin:6px auto 0; padding:4px 12px; border:0; border-radius:12px;
   background:transparent; font-weight:600; line-height:1.25; }
 .ob-start .ob-start-profil[data-link] [data-start-profil-text]{ text-decoration:underline; text-underline-offset:3px; }
 .ob-start .ob-start-profil[data-link]:not(:has([data-start-profil-text])){ text-decoration:underline; text-underline-offset:3px; }
 .ob-start .ob-start-profil[data-link] .ob-start-profil-nutzen{ margin-top:0; }
+/* Größere Tippfläche (Tester 21.12.2026, „Hundeprofil-Link zu klein“, Bild 01-handy-start.png): Der Link war 44 px hoch und nur so breit wie sein
+   Text, das sah man ihm nicht an, und der Daumen landete daneben. Er bleibt ein schlichter Link (Entscheidung vom 20.12.2026), die unsichtbare
+   Fläche um den Text ist jetzt mindestens 56 px hoch und 220 px breit, höchstens drei Viertel des Hauptknopfs (auf 320 Punkt also 216 px).
+   Bis 600 px Höhe sind es 48 px. Der Text steht mittig darin und rückt dadurch vom Knopf ab. Die Höhe zahlt der Abstand zur Zusage darunter
+   (Block „Zusage unter beiden Knöpfen“) und bis 700 px Höhe das Zeichen (10,4 statt 11 Prozent der Höhe). „Willkommen …“ in qa-lauf.mjs
+   misst Höhe, Breite und Abstand in jedem Fenster und am Handy, dass ein Tipp am Rand der Fläche den Link trifft. */
+.ob-start .ob-start-profil[data-link]{ min-height:56px; min-width:min(220px, 75%); }
 @media (max-width: 767px) and (max-height: 700px) {
-  .ob-start[data-kompakt] .ob-start-logo{ max-height:11vh; max-height:11svh; }
+  .ob-start[data-kompakt] .ob-start-logo{ max-height:10.4vh; max-height:10.4svh; }
 }
 @media (max-width: 767px) and (max-height: 600px) {
   .ob-start[data-kompakt] .ob-start-logo{ max-height:6vh; max-height:6svh; }
+  .ob-start .ob-start-profil[data-link]{ min-height:48px; }
 }
 /* Schritte am Knopf (Tester 18.12.2026, „Leere Fläche über dem Button“, Bild 01-handy-start.png): Auf dem großen Handy lag der freie Platz
    unter dem letzten Schritt, die Schritte standen wie Beiwerk über einer Lücke, der Knopf weit darunter. Jetzt bilden Schritte und Knopf eine
    Gruppe: Die Liste nimmt keinen freien Platz mehr, der Füller vor dem Knopf ist klein gedeckelt (mit dem Rand des Knopfs höchstens 38 px
-   von Schritt 3 bis zum Knopf), und was an Höhe übrig ist, steht zwischen dem Satz unter dem Leitspruch und Schritt 1, also zwischen Kopf
-   und Gruppe. Die Schritte stehen dazu weiter auseinander (10 px bei 740 px Höhe, wachsend bis 26 px ab etwa 844 px) und ab 820 px Höhe
+   von Schritt 3 bis zum Knopf). Was an Höhe übrig war, stand bis 21.12.2026 zwischen dem Satz unter dem Leitspruch und Schritt 1 (unten).
+   Die Schritte stehen dazu weiter auseinander, wachsend mit der Höhe, und ab 820 px Höhe
    eine Stufe größer (17 statt 15 px); Untertitel und Zusage wachsen mit, weil sie dieselbe Schrift tragen („Ein Block, eine Schrift“).
    Gilt nur für das kompakte Startbild am Handy ab 740 px Höhe; kleine Handys und der Handyrahmen bleiben, wie sie sind.
-   „Willkommen …“ in qa-lauf.mjs misst auf 390 × 844 den Abstand von Schritt 3 zum Knopf, Schrift und Abstand der Schritte. */
+   „Willkommen …“ in qa-lauf.mjs misst auf 390 × 844 den Abstand von Schritt 3 zum Knopf, Schrift und Abstand der Schritte.
+   Ein Block ohne Sammelstelle (Tester 21.12.2026, „Große Lücke über den Schritten“, Bild 01-handy-start.png): Der freie Platz stand seit dem
+   18.12. gesammelt über Schritt 1 (rund 80 px auf 390 × 844). Jetzt verteilt er sich, in dieser Reihenfolge:
+   1. Über Schritt 1 und unter Schritt 3 steht derselbe Abstand: 24 px Rand, dazu je ein Füller bis 14 px (::before, ::after), also 24 bis 38 px.
+   2. Das Zeichen wächst von 17 auf höchstens 19,5 Prozent der Höhe (width:100% mit object-fit:contain, damit der Kasten des Bilds nicht
+      höher ist als das sichtbare Zeichen).
+   3. Was dann noch übrig ist, teilen sich die drei Abstände Zeichen, Wortmarke, Leitspruch und Satz zu gleichen Teilen (margin-top:auto; auto
+      bekommt nur, was die Füller und das Zeichen übrig lassen, und ist null, wenn die Seite scrollt).
+   Die Schritte stehen 12 bis 36 px auseinander, gerechnet an der Höhe ohne sichere Zonen, damit auf dem Gerät das Zeichen nicht dafür zahlt.
+   Über 844 px Höhe wächst dazu der Rand über dem Zeichen bis 27 px (mit dem Zeichen höchstens 31 px unter dem Kopf). Kein Abstand im Block
+   über 48 px; „Willkommen …“ misst jeden auf 390 × 844 und 430 × 932. */
 @media (max-width: 767px) and (min-height: 740px) {
-  .ob-start[data-kompakt]:has(.ob-start-schritte){ --block-luecke:clamp(10px, calc(10px + (100vh - 740px) * 0.154), 26px); }
-  @supports (height: 1svh) { .ob-start[data-kompakt]:has(.ob-start-schritte){ --block-luecke:clamp(10px, calc(10px + (100svh - 740px) * 0.154), 26px); } }
-  .ob-start[data-kompakt] > .ob-start-schritte{ flex-grow:0; }
-  .ob-start[data-kompakt]:has(.ob-start-schritte)::before{ max-height:none; }
+  .ob-start[data-kompakt]:has(.ob-start-schritte){ padding-top:clamp(20px, calc(20px + (100vh - 844px) * 0.1), 27px);
+    --block-luecke:clamp(12px, calc(12px + (100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 740px) * 0.13), 36px); }
+  @supports (height: 1svh) { .ob-start[data-kompakt]:has(.ob-start-schritte){ padding-top:clamp(20px, calc(20px + (100svh - 844px) * 0.1), 27px);
+    --block-luecke:clamp(12px, calc(12px + (100svh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 740px) * 0.13), 36px); } }
+  .ob-start[data-kompakt]:has(.ob-start-schritte) > .ob-start-logo{ flex:100 1 0px; width:100%; margin-bottom:6px;
+    min-height:17vh; min-height:17svh; max-height:19.5vh; max-height:19.5svh; }
+  .ob-start[data-kompakt]:has(.ob-start-schritte) > .ob-start-marke{ margin-top:auto; margin-bottom:8px; }
+  .ob-start[data-kompakt]:has(.ob-start-schritte) > .ob-start-claim{ margin-top:auto; margin-bottom:10px; }
+  .ob-start[data-kompakt]:has(.ob-start-schritte) > .ob-start-unter{ margin-top:auto; }
+  .ob-start[data-kompakt] > .ob-start-schritte{ flex-grow:0; margin-top:24px; }
+  .ob-start[data-kompakt]:has(.ob-start-schritte)::before{ max-height:14px; }
   .ob-start[data-kompakt]:has(.ob-start-schritte)::after{ max-height:14px; }
 }
 @media (max-width: 767px) and (min-height: 820px) {
@@ -1157,21 +1193,33 @@ nav.leiste .n.an .emblem{ background:var(--sun-strong); color:var(--on-sun); }
 /* Zusage unter beiden Knöpfen (Tester 20.12.2026, „Datenschutzhinweis klemmt zwischen Buttons“, Bild 02-gross-start.png; START_ZUSAGE_FUSS in
    app.js, data-zusage-fuss am Kasten): Die Zusage stand zwischen „Stadt wählen“ und „Hundeprofil anlegen“, größer als „freiwillig“ im zweiten
    Knopf, und wirkte wie ein dritter Bedienpunkt. Jetzt steht sie unter beiden Knöpfen: der Link 12 px unter dem Knopf (normaler Knopfabstand),
-   die Zusage 16 px darunter (bis 600 px Höhe 10 px, im Rahmen 20 px), in der Größe der Beschreibung im zweiten Knopf (13 px, im Rahmen beide
-   15 px, die Mindestgröße der breiten Ansicht) und in der gedämpften Textfarbe --ink2 (auf Weiß etwa 6:1), das Schloss ebenso. Schloss,
-   Einheit und Mitte bleiben wie oben. Die höhere Gewichtung gewinnt gegen „Zusage deutlich und bündig“. „Willkommen …“ in qa-lauf.mjs misst
-   Reihenfolge, Abstände, Größe gegen die Beschreibung, Farbe und Lage im Bild (blockBefunde, Fußbereich). */
+   die Zusage darunter (bis 21.12.2026 in der Größe der Beschreibung im zweiten Knopf und in --ink2). Schloss, Einheit und Mitte bleiben wie
+   oben. Die höhere Gewichtung gewinnt gegen „Zusage deutlich und bündig“. „Willkommen …“ in qa-lauf.mjs misst Reihenfolge, Abstände, Größe,
+   Farbe und Lage im Bild (blockBefunde, Fußbereich).
+   Seit 21.12.2026 (größere Tippfläche des Links) 8 px unter dem Link, im Rahmen 12 px: Die Fläche hat unter ihrem Text selbst rund 10 px Luft,
+   die Zusage steht also fast so weit vom Text weg wie vorher. Bis 600 px Höhe steht der Link 10 statt 12 px unter dem Knopf.
+   Entschieden am 21.12.2026 (Vorgang 2026-12-21-0223, Tester „Kleiner Hinweistext schwer lesbar“), bitte nicht wieder hin und her: Farbe und
+   Größe kommen vom 19.12. (Vorgang 2026-12-19-0225, „schwach und schief“), die Lage unter beiden Knöpfen vom 20.12. (Vorgang
+   2026-12-20-0223, „klemmt zwischen Buttons“). Satz und Schloss stehen in der Textfarbe --ink, 15 px am Handy (bis 600 px Höhe 14 px), 16 px
+   im Rahmen, in normaler Stärke; Grau und 13 px vom 20.12. gelten nicht mehr. Die Höhe mehr zahlt auf kleinen Handys der Rand unter dem Satz
+   (bis 700 px Höhe 11 statt 16 px, bis 600 px 13 px, dazu je 12 px von main), auf großen der freie Platz im Block. */
 .ob-start:has(.ob-start-kasten[data-zusage-fuss]) .ob-start-profil{ margin-top:12px; }
-.banner.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss]{ margin:16px 0 0; }
-.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss] .banner-hinweis[data-zusage]{ color:var(--ink2); font-size:max(13px, 0.8125rem); line-height:1.3; }
-.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss] .zusage-schloss{ color:var(--ink2); }
+.banner.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss]{ margin:8px 0 0; }
+.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss] .banner-hinweis[data-zusage]{ color:var(--ink); font-size:max(15px, 0.9375rem); line-height:1.3; }
+.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss] .zusage-schloss{ color:var(--ink); }
+@media (max-width: 767px) and (max-height: 700px) {
+  .ob-start:has(.ob-start-kasten[data-zusage-fuss]){ padding-bottom:11px; }
+}
 @media (max-width: 767px) and (max-height: 600px) {
-  .banner.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss]{ margin-top:10px; }
+  .ob-start:has(.ob-start-kasten[data-zusage-fuss]){ padding-bottom:13px; }
+  .ob-start:has(.ob-start-kasten[data-zusage-fuss]) .ob-start-profil{ margin-top:10px; }
+  .banner.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss]{ margin-top:8px; }
+  .ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss] .banner-hinweis[data-zusage]{ font-size:max(14px, 0.875rem); }
 }
 @media (min-width: 768px) and (min-height: 560px) {
   .ob-start .ob-start-profil-nutzen{ font-size:0.8824rem; }
-  .banner.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss]{ margin-top:20px; }
-  .ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss] .banner-hinweis[data-zusage]{ font-size:0.8824rem; }
+  .banner.ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss]{ margin-top:12px; }
+  .ob-start-kasten[data-start-zusage="unten"][data-zusage-fuss] .banner-hinweis[data-zusage]{ font-size:0.9412rem; }
 }
 .hinweis{ background:var(--meadow-tint); border:1px solid var(--edge); border-radius:16px;
   padding:11px 13px; font-size:0.8125rem; margin:0 0 12px; }
@@ -1387,12 +1435,15 @@ body.reiter-titel main{ padding-top:0; }
 html.sicht-neu{ --rand:#8A8473; }
 html.sicht-neu .feld input, html.sicht-neu .feld textarea, html.sicht-neu .eingabe input,
 html.sicht-neu .chip, html.sicht-neu .stapel-pfeil, html.sicht-neu .reiter button, html.sicht-neu .btn-ghost,
-html.sicht-neu .sprachwahl, html.sicht-neu .datei-knopf{ border-color:var(--rand); }
+html.sicht-neu .datei-knopf{ border-color:var(--rand); }
+/* Die Sprachwahl hat seit 21.12.2026 den feinen Rand --edge und tritt zurück; bei großer Schrift und Kontrastwunsch bleibt er kräftig. */
+html.sicht-neu.sicht-gross .sprachwahl{ border-color:var(--rand); }
 html.sicht-neu .feld input:focus, html.sicht-neu .feld textarea:focus{ border-color:var(--sun-deep); }
 html.sicht-neu .feld.zeigt-fehler input{ border-color:var(--alert); }
 html.sicht-neu .chip-on, html.sicht-neu .reiter button[aria-selected="true"]{ border-color:var(--sun-deep); }
 @media (prefers-contrast: more){
   html.sicht-neu{ --rand:#5F5A4B; }
+  html.sicht-neu .sprachwahl{ border-color:var(--rand); }
   html.sicht-neu .feld input, html.sicht-neu .feld textarea, html.sicht-neu .eingabe input{ border-width:2px; }
 }
 html.sicht-neu.sicht-gross{ --rand:#5F5A4B; }

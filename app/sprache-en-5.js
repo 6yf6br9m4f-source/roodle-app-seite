@@ -237,10 +237,9 @@
     "Lieblingsroute": "Favorite walk",
     "Entfernt.": "Removed.",
     // roodle plus, Karte im Profil und Seite (13.12.2026, www/premium.js; nur sichtbar mit PREMIUM_SICHTBAR). Zeiträume mit Zahl stehen unter muster.
-    "Ein Abo über den App Store, vorbereitet und noch ohne eigene Vorteile.": "A subscription via the App Store, prepared and without benefits of its own yet.",
     "roodle plus ansehen": "View roodle plus",
-    "roodle plus ist vorbereitet. Welche Vorteile dazugehören, steht hier, sobald sie gebaut sind. Bis dahin ändert ein Abo an der App nichts.":
-      "roodle plus is prepared. The benefits it includes will appear here once they are built. Until then, a subscription changes nothing in the app.",
+    // Für Käufer, wo plus sonst nicht erscheint (Vorgang 2026-12-19-1645): nur der Weg zu „Abo verwalten“ und „Käufe wiederherstellen“.
+    "roodle plus verwalten": "Manage roodle plus",
     "roodle plus ist aktiv.": "roodle plus is active.",
     "Preise werden aus dem App Store geladen.": "Prices are being loaded from the App Store.",
     "Preis und Zeitraum kommen aus dem App Store. Gerade lassen sie sich nicht laden, darum kannst du hier nichts kaufen.":
@@ -276,16 +275,20 @@
     "Der Server konnte gerade nicht antworten. roodle plus gilt erst, wenn er deinen Kauf bestätigt hat.":
       "The server could not answer right now. roodle plus only applies once it has confirmed your purchase.",
     "Nochmal prüfen": "Check again",
-    "Der Server ist gerade nicht erreichbar, darum ist der Kauf noch nicht bestätigt. Tippe später auf „Käufe wiederherstellen“.":
-      "The server cannot be reached right now, so the purchase is not confirmed yet. Tap “Restore purchases” later.",
+    "Der Server ist gerade nicht erreichbar, darum ist der Kauf noch nicht bestätigt. Er bleibt bei Apple erhalten. Tippe später auf „Käufe wiederherstellen“.":
+      "The server cannot be reached right now, so the purchase is not confirmed yet. Apple keeps your purchase. Tap “Restore purchases” later.",
     "Der Server konnte den Kauf gerade nicht prüfen. Tippe später auf „Käufe wiederherstellen“.":
       "The server could not check the purchase right now. Tap “Restore purchases” later.",
     "Das Abo ist abgelaufen. roodle plus ist nicht aktiv.": "The subscription has expired. roodle plus is not active.",
     "Der Kauf wurde erstattet. roodle plus ist nicht aktiv.": "The purchase was refunded. roodle plus is not active.",
     "Der Kauf ließ sich nicht bestätigen. roodle plus ist nicht aktiv.": "The purchase could not be confirmed. roodle plus is not active.",
     // Abo-Hinweis beim Konto löschen (14.12.2026, Vorgang 2026-12-14-0304; nur mit PREMIUM_SICHTBAR und plus laut Server, www/konto.js)
-    "Dein roodle plus läuft über Apple weiter, auch wenn du dein Konto löschst. Kündigen kannst du es in der Abo-Verwaltung von Apple.":
-      "Your roodle plus keeps running through Apple, even if you delete your account. You can cancel it in Apple's subscription management.",
+    // Seit 20.12.2026 (Vorgang 2026-12-20-0808) mit dem Satz, dass ein neues Konto das Abo nicht übernehmen kann.
+    "Dein roodle plus läuft über Apple weiter, auch wenn du dein Konto löschst. Ein neues Konto kann dieses Abo nicht übernehmen. Kündigen kannst du es in der Abo-Verwaltung von Apple.":
+      "Your roodle plus keeps running through Apple, even if you delete your account. A new account cannot take over this subscription. You can cancel it in Apple's subscription management.",
+    // Abo eines anderen roodle-Kontos beim Kauf und beim Wiederherstellen (20.12.2026, Vorgang 2026-12-20-0808, anderesKontoSatz in www/premium.js)
+    "Dieses Abo gehört zu einem anderen roodle-Konto. Melde dich mit diesem Konto an oder kündige es in der Abo-Verwaltung.":
+      "This subscription belongs to another roodle account. Sign in with that account or cancel it in subscription management.",
     // roodle plus ohne Tagesgrenze (13.12.2026, Vorgang 2026-12-13-1729; nur sichtbar mit PLUS_OHNE_TAGESGRENZE und PREMIUM_SICHTBAR)
     "Ein Abo über den App Store. Mit ihm entfällt die Tagesgrenze unter Entdecken.": "A subscription via the App Store. With it, the daily limit in Discover no longer applies.",
     "roodle plus hebt die Tagesgrenze unter Entdecken auf: Du siehst alle Hunde deiner Stadt, die roodle dir zeigen kann, und keinen doppelt. Wählst du im Profil eine kleinere Zahl, gilt deine Wahl.":
@@ -314,6 +317,8 @@
     "Freund einladen": "Invite a friend",
     "In deiner Stadt sind bisher wenige Profile angemeldet. Du kannst roodle plus trotzdem schon abonnieren; was Nachbarn braucht, wirkt erst, wenn die Stadt offen ist.":
       "Only a few profiles have signed up in your city so far. You can still subscribe to roodle plus now; anything that needs neighbors takes effect once the city is open.",
+    // Frist jeder Anfrage (20.12.2026, Vorgang 2026-12-20-1951, NETZ_FRIST_SATZ in www/backend.js)
+    "Das Netz antwortet gerade nicht. Versuch es gleich noch einmal.": "The network isn't responding right now. Please try again in a moment.",
   },
   muster: [
     // Gassi-Karte (15.12.2026): Zeiten, Zahlen, Treffpunkte, Beschriftung der Marken

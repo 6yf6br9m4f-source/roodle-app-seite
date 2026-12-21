@@ -141,7 +141,10 @@
   ],
   regeln: [
     // Aufzählung aus lauter bekannten Teilen, getrennt durch Komma: „vormittags, abends" oder „der Name, die Rasse"
+    // Mehrere Sätze sind keine Aufzählung: „Nicht gespeichert. Dieser Text enthält ein Wort, das …“ teilt sprache.js zuerst in Sätze. Vorher
+    // griff die Regel am Komma, und der Satz blieb halb deutsch stehen (Vorgang 2026-12-21-0728, gefunden von fehlersaetze.test.mjs).
     [/^[^,]+(?:, [^,]+)+$/, function (t, kern) {
+      if (/[a-zäöüß)]{2}[.!?] +[A-ZÄÖÜ]/.test(t[0])) return null;
       var teile = t[0].split(", "), aus = [];
       for (var i = 0; i < teile.length; i++) { var x = kern(teile[i]); if (x === teile[i]) return null; aus.push(x); }
       return aus.join(", ");

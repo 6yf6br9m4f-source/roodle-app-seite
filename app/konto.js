@@ -92,7 +92,10 @@
     const offline = api.status() === "offline";
     // Außerhalb der Startstadt: wer angemeldet ist, behält nur den Weg hinaus (Abmelden, Konto löschen; Apple 5.1.1(v)), ohne Überschrift
     // und ohne Satz zu Nachbarn. Wer nicht angemeldet ist, sieht keine Karte (app.js hängt sie dann gar nicht erst an).
-    if (!hier()) {
+    // Angemeldet ohne Hundeprofil (Vorgang 2026-12-20-2330, Abnahme 15.12.2026 Fund B6): etwa nach „Alles zurücksetzen“, das nicht abmeldet.
+    // Dann zeigt die Karte genau denselben Weg hinaus wie außerhalb der Startstadt (Abmelden, Konto löschen), keinen Knopf, der einen Hund
+    // braucht (Profil ins Konto, Pause, Tagesgrenze). app.js setzt dafür data-ohne-hund; den Hinweis, zuerst den Hund anzulegen, zeigt app.js.
+    if (!hier() || k.dataset.ohneHund === "1") {
       k.style.display = nutzer ? "" : "none";
       k.innerHTML = nutzer ? `${zeile("abmelden", "Abmelden", "Dein Profil auf diesem Gerät bleibt")}
            ${zeile("loeschen", "Konto löschen", "Profil, Fotos, Matches und Nachrichten endgültig entfernen")}` : "";
@@ -104,7 +107,8 @@
         ? `<p class="klein" style="margin:0 0 6px">Angemeldet als ${esc(nutzer.email)}</p>
            ${offline ? `<p class="klein" role="status" style="margin:0 0 6px">Offline: Änderungen am Konto gehen erst wieder mit Netz.</p>` : ""}
            <p class="klein" style="margin:0 0 6px">Entdecken, Matches und Chats laufen jetzt über dein Konto. Andere siehst du dort, sobald dein Profil im Konto liegt und genug Nachbarn aus deiner Stadt dabei sind.</p>
-           <p class="klein" data-ko-veraltet role="status" style="margin:0 0 6px" hidden>Dein Profil auf diesem Gerät ist neuer als im Konto. Andere sehen noch den älteren Stand, bis du es neu übernimmst.</p>${fotoPruefungAn() ? `<p class="klein" data-ko-foto-pruefung role="status" style="margin:0 0 6px" hidden>Wird geprüft: Dein neues Foto siehst du schon. Andere sehen es erst, wenn es freigegeben ist.</p>` : ""}
+           <p class="klein" data-ko-veraltet role="status" style="margin:0 0 6px" hidden>Dein Profil auf diesem Gerät ist neuer als im Konto. Andere sehen noch den älteren Stand, bis du es neu übernimmst.</p>
+           <p class="klein" data-ko-foto-ausgeblendet role="status" style="margin:0 0 6px" hidden>Ein Foto deines Profils ist nach einer Meldung für andere ausgeblendet, bis wir es angesehen haben. Du siehst es weiter, und bis dahin gilt das auch für ein neues Foto.</p>${fotoPruefungAn() ? `<p class="klein" data-ko-foto-pruefung role="status" style="margin:0 0 6px" hidden>Wird geprüft: Dein neues Foto siehst du schon. Andere sehen es erst, wenn es freigegeben ist.</p>` : ""}
            <div data-ko-pause style="margin:0 0 6px;padding:6px 0 10px;border-bottom:1px solid var(--edge)">
              <label class="klein" style="display:flex;gap:9px;align-items:flex-start;margin:0;cursor:pointer"><input type="checkbox" role="switch" id="ko-pause" disabled style="margin-top:3px;flex:none"><span><b>Für andere unsichtbar</b><br>Eine Pause, ohne das Konto zu löschen: Andere sehen dich dann nicht unter Entdecken. Deine Matches und Chats bleiben, wie sie sind.</span></label>
              <p class="klein" data-ko-pause-satz role="status" style="margin:4px 0 0 27px" hidden></p>
@@ -122,9 +126,13 @@
            <button type="button" class="btn btn-sun" data-ko="anmelden">Anmelden</button>`}`;
     // „Zugang“ (Passwort und Adresse ändern) nur für eine Sitzung, die sich mit Passwort angemeldet hat (heute nur das Prüfkonto).
     // Wer sich per Code aus der Mail anmeldet, hat kein Passwort; ein Knopf dafür würde etwas versprechen, das nicht geht.
-    if (nutzer && !api.mitPasswort()) { const z = k.querySelector('[data-ko="zugang"]'); if (z) z.remove(); }
+    // Für die Prüfadresse für Apple entfällt die Zeile auch (Vorgang 2026-12-20-2330, Abnahme 15.12.2026 Fund B1): Das Prüfkonto lässt sich
+    // nicht ändern (backend.js weist es ab), die Zeile würde also immer scheitern. Erkannt über istPruefAdresse aus backend.js, keine zweite Liste.
+    const pruefkonto = !!(nutzer && typeof api.istPruefAdresse === "function" && api.istPruefAdresse(nutzer.email));
+    if (nutzer && (!api.mitPasswort() || pruefkonto)) { const z = k.querySelector('[data-ko="zugang"]'); if (z) z.remove(); }
     if (nutzer && !offline) veraltetZeigen(k);
     if (nutzer && !offline && fotoPruefungAn()) fotoPruefungZeigen(k);
+    if (nutzer && !offline) fotoAusgeblendetZeigen(k);
     if (nutzer) pauseZeigen(k, offline);
     if (nutzer) grenzeZeigen(k);
   }
@@ -156,6 +164,16 @@
       if (r.offline || !r.daten) { satz.hidden = true; return; }
       const wartend = await api.fotoWartet([r.daten.hund_foto, r.daten.foto]);
       if (k.contains(satz)) satz.hidden = !wartend.length;
+    } catch (e) { satz.hidden = true; }
+  }
+  // Gemeldete Fotos (schema-036, Vorgang 2026-12-19-1307): Nach einer Meldung sehen andere die Fotos des Profils nicht mehr, bis die Moderation
+  // sie freigibt oder löscht. Die Besitzerin sieht sie weiter, dazu dieser ruhige Satz. Gefragt wird nur der Server; ein Fehler zeigt nichts.
+  async function fotoAusgeblendetZeigen(k) {
+    const satz = k.querySelector("[data-ko-foto-ausgeblendet]");
+    if (!satz || typeof api.fotoAusgeblendet !== "function") return;
+    try {
+      const aus = await api.fotoAusgeblendet();
+      if (k.contains(satz)) satz.hidden = !aus.length;
     } catch (e) { satz.hidden = true; }
   }
   // Der Schalter „Für andere unsichtbar“. Aus (nicht bedienbar) bleibt er, solange die Datenbank die Spalte nicht kennt
@@ -198,8 +216,9 @@
   function neuzeichnen() { const k = document.getElementById("konto-karte"); if (k) zeichne(k); }
   api.beiStatus(neuzeichnen);
 
-  function karte() {
+  function karte(opts) {
     const k = el(`<section class="card" id="konto-karte" style="padding:12px 16px;margin-top:13px" aria-label="Konto"></section>`);
+    if (opts && opts.ohneHund) k.dataset.ohneHund = "1";
     zeichne(k);
     k.addEventListener("click", (e) => {
       const b = e.target.closest("[data-ko]"); if (!b) return;
@@ -352,7 +371,7 @@
           const nutzer = pruef ? await api.passwortAnmelden(mail, o.querySelector("#ko-code").value)
             : await api.codePruefen(mail, o.querySelector("#ko-code").value);
           erneutAnhalten(); merken(false); o.remove(); hinweis(`Angemeldet als ${nutzer.email}.`); neuzeichnen();
-          NB.start(); vormerkNeuZeigen(); profilAnbieten(); HUNDE.abgleichen();
+          NB.start(); vormerkNeuZeigen(); profilAnbieten(); HUNDE.abgleichen(); plusNeu("anmeldung");
           if (typeof opts.danach === "function") { try { opts.danach(); } catch (e) { /* das Formular bleibt über das Profil erreichbar */ } }
         }
       } catch (e) {
@@ -465,6 +484,13 @@
     };
   }
 
+  // plus gilt sofort nach der Anmeldung (Vorgang 2026-12-19-2250): Nach jeder erfolgreichen Anmeldung fragt www/premium.js den Stand von
+  // plus beim Server neu, an der Sperre von fünf Minuten vorbei; beim Abmelden, Löschen und Ablauf gilt sofort kein plus. Ohne premium.js
+  // oder ohne Schalter tut es nichts.
+  function plusNeu(grund) {
+    try { const P = window.ROODLE_PREMIUM; if (P && typeof P.plusAuffrischen === "function") P.plusAuffrischen(grund); } catch (e) { /* plus gilt dann nach dem nächsten Anlass */ }
+  }
+
   async function abmelden() {
     await api.abmelden();
     NB.ende(); vormerkNeuZeigen(); neuzeichnen(); hinweis("Abgemeldet. Dein Profil auf diesem Gerät bleibt.");
@@ -474,8 +500,8 @@
   // Zwei getrennte Formulare mit je dem aktuellen Passwort. Fehler und Erfolg stehen am Formular, nicht als Popup. Nach jedem
   // Versuch sind die Passwortfelder leer; die Adresse bleibt stehen. Die neue Adresse gilt erst nach dem Klick auf den Link in der Mail.
   function zugangDialog() {
-    if (!api.mitPasswort()) return;
-    const feld = (id, label, art, auto) => `<div class="feld" style="margin-bottom:8px"><label for="${id}">${label}</label>
+    if (!api.mitPasswort() || (typeof api.istPruefAdresse === "function" && api.istPruefAdresse((api.nutzer() || {}).email))) return;
+    const feld =(id, label, art, auto) => `<div class="feld" style="margin-bottom:8px"><label for="${id}">${label}</label>
       <input id="${id}" type="${art}" autocomplete="${auto}"${art === "email" ? ' inputmode="email" autocapitalize="none"' : ""}></div>`;
     const o = blatt("Zugang", `
       <p class="klein" style="margin:0 0 10px">Beides geht nur mit deinem aktuellen Passwort. Meldest du dich per Code aus der Mail an, hast du kein Passwort, und die Änderung geht hier nicht.</p>
@@ -620,11 +646,7 @@
       try {
         await api.melden(person.id, grund, o.querySelector("#ko-text").value);
         o.remove();
-        // Die Frist steht dort, wo man meldet (Q1 Fund 7), im Wortlaut der Datenschutzseite (store/datenschutz.html, Melden).
-        const o2 = blatt("Danke", `<p class="klein" data-melden-frist style="margin:0 0 10px">Die Meldung ist beim roodle-Team angekommen. Wir sehen jede Meldung innerhalb von 72 Stunden an, auch am Wochenende. Willst du ${name} auch blockieren?</p>
-          <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-fertig">Nur melden</button><button type="button" class="btn btn-sun" id="ko-block">Auch blockieren</button></div>`);
-        o2.querySelector("#ko-fertig").onclick = () => { o2.remove(); if (danach) danach("gemeldet"); };
-        o2.querySelector("#ko-block").onclick = () => { o2.remove(); blockierenDialog(person, danach); };
+        meldenDanke(person, danach);
       } catch (e) { meldung(o, "Nicht gemeldet. " + fehlerText(e)); ja.disabled = false; }
     };
   }
@@ -662,6 +684,50 @@
         ja.textContent = "Nochmal versuchen"; ja.disabled = false;
       }
     };
+  }
+  // Die Person von der Match-Karte aus melden und dabei ihren Gruß zum Wuff mitschicken (Vorgang 2026-12-20-1951). Dieselbe Grundliste und
+  // dieselbe Bestätigung wie an der Profilkarte; der Gruß steht als Zitat im Blatt und geht wörtlich als Abschrift mit (grussMelden in
+  // backend.js). Ohne Verbindung bleibt das Blatt mit dem gewählten Grund offen, derselbe Knopf heißt „Nochmal versuchen“; ein zweiter Tipp
+  // während des Sendens zählt nicht. Ein schon gemeldeter Gruß sagt es ruhig. gruss: { matchId, text }.
+  const GRUSS_SCHON = "Diesen Gruß hast du schon gemeldet.";
+  function grussMeldenDialog(person, danach, gruss) {
+    const name = esc(person.name || "diese Person");
+    const o = blatt("Melden", `
+      <p class="klein" style="margin:0 0 8px">Was ist mit ${name}? Die Meldung sieht nur das roodle-Team, ${name} erfährt nichts davon.</p>
+      <p class="klein" style="margin:0 0 4px">Der Gruß geht als Abschrift mit:</p>
+      <blockquote data-gm-zitat style="margin:0 0 8px;padding:8px 12px;border-left:3px solid var(--edge);font-size:0.875rem;word-break:break-word">${esc(gruss.text)}</blockquote>
+      <div role="radiogroup" aria-label="Grund der Meldung">${GRUENDE.map(([w, t]) =>
+        `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="ko-grund" value="${w}"><span>${esc(t)}</span></label>`).join("")}</div>
+      <textarea id="ko-text" maxlength="1000" placeholder="Was ist passiert? (freiwillig)" aria-label="Was ist passiert, freiwillig" style="width:100%;height:80px;margin-top:6px;font-size:1rem"></textarea>
+      ${FEHLERZEILE}
+      <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja" data-gm-ja>Melden</button></div>`);
+    o.querySelector("#ko-zu").onclick = () => o.remove();
+    const ja = o.querySelector("#ko-ja");
+    ja.onclick = async () => {
+      if (ja.disabled) return;
+      const grund = gewaehlterGrund(o);
+      if (!grund) { meldung(o, GRUND_FEHLT); return; }
+      ja.disabled = true; meldung(o, "");
+      try {
+        const r = await api.grussMelden(person.id, gruss.matchId, gruss.text, grund, o.querySelector("#ko-text").value);
+        o.remove();
+        if (r.schon) { hinweis(GRUSS_SCHON); return; }
+        meldenDanke(person, danach);
+      } catch (e) {
+        const offline = e instanceof B.BackendFehler && e.art === "offline";
+        meldung(o, offline ? "Gerade keine Verbindung. Der Gruß ist noch nicht gemeldet." : "Nicht gemeldet. " + fehlerText(e));
+        ja.textContent = "Nochmal versuchen"; ja.disabled = false;
+      }
+    };
+  }
+  // Die Bestätigung nach dem Melden einer Person, an der Profilkarte, im Chat und an der Match-Karte. Die Frist steht dort, wo man meldet
+  // (Q1 Fund 7), im Wortlaut der Datenschutzseite (store/datenschutz.html, Melden).
+  function meldenDanke(person, danach) {
+    const name = esc(person.name || "diese Person");
+    const o2 = blatt("Danke", `<p class="klein" data-melden-frist style="margin:0 0 10px">Die Meldung ist beim roodle-Team angekommen. Wir sehen jede Meldung innerhalb von 72 Stunden an, auch am Wochenende. Willst du ${name} auch blockieren?</p>
+      <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-fertig">Nur melden</button><button type="button" class="btn btn-sun" id="ko-block">Auch blockieren</button></div>`);
+    o2.querySelector("#ko-fertig").onclick = () => { o2.remove(); if (danach) danach("gemeldet"); };
+    o2.querySelector("#ko-block").onclick = () => { o2.remove(); blockierenDialog(person, danach); };
   }
   function blockierenDialog(person, danach) {
     const name = esc(person.name || "diese Person");
@@ -711,7 +777,7 @@
   // bleibt im Eingabefeld mit einem ruhigen Satz darunter und geht erst mit einem neuen Tipp auf Senden hinaus, nie von selbst (feldSenden).
   // Fairness: die Reihenfolge rechnet passung() aus app.js (Größe, Energie, Spiel, Verträglichkeit, Alter, Nähe, Zeiten).
   const NB = (() => {
-    const z = { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, feld: {}, live: null, zeichnung: 0 };
+    const z = { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, feld: {}, beendet: null, live: null, zeichnung: 0 };
     let lokalNr = 0;
     let hinweisChat = null;   // in welchem geöffneten Chat der einmalige Hinweis zum Melden gerade steht (bis zum nächsten Öffnen)
     const main = () => document.querySelector("main");
@@ -803,7 +869,7 @@
     function ablaufBemerkt() {
       liveStoppen();
       Object.entries(z.ausstehend).forEach(([mid, l]) => (l || []).forEach((a) => { const schon = entwurf(mid).trim(); if (a.ausFeld && schon.includes(a.text)) return; entwurfSetzen(mid, schon ? `${schon} ${a.text}` : a.text); }));
-      Object.assign(z, { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, ausstehend: {}, zeichnung: z.zeichnung + 1 });
+      Object.assign(z, { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, ausstehend: {}, beendet: null, zeichnung: z.zeichnung + 1 });
       badges();
       if (typeof S === "undefined" || !["entdecken", "matches", "chats"].includes(S.tab)) return;
       const m = main(); if (m) ablaufZeigen(m);
@@ -843,14 +909,29 @@
     const zahlen = (seit) => ({ matches: aktiv() ? z.matches.filter((m) => neuSeit(m, seit)).length : 0, ungelesen: aktiv() ? z.matches.filter((m) => ungelesen(m.id) > 0).length : 0 });
     const badges = () => { try { if (typeof badgeMatches === "function") badgeMatches(); } catch (e) { /* Leiste noch nicht da */ } };
 
+    // Der geladene Verlauf und was diese Seite schon zeigt, je Kennung einmal: Eine Nachricht, die während des Ladens live ankam oder
+    // gerade gesendet wurde, fehlt in der Antwort noch und darf nicht wieder verschwinden. `vor` sind die Kennungen vor dem Laden (die
+    // zählen nur, wenn der Server sie noch nennt); ohne Netz ist es null, dann bleibt alles, was schon da war.
+    function verlaufZusammen(neu, mid, vor) {
+      const da = (z.verlauf[mid] && z.verlauf[mid].liste) || [];
+      const dazu = da.filter((n) => !(vor && vor.has(n.id)) && !neu.some((x) => x.id === n.id));
+      return dazu.length ? [...neu, ...dazu].sort((x, y) => Date.parse(x.erstellt) - Date.parse(y.erstellt)) : neu;
+    }
     async function matchesLaden() {
+      // Meldet sich jemand während des Ladens ab, kommt nichts mehr in den Speicher dieser Seite.
+      const fuer = ich(), gewechselt = () => ich() !== fuer;
       const r = await api.matches();
+      if (gewechselt()) return z.matches;
       z.matches = r.daten || []; z.matchesStand = r.offline ? r.stand : null;
       await Promise.all(z.matches.map(async (m) => {
-        try { const v = await api.nachrichten(m.id); z.verlauf[m.id] = { liste: v.daten || [], stand: v.offline ? v.stand : null }; }
-        catch (e) { if (!z.verlauf[m.id]) z.verlauf[m.id] = { liste: [], stand: null, fehler: true }; }
+        const vor = new Set(((z.verlauf[m.id] && z.verlauf[m.id].liste) || []).map((n) => n.id));
+        try { const v = await api.nachrichten(m.id); if (gewechselt()) return; z.verlauf[m.id] = { liste: verlaufZusammen(v.daten || [], m.id, v.offline ? null : vor), stand: v.offline ? v.stand : null }; }
+        catch (e) { if (gewechselt()) return; if (!z.verlauf[m.id]) z.verlauf[m.id] = { liste: [], stand: null, fehler: true }; }
         // Der Gruß vom Wuff (schema-010): fehlt er oder kommt er nicht an, bleibt der letzte Stand dieser Seite, sonst nichts.
-        try { z.gruesse[m.id] = await api.matchGruesse(m.id); } catch (e) { if (!z.gruesse[m.id]) z.gruesse[m.id] = []; }
+        let g = null;
+        try { g = await api.matchGruesse(m.id); } catch (e) { /* unten: der letzte Stand bleibt */ }
+        if (gewechselt()) return;
+        if (g) z.gruesse[m.id] = g; else if (!z.gruesse[m.id]) z.gruesse[m.id] = [];
       }));
       badges();
       return z.matches;
@@ -899,7 +980,7 @@
           let stadtZahl = null;
           if (!r.offen && SCHWELLE_STAND) { try { stadtZahl = await api.stadtStand(S.stadt); } catch (e) { stadtZahl = null; } }
           if (nr !== z.zeichnung) return;
-          z.deck = { stadt: S.stadt, offen: r.offen, stadtZahl, liste: r.profile.map(nachbar).map(mitPassung).sort((a, b) => b.score - a.score) };
+          z.deck = { stadt: S.stadt, offen: r.offen, stadtZahl, serverEnde: r.serverEnde === true, liste: r.profile.map(nachbar).map(mitPassung).sort((a, b) => b.score - a.score) };
         } catch (e) {
           if (nr !== z.zeichnung) return;
           m.innerHTML = ""; m.appendChild(fehlerKarte(e, () => deck(true)));
@@ -937,6 +1018,9 @@
       }
       const k = z.deck.liste[0];
       if (!k) {
+        // Der Server zählt die Vorschläge des Tages (schema-041): Sagt er, dass das Konto heute an der Grenze steht, steht hier dieselbe ruhige
+        // Karte wie an der Grenze des Geräts, auch wenn das Gerät weniger gezählt hat (neu geladen, Speicher geleert, Uhr verstellt).
+        if (z.deck.serverEnde) { kopf(""); m.appendChild(tagesendeKarte()); return; }
         kopf("");
         // Alle Nachbarn der Stadt sind gezeigt (Vorgang 2026-12-15-1339, Roadmap roodle „Ende des Nachbarn-Stapels prüfbar halten“): ein
         // ruhiger Satz, kein Knopf, keine Zahl, kein Lockruf. Nichts wird wiederholt, mit und ohne Tagesgrenze, auch nicht über einen Knopf
@@ -1082,6 +1166,7 @@
           <label class="klein" for="wg-text" style="display:block;margin:0 0 3px">Gruß (freiwillig)</label>
           <textarea id="wg-text" maxlength="${max}" rows="3" style="width:100%;box-sizing:border-box;font:inherit;padding:10px;border-radius:12px;border:1px solid var(--edge)"></textarea>
           <p class="klein" id="wg-zahl" style="margin:3px 0 0;text-align:right">0 von ${max}</p>
+          <p class="klein" id="wg-fehler" role="status" data-wortfilter style="margin:6px 0 0;display:none"></p>
           <div class="aktionen"><button type="button" class="btn btn-ghost" id="wg-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="wg-senden">Wuff senden</button></div>`);
         let offen = true;
         const zu = o.remove.bind(o);
@@ -1096,6 +1181,8 @@
         o.querySelector("#wg-senden").onclick = () => {
           if (!offen) return;
           const g = B.grussBereinigt(feld.value);   // das Feld hält schon die 140; hier fallen nur Umbrüche und Ränder weg
+          // Wortfilter (www/assets/sperrwoerter.js): Das Blatt bleibt offen, der Gruß steht weiter im Feld, nichts geht hinaus.
+          if (g && !B.textErlaubt(g).ok) { const fe = o.querySelector("#wg-fehler"); fe.textContent = B.WORTFILTER_SATZ; fe.style.display = ""; feld.focus(); return; }
           offen = false; zu(); fertig(g);
         };
       });
@@ -1120,6 +1207,8 @@
         // Nicht gesendet: die Karte bleibt, kein Wischer ist verbraucht, nichts wird später still nachgeschickt.
         if (karte) { karte.dataset.erledigt = ""; karte.style.transform = ""; }
         if (abgelaufen()) return;   // die Meldung mit „Neu anmelden“ steht schon da (ablaufBemerkt)
+        // Wortfilter: derselbe Gruß ginge wieder nicht durch, darum ohne „Nochmal senden“.
+        if (e instanceof B.BackendFehler && e.art === "wortfilter") { hinweis(`Wuff nicht gesendet. ${fehlerText(e)}`); return; }
         if (netzWeg(e)) ohneNetzZurueck(karte);   // der ruhige Satz unter der Karte, dazu das Band mit „Nochmal senden“
         if (typeof statusBandMitZurueck === "function") statusBandMitZurueck(`Wuff nicht gesendet. ${fehlerText(e)}`, "Nochmal senden", () => { if (karte && !karte.dataset.erledigt) { karte.dataset.erledigt = "1"; wuff(k, karte, g); } });
         else hinweis(`Wuff nicht gesendet. ${fehlerText(e)}`);
@@ -1163,6 +1252,41 @@
     }
 
     // ---------- Matches ----------
+    // Melden und Blockieren an der Match-Karte (Vorgang 2026-12-20-1951): derselbe Weg wie an der Profilkarte, im „…“-Menü oben rechts.
+    // Hat die Person einen Gruß zum Wuff geschickt (nie der eigene), geht er beim Melden als Abschrift mit (grussMeldenDialog); sonst ist
+    // es die gewöhnliche Meldung über die Person. Nach dem Blockieren ist die Karte sofort weg, nach dem Melden bleibt das Match.
+    const matchMenueHtml = (mid, i, name) => `<button type="button" class="menue-auf" data-menue data-mk-menue aria-haspopup="menu" aria-expanded="false" aria-controls="nb-mk-menue-${i}" aria-label="Mehr zu ${esc(name)}" style="position:absolute;right:6px;top:6px">…</button>
+          <div class="chatmenue" id="nb-mk-menue-${i}" role="menu" hidden>
+            <button type="button" role="menuitem" data-mk-melden>Melden</button>
+            <button type="button" role="menuitem" data-mk-blockieren>Blockieren</button>
+          </div>`;
+    function matchMenueVerbinden(c, mt) {
+      const person = chatPerson(mt);
+      const knopf = c.querySelector("[data-mk-menue]"), menue = c.querySelector(".chatmenue");
+      const ausserhalb = (e) => { if (!menue.contains(e.target) && e.target !== knopf) zu(); };
+      function zu(fokus) { menue.hidden = true; knopf.setAttribute("aria-expanded", "false"); document.removeEventListener("click", ausserhalb, true); if (fokus) knopf.focus(); }
+      knopf.onclick = () => {
+        if (!menue.hidden) return zu(true);
+        menue.hidden = false; knopf.setAttribute("aria-expanded", "true");
+        document.addEventListener("click", ausserhalb, true);
+        menue.querySelector("button").focus();
+      };
+      menue.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); zu(true); } });
+      const danach = (was) => {
+        if (was !== "blockiert") return;
+        z.matches = z.matches.filter((x) => x.id !== mt.id); delete z.verlauf[mt.id]; delete z.gruesse[mt.id];
+        if (z.chat === mt.id) z.chat = null;
+        c.remove(); badges();
+        if (S.tab === "matches") matches();
+      };
+      c.querySelector("[data-mk-melden]").onclick = () => {
+        zu();
+        const g = grussListe(mt.id).find((x) => x.von !== ich());
+        if (g) grussMeldenDialog(person, danach, { matchId: mt.id, text: g.gruss });
+        else meldenDialog(person, danach);
+      };
+      c.querySelector("[data-mk-blockieren]").onclick = () => { zu(); blockierenDialog(person, danach); };
+    }
     async function matches() {
       const m = main(), nr = ++z.zeichnung;
       kopf(""); document.body.classList.remove("deck-fest");
@@ -1171,6 +1295,9 @@
       try { await matchesLaden(); z.wuffs = z.matchesStand ? z.wuffs : await api.anzahlWuffs().catch(() => z.wuffs); }
       catch (e) { if (nr === z.zeichnung) { m.innerHTML = ""; m.appendChild(fehlerKarte(e, matches)); } return; }
       if (nr !== z.zeichnung) return;
+      matchesZeichnen(m);
+    }
+    function matchesZeichnen(m) {
       m.innerHTML = z.matchesStand ? offlineZeile(z.matchesStand) : "";
       // Die Zahl zählt alle, die euch gewufft haben, die Matches mit. Wer es ist, zeigt sie nicht (Felix, 16.10.2026).
       const kachel = window.WUFF_KACHEL_SICHTBAR !== false;   // Felix, 15.12.2026: der Wuff-Kasten kommt raus
@@ -1184,12 +1311,13 @@
         return;
       }
       m.insertAdjacentHTML("beforeend", `<p class="caps" style="margin-bottom:8px">Doppel-Wuff · ${z.matches.length}</p>`);
-      z.matches.forEach((mt) => {
+      z.matches.forEach((mt, i) => {
         const k = mitPassung(nachbar(mt.partner));
         const echt = k.gruende.filter((g) => !g.startsWith("Hinweis")).slice(0, 2);
         const n = (z.verlauf[mt.id] && z.verlauf[mt.id].liste.length) || 0;
-        const c = el(`<section class="card" data-nb-match="${esc(mt.id)}" style="padding:14px;margin-bottom:12px">
-          <div style="display:flex;align-items:center;gap:11px">
+        const c = el(`<section class="card" data-nb-match="${esc(mt.id)}" style="padding:14px;margin-bottom:12px;position:relative">
+          ${matchMenueHtml(mt.id, i, paarName(k))}
+          <div style="display:flex;align-items:center;gap:11px;padding-right:40px">
             <span ${k.fotoPfad ? `data-nb-foto="${esc(k.fotoPfad)}" ` : ""}data-stil="width:54px;height:54px;border-radius:16px;object-fit:cover;flex:none" style="width:54px;height:54px;border-radius:16px;flex:none;display:grid;place-items:center;background:var(--sun-tint)" aria-hidden="true">${PFOTE_SVG}</span>
             <div style="min-width:0"><p class="disp" style="margin:0;font-size:1.0625rem">${esc(paarName(k))}</p>
               <p class="klein" style="margin:1px 0 0">${esc(k.viertel)}${esc(fmtKm(distanzKm(S.profil.viertel, k.viertel)))} · <b style="color:var(--ink)">${k.score} % Passung</b></p></div></div>
@@ -1199,6 +1327,7 @@
           <p class="klein" style="margin:9px 0 0">${n ? `${n} ${n === 1 ? "Nachricht" : "Nachrichten"}.` : "Noch keine Nachricht. Brich das Eis."}</p>
           <button class="btn btn-sun" style="width:100%;margin-top:10px" data-nb-schreiben>${n ? "Weiterschreiben" : "Schreiben"}</button></section>`);
         c.querySelector("[data-nb-schreiben]").onclick = () => { z.chat = mt.id; wechsle("chats"); };
+        matchMenueVerbinden(c, mt);
         m.appendChild(c); fotoEinsetzen(c);
       });
     }
@@ -1214,6 +1343,9 @@
       try { await matchesLaden(); }
       catch (e) { if (nr === z.zeichnung) { m.innerHTML = ""; m.appendChild(fehlerKarte(e, () => chats())); } return; }
       if (nr !== z.zeichnung) return;
+      chatsZeichnen(m);
+    }
+    function chatsZeichnen(m) {
       if (z.chat && z.matches.some((x) => x.id === z.chat)) return chatEinzel(z.chat);
       z.chat = null;
       m.innerHTML = z.matchesStand ? offlineZeile(z.matchesStand) : "";
@@ -1260,6 +1392,7 @@
     function chatEinzel(mid) {
       const m = main(), mt = z.matches.find((x) => x.id === mid), k = nachbar(mt.partner), name = paarName(k);
       const v = z.verlauf[mid] || { liste: [], stand: null }, stand = v.stand || z.matchesStand;
+      z.beendet = null;
       if (v.liste.length && !v.stand) { api.gelesenSetzen(mid, v.liste[v.liste.length - 1].erstellt); badges(); }
       // Neu gestaltet (Felix, 15.12.2026: „die chat ansicht bitte neu machen“): volle Höhe, Kopf mit Zurück, Foto und Namen (antippbar zum
       // Profil), Treff sichtbar über dem Feld, Feld fest unten. Melden und Blockieren bleiben im „…“-Menü (Apple 1.2), Melden ist EIN Eintrag.
@@ -1335,6 +1468,20 @@
         ac.abort(); z.chat = null; chats();
       }, { signal: ac.signal });
       const h = document.getElementById("chat-titel"); if (h) h.focus({ preventScroll: true });
+    }
+    // Der offene Chat nach dem Nachholen (Vorgang 2026-12-21-0302): Nur der Verlauf und die Zeile „Offline …“ werden erneuert. Kopf, Menü
+    // und Eingabefeld bleiben dieselben Elemente, damit Text, Fokus und Tastatur bleiben. Wer unten steht, sieht das Neue; wer weiter
+    // oben liest, bleibt an seiner Stelle. Gelesen ist es nach derselben Regel wie eine live angekommene Nachricht.
+    function chatNachziehen(c, mid) {
+      const box = c.querySelector("#nb-lauf"), v = z.verlauf[mid] || { liste: [], stand: null }, stand = v.stand || z.matchesStand;
+      if (!box) return;
+      const oben = box.scrollTop, unten = box.scrollHeight - oben - box.clientHeight < 60;
+      const alt = c.querySelector("[data-nb-offline]"), neu = stand ? el(offlineZeile(stand)) : null;
+      if (alt && (!neu || neu.textContent !== alt.textContent)) alt.remove();
+      if (neu && !c.querySelector("[data-nb-offline]")) box.before(neu);
+      laufZeichnen(mid);
+      if (!unten) box.scrollTop = oben;
+      if (v.liste.length && !v.stand) { api.gelesenSetzen(mid, v.liste[v.liste.length - 1].erstellt); badges(); }
     }
     // ---------- Einzelne Nachricht melden (schema-020) ----------
     // Nur empfangene Nachrichten: lang drücken (oder Rechtsklick) öffnet „Nachricht melden“, für Tastatur und Bildschirmleser steht derselbe
@@ -1430,13 +1577,15 @@
     function laufZeichnen(mid) {
       const box = document.getElementById("nb-lauf"); if (!box) return;
       const mt = z.matches.find((x) => x.id === mid); if (!mt) return;
-      const k = nachbar(mt.partner), l = (z.verlauf[mid] && z.verlauf[mid].liste) || [], aus = z.ausstehend[mid] || [];
+      const k = nachbar(mt.partner), l = (z.verlauf[mid] && z.verlauf[mid].liste) || [];
+      // Kam eine Nachricht schon über das Nachholen, während ihr Senden noch auf die Antwort wartet, steht sie nur einmal da.
+      const aus = (z.ausstehend[mid] || []).filter((a) => !(a.kennung && l.some((n) => n.id === a.kennung)));
       box.innerHTML = chatAnfang(mid, k) + blasenHtml(l, k)
         + aus.map((a) => `<div class="blase von-mir ende" data-nb-aus="${a.nr}" style="opacity:${a.status === "sendet" ? ".6" : "1"}"><span class="nurlesen">Du: </span>${esc(a.text)}</div>
           ${a.status === "nicht" ? `<div data-nb-aus-zeile="${a.nr}" style="text-align:right;margin:-2px 0 10px">
             <p class="klein" role="status" style="margin:0 0 6px;color:var(--alert)">Nicht gesendet. ${esc(a.grund)}</p>
             <button type="button" class="chip" style="white-space:nowrap" data-nb-nochmal="${a.nr}">Nochmal senden</button> <button type="button" class="chip" style="white-space:nowrap" data-nb-weg="${a.nr}">Verwerfen</button></div>` : ""}`).join("")
-        + (l.length || aus.length ? "" : `<p class="klein chatleer">Sag Hallo. ${esc(k.halter)} sieht deine Nachricht, sobald sie online ist.</p>`);
+        + (l.length || aus.length || (z.beendet && z.beendet.mid === mid) ? "" : `<p class="klein chatleer">Sag Hallo. ${esc(k.halter)} sieht deine Nachricht, sobald sie online ist.</p>`);
       fotoEinsetzen(box);
       box.querySelectorAll("[data-nb-nochmal]").forEach((b) => b.onclick = () => {
         const a = (z.ausstehend[mid] || []).find((x) => String(x.nr) === b.dataset.nbNochmal); if (a) senden(mid, a.text, a);
@@ -1467,7 +1616,7 @@
     // `kennung` und `ausFeld` (nur feldSenden): die feste Kennung der Nachricht, und der Text steht noch im Feld (und damit schon im
     // Entwurf), darum wird er bei einer abgelaufenen Anmeldung nicht ein zweites Mal an den Entwurf gehängt.
     async function senden(mid, text, alt, blattOffen, kennung, ausFeld) {
-      const a = alt || { nr: ++lokalNr, text, ausFeld: !!ausFeld };
+      const a = alt || { nr: ++lokalNr, text, kennung, ausFeld: !!ausFeld };
       a.status = "sendet"; a.grund = "";
       if (!alt) (z.ausstehend[mid] = z.ausstehend[mid] || []).push(a);
       laufZeichnen(mid);
@@ -1481,6 +1630,9 @@
         if (z.chat === mid && S.tab === "chats") laufZeichnen(mid);
         return { ok: true };
       } catch (e) {
+        // Der Server lehnt die Nachricht ab: einmal nachsehen, ob es den Chat noch gibt. Ist das eigene Konto gesperrt, merkt es diese
+        // Nachfrage, und unten gilt derselbe Weg wie bei einer abgelaufenen Anmeldung (mit dem Satz zur Sperre).
+        if (await chatIstBeendet(mid, e)) { chatBeenden(mid, text); return { ok: false, beendet: true }; }
         // Abgelaufen: die Nachricht ging nicht hinaus und wird wieder ein Entwurf, der nach dem Neuanmelden im Feld steht.
         // Meist hat ablaufBemerkt sie schon übernommen; dann steht sie nicht mehr in z.ausstehend und wird nicht doppelt gemerkt.
         if (abgelaufen()) {
@@ -1502,6 +1654,33 @@
         if (z.chat === mid && S.tab === "chats") laufZeichnen(mid);
         return { ok: false, grund };
       }
+    }
+    // ---------- Beendeter Chat (Vorgang 2026-12-21-0728) ----------
+    // Gibt es das Match oder das Gegenüber nicht mehr, hilft kein erneutes Senden. Der Chat sagt dann immer denselben Satz, nie warum: ob
+    // jemand blockiert, gelöscht oder das Match beendet hat, verrät roodle nicht. Nur ein klares Nein zählt; ohne Netz bleibt es bei „Nicht gesendet“.
+    const CHAT_BEENDET_SATZ = "Dieser Chat ist beendet.";
+    async function chatIstBeendet(mid, e) {
+      if (!(e instanceof B.BackendFehler) || e.status < 400 || e.status >= 500 || ["wortfilter", "zu_oft", "abgemeldet", "gesperrt"].includes(e.art)) return false;
+      const mt = z.matches.find((x) => x.id === mid);
+      if (!mt) return aktiv() && !z.matchesStand;   // der Server hat die Liste inzwischen ohne dieses Match geliefert
+      try { return (await api.chatBesteht(mid, mt.partner.id)) === false; } catch (x) { return false; }
+    }
+    // Eingabefeld und „Nochmal senden“ fallen weg. Der Verlauf und was nicht hinausging bleiben lesbar und kopierbar, bis man den Chat verlässt.
+    function chatBeenden(mid, text) {
+      const c = z.chat === mid && S.tab === "chats" ? document.querySelector("[data-nb-chat]") : null, offen = !!c && c.dataset.nbChat === mid;
+      const feld = offen ? c.querySelector("#nb-feld") : null;
+      const texte = [...(z.beendet && z.beendet.mid === mid ? z.beendet.texte : []), ...(z.ausstehend[mid] || []).map((a) => a.text), text, feld ? feld.value : ""];
+      delete z.ausstehend[mid]; delete z.feld[mid];
+      if (!offen) { hinweis(CHAT_BEENDET_SATZ); return; }
+      z.beendet = { mid, texte: [...new Set(texte.map((t) => String(t || "").trim()).filter(Boolean))] };
+      const fuss = c.querySelector(".chatfuss"), fokus = fuss.contains(document.activeElement) || document.activeElement === document.body;
+      fuss.innerHTML = `<p role="status" tabindex="-1" data-nb-beendet-satz style="margin:4px 4px 6px">${CHAT_BEENDET_SATZ}</p>
+        ${z.beendet.texte.length ? `<p class="klein" style="margin:0 4px 2px">Nicht gesendet.</p>
+        <div translate="no" data-nb-beendet-text style="margin:0 4px;max-height:30vh;overflow:auto;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text">${z.beendet.texte.map(esc).join("\n\n")}</div>` : ""}`;
+      c.querySelectorAll("[data-nb-aus], [data-nb-aus-zeile]").forEach((x) => x.remove());   // auch wenn das Match schon aus der Liste ist
+      laufZeichnen(mid);
+      if (fokus) fuss.querySelector("[data-nb-beendet-satz]").focus({ preventScroll: true });
+      if (typeof melde === "function") melde(CHAT_BEENDET_SATZ);
     }
     // ---------- Senden aus dem Eingabefeld (Vorgang 2026-12-15-1831, Roadmap roodle „Chat-Nachricht ohne Netz“) ----------
     // Der Text bleibt im Feld, bis der Server die Nachricht bestätigt. Scheitert es, steht darunter ein ruhiger Satz mit dem Grund,
@@ -1616,6 +1795,7 @@
         if (!zeit) return meldung(o, "Diese Zeit ist schon vorbei. Wähle eine spätere.");
         knopf.disabled = true; meldung(o, "");
         const r = await senden(mid, vorschlagText(tag, zeit, ort), null, () => o.isConnected);
+        if (r.beendet) { o.remove(); return; }   // der Vorschlag steht als nicht gesendeter Text im beendeten Chat
         if (r.ok || r.abgelaufen) {
           o.remove();
           // Zurück in den Chat: auf den Knopf „…“, von dem aus das Blatt kam (das Nachrichtenfeld würde am iPhone die Tastatur öffnen).
@@ -1630,7 +1810,7 @@
 
     // ---------- Echtzeit ----------
     // Eine Verbindung, solange jemand angemeldet ist. Neue Nachrichten und Matches kommen ohne Neuladen; nach einem Abbruch
-    // holt die Ansicht den Verlauf neu, sobald die Verbindung wieder steht.
+    // und bei der Rückkehr in die App holt `nachholen` (unten), was inzwischen kam.
     let warWeg = false;
     function liveStarten() {
       if (z.live || !aktiv()) return;
@@ -1640,12 +1820,12 @@
     function beiLive(e) {
       if (e.art === "status") {
         if (!e.online) { warWeg = true; return; }
-        if (warWeg) { warWeg = false; neuZeigen(); }
+        if (warWeg) { warWeg = false; nachholen(true); }
         return;
       }
       if (e.art === "nachricht") {
         const n = e.nachricht, v = z.verlauf[n.match_id];
-        if (!v) { neuZeigen(); return; }
+        if (!v) { nachholen(true); return; }
         if (!v.liste.some((x) => x.id === n.id)) v.liste.push(n);
         const mt = z.matches.find((x) => x.id === n.match_id);
         if (n.von !== ich() && mt && typeof melde === "function") melde(`${nachbar(mt.partner).halter} schreibt: ${kurz(n.text)}`);
@@ -1657,17 +1837,53 @@
         matchesLaden().then(() => {
           const mt = z.matches.find((x) => x.id === e.match.id);
           if (mt) hinweis(`Neues Match mit ${nachbar(mt.partner).hund}. Ihr könnt euch jetzt schreiben.`);
-          if (S.tab === "matches" || (S.tab === "chats" && !z.chat)) neuZeigen();
+          if (!aktiv()) return;
+          if (S.tab === "matches") matches();
+          else if (S.tab === "chats" && !z.chat) chats();
         }, () => {});
       }
     }
-    function neuZeigen() {
+    // ---------- Verpasstes nachholen (Vorgang 2026-12-21-0302, Fund F2 der Abnahme vom 15.12.2026) ----------
+    // iOS friert die Verbindung ein, sobald roodle im Hintergrund ist. Bei der Rückkehr und nach einem Abbruch lädt die App Matches, Zähler
+    // und Verläufe einmal neu, still und ohne das Eingabefeld anzufassen. Es läuft höchstens ein Nachholen zur selben Zeit: Kommen mehrere
+    // Anlässe einer Rückkehr zusammen, zählt das laufende. Steht währenddessen die Verbindung neu, oder war die App zwischendurch wieder
+    // im Hintergrund, folgt genau ein weiteres, sonst fehlte, was nach dem Lesen kam. Scheitert es, bleibt der letzte Stand stehen.
+    let holt = false, nochEinmal = false, mitVerbindung = false, warVerborgen = false;
+    async function nachholen(verbindung) {
       if (!aktiv()) return;
-      if (S.tab === "matches") matches();
-      else if (S.tab === "chats") chats();
-      else if (S.tab === "entdecken") deck(true);
-      else matchesLaden().catch(() => {});
+      if (verbindung) mitVerbindung = true;
+      if (holt) { if (verbindung || warVerborgen) nochEinmal = true; warVerborgen = false; return; }
+      holt = true; warVerborgen = false;
+      try {
+        do {
+          nochEinmal = false;
+          const neu = mitVerbindung; mitVerbindung = false;
+          try { await matchesLaden(); if (aktiv()) nachgeholtZeigen(neu); }
+          catch (e) { /* der letzte Stand bleibt; eine abgelaufene Anmeldung meldet ablaufBemerkt */ }
+        } while (nochEinmal && aktiv());
+      } finally { holt = false; }
     }
+    // Entdecken und der Stapel bleiben, wie sie sind; nur eine Fehlerkarte lädt nach, sobald die Verbindung wieder steht.
+    function nachgeholtZeigen(verbindung) {
+      const m = main(); if (!m) return;
+      if (S.tab === "chats") {
+        const c = m.querySelector("[data-nb-chat]");
+        if (c && z.beendet && z.beendet.mid === z.chat) return;   // der beendete Chat bleibt lesbar, bis man ihn verlässt
+        if (c && c.dataset.nbChat === z.chat && z.matches.some((x) => x.id === z.chat)) return chatNachziehen(c, z.chat);
+        z.zeichnung++; chatsZeichnen(m);   // ein noch laufendes Öffnen zeichnet danach nicht ein zweites Mal
+      } else if (S.tab === "matches") { z.zeichnung++; matchesZeichnen(m); }
+      else if (S.tab === "entdecken" && verbindung && m.querySelector("#nb-nochmal")) deck(true);
+    }
+    // Zurück im Vordergrund. Eine geschlossene Verbindung startet sofort neu, statt auf den nächsten Anlauf zu warten; wirkt sie offen und
+    // ist nur eingefroren, bringt das Nachholen den Stand, und die Lebenszeichen in backend.js bauen sie danach neu auf.
+    function wiederDa() {
+      if (!aktiv() || (holt && !warVerborgen)) return;
+      if (warWeg) liveStoppen();
+      liveStarten();
+      nachholen(false);
+    }
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wiederDa(); else warVerborgen = true; });
+    window.addEventListener("pageshow", (e) => { if (e.persisted) wiederDa(); });
     // Nach dem Anmelden: Verbindung auf, Zahlen holen; die geöffnete Seite zeigt ab jetzt Serverdaten.
     function start() {
       leisteNeu(); // die Prüfadresse bekommt die Reiter auch außerhalb der Startstadt
@@ -1679,16 +1895,20 @@
     // Nach dem Abmelden oder Löschen: Verbindung zu, alles aus dem Speicher dieser Seite weg, die Reiter wieder leer.
     function ende() {
       liveStoppen();
+      plusNeu("abmeldung"); // abgemeldet oder gelöscht: das nächste Konto erbt kein plus (Vorgang 2026-12-19-2250)
       leisteNeu(); // nach dem Abmelden der Prüfadresse außerhalb der Startstadt wieder nur Runden und Profil
       try { localStorage.removeItem(ENTWURF_KEY); } catch (x) { /* ohne Speicher gibt es auch keinen Entwurf */ }
-      Object.assign(z, { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, feld: {}, zeichnung: z.zeichnung + 1 });
+      Object.assign(z, { matches: [], matchesStand: null, verlauf: {}, gruesse: {}, wuffs: 0, deck: null, chat: null, ausstehend: {}, feld: {}, beendet: null, zeichnung: z.zeichnung + 1 });
       badges();
       if (typeof S !== "undefined" && ["entdecken", "matches", "chats"].includes(S.tab) && typeof wechsle === "function") wechsle(S.tab);
     }
     // Von außen (Reiterwechsel, nach dem Übernehmen) wird immer frisch gefragt: Entdecken zeigt nie einen alten Stand.
-    return { aktiv, abgelaufen, ablaufBemerkt, deck: () => deck(true), matches, chats, zahlen, start, ende };
+    // plusGeaendert (Vorgang 2026-12-19-2250): Hat sich der Stand von plus geändert, zeichnet Entdecken neu, ohne den Stapel neu zu laden;
+    // an der Grenze und mit plus kommen so die Karten zurück, ohne dass jemand die App neu startet.
+    const plusGeaendert = () => { if (typeof S !== "undefined" && S && S.tab === "entdecken" && aktiv()) deck(); };
+    return { aktiv, abgelaufen, ablaufBemerkt, deck: () => deck(true), matches, chats, zahlen, start, ende, plusGeaendert };
   })();
-  api.beiAblauf(() => { NB.ablaufBemerkt(); neuzeichnen(); });
+  api.beiAblauf(() => { NB.ablaufBemerkt(); plusNeu("abmeldung"); neuzeichnen(); });
 
   // ---------- Stadt vormerken (Felix, 19.10.2026) ----------
   // In den leeren Reitern steht für Abgemeldete der Link zur Seite (app.js, leererReiter). Wer angemeldet ist, bleibt in der
@@ -1753,7 +1973,7 @@
   if (/[#&](access_token|error_code)=/.test(location.hash)) {
     const adresse = location.href;
     history.replaceState(null, "", location.pathname + location.search);
-    api.sitzungAusAdresse(adresse).then((ok) => { if (ok) { hinweis("Angemeldet."); neuzeichnen(); NB.start(); vormerkNeuZeigen(); profilAnbieten(); HUNDE.abgleichen(); } }, (e) => hinweis(fehlerText(e)));
+    api.sitzungAusAdresse(adresse).then((ok) => { if (ok) { hinweis("Angemeldet."); neuzeichnen(); NB.start(); vormerkNeuZeigen(); profilAnbieten(); HUNDE.abgleichen(); plusNeu("anmeldung"); } }, (e) => hinweis(fehlerText(e)));
   }
 
   // ---------- Weitere Hunde im Konto (schema-011) ----------
@@ -2236,6 +2456,173 @@
     return { aktiv, darf, speichern, karte, knopf, knopfHtml, PLUS_SATZ };
   })();
 
+  // ---------- Treffs: sehen, wer kommt (schema-042, Entscheidung vom 19.12.2026, Wahl (a), Vorgang 2026-12-19-1311) ----------
+  // Nur mit TREFF_TEILNAHME_SICHTBAR in app.js und einer Anmeldung; aus fragt diese Datei nichts. Wer einen Treff angelegt oder zugesagt hat,
+  // sieht die Hunde der Teilnehmenden und ihre kurzen Nachrichten. Wer (noch) nicht zugesagt hat, sieht nur Titel, Ort und Zeit; was er sieht,
+  // entscheidet der Server. Keine Zahl der Kommenden, kein Hinweis an andere, keine Mitteilung. Fehlt schema-042, steht ein ruhiger Satz da.
+  const TREFFS = (() => {
+    const aktiv = () => typeof TREFF_TEILNAHME_SICHTBAR !== "undefined" && TREFF_TEILNAHME_SICHTBAR === true && api.angemeldet();
+    const HINWEIS = "Diese Treffs sehen alle mit Konto in deiner Stadt. Wer kommt und was geschrieben wird, sehen nur die, die dabei sind.";
+    const FEHLT = "Zusagen zu Treffs gehen noch nicht. Deine Treffs auf diesem Gerät bleiben, wie sie sind.";
+    const lab = (liste, w) => { const z = (Array.isArray(liste) ? liste : []).find((x) => x[0] === w); return z ? z[1] : ""; };
+    // Der Tag kommt als JJJJ-MM-TT vom Server und wird nur umgestellt, kein eigenes Datum (keine neue Datumsstelle in www/).
+    const wann = (t) => {
+      const [j, m, d] = String(t.tag).split("-");
+      return `${d}.${m}.${j} um ${String(Math.floor(t.zeit / 60)).padStart(2, "0")}:${String(t.zeit % 60).padStart(2, "0")} Uhr`;
+    };
+    const hundZeile = (h) => [h.jahre === null ? "" : h.jahre === 0 ? "unter 1 Jahr" : h.jahre === 1 ? "1 Jahr" : `${h.jahre} Jahre`,
+      typeof GROESSEN !== "undefined" ? lab(GROESSEN, h.groesse) : "", typeof HUND_GESCHLECHT !== "undefined" ? lab(HUND_GESCHLECHT, h.geschlecht) : "",
+      ...(typeof SPIEL !== "undefined" ? h.spiel.map((s) => lab(SPIEL, s)) : [])].filter(Boolean).join(" · ");
+    const nachrichtText = (n) => (n.art === "spaeter" ? `${n.hund || "Jemand"} kommt später.` : n.art === "absage" ? `${n.hund || "Jemand"} sagt ab.` : n.text);
+
+    // Eine Treff-Nachricht melden: dieselben Gründe wie überall, die Nachricht als Zitat. Niemand wird blockiert.
+    function nachrichtMelden(n, danach) {
+      const o = blatt("Nachricht melden", `
+        <p class="klein" style="margin:0 0 8px">Was ist mit dieser Nachricht? Die Meldung sieht nur das roodle-Team, niemand sonst erfährt davon.</p>
+        <blockquote data-tk-zitat style="margin:0 0 8px;padding:8px 12px;border-left:3px solid var(--edge);font-size:0.875rem;word-break:break-word">${esc(nachrichtText(n))}</blockquote>
+        <div role="radiogroup" aria-label="Grund der Meldung">${GRUENDE.map(([w, t]) =>
+          `<label style="display:flex;gap:8px;align-items:center;padding:6px 0"><input type="radio" name="ko-grund" value="${w}"><span>${esc(t)}</span></label>`).join("")}</div>
+        ${FEHLERZEILE}
+        <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja" data-tk-melden-ja>Melden</button></div>`);
+      o.querySelector("#ko-zu").onclick = () => o.remove();
+      const ja = o.querySelector("#ko-ja");
+      ja.onclick = async () => {
+        if (ja.disabled) return;
+        const grund = gewaehlterGrund(o);
+        if (!grund) { meldung(o, GRUND_FEHLT); return; }
+        ja.disabled = true; meldung(o, "");
+        try {
+          const ok = await api.treffNachrichtMelden(n.id, grund);
+          o.remove();
+          hinweis(ok ? "Danke, wir schauen uns die Nachricht an. Wir sehen jede Meldung innerhalb von 72 Stunden an." : "Diese Nachricht lässt sich nicht mehr melden.");
+          if (danach) danach();
+        } catch (e) { meldung(o, "Nicht gemeldet. " + fehlerText(e)); ja.textContent = "Nochmal versuchen"; ja.disabled = false; }
+      };
+    }
+
+    function anlegenDialog(danach) {
+      const heute = typeof heuteISO === "function" ? heuteISO() : "";
+      const o = blatt("Treff anlegen", `<p class="klein" style="margin:0 0 12px">${esc(HINWEIS)}</p>
+        <div class="feld"><label for="tk-titel">Titel</label><input id="tk-titel" maxlength="${B.TREFF_TITEL_MAX}" placeholder="z. B. Spielrunde am Weiher"></div>
+        <div class="feld"><label for="tk-ort">Ort</label><input id="tk-ort" maxlength="${B.TREFF_ORT_MAX}" placeholder="z. B. Hundewiese im Park"></div>
+        <div class="feld"><label for="tk-datum">Datum</label><input id="tk-datum" type="date" min="${esc(heute)}"></div>
+        <div class="feld"><label for="tk-zeit">Uhrzeit</label><input id="tk-zeit" type="time"></div>
+        <div class="feld"><label for="tk-notiz">Kurze Notiz <span class="optional">(freiwillig)</span></label><input id="tk-notiz" maxlength="${B.TREFF_TEXT_MAX}" placeholder="z. B. Bälle sind dabei"></div>
+        ${FEHLERZEILE}
+        <div class="aktionen"><button type="button" class="btn btn-ghost" id="ko-zu">Abbrechen</button><button type="button" class="btn btn-sun" id="ko-ja" data-tk-anlegen-ja>Anlegen</button></div>`);
+      o.querySelector("#ko-zu").onclick = () => o.remove();
+      const ja = o.querySelector("#ko-ja");
+      ja.onclick = async () => {
+        if (ja.disabled) return;
+        const wert = (s) => o.querySelector(s).value;
+        const [h, m] = String(wert("#tk-zeit") || "").split(":").map(Number);
+        ja.disabled = true; meldung(o, "");
+        try {
+          await api.treffAnlegen({ titel: wert("#tk-titel"), ort: wert("#tk-ort"), notiz: wert("#tk-notiz"), tag: wert("#tk-datum"), zeit: Number.isInteger(h) && Number.isInteger(m) ? h * 60 + m : null });
+          o.remove(); hinweis("Treff angelegt."); danach();
+        } catch (e) { meldung(o, "Nicht angelegt. " + fehlerText(e)); ja.disabled = false; }
+      };
+    }
+
+    function einsetzen(platz) {
+      let stand = null, fehler = "", ladefehler = false, offenId = null, detail = null, laeuft = false;
+      const zeichnen = () => {
+        let h = `<section class="card" data-tk style="padding:14px;margin-bottom:13px" aria-label="Treffs mit Konto"><p class="caps" style="margin:0 0 4px">Treffs mit Konto</p>`;
+        if (!stand && ladefehler) h += ruhig("data-tk-ladefehler");
+        else if (!stand) h += `<p class="klein" style="margin:0">Wird geladen …</p>`;
+        else if (!stand.tabelle) h += `<p class="klein" data-tk-fehlt style="margin:0">${esc(FEHLT)}</p>`;
+        else {
+          h += `<p class="klein" data-tk-hinweis style="margin:0 0 8px">${esc(HINWEIS)}</p>
+            <button type="button" class="btn btn-sun" data-tk-anlegen style="width:100%">Treff anlegen</button>`;
+          for (const t of stand.liste) {
+            const dabei = !!t.stand;
+            h += `<article class="card" data-tk-treff="${esc(t.id)}" style="padding:12px;margin:10px 0 0">
+              <p class="disp" style="margin:0;font-size:1rem">${esc(t.titel)}</p>
+              <p class="klein" style="margin:2px 0 0">${esc(wann(t))} · ${esc(t.ort)}</p>
+              ${t.notiz ? `<p style="margin:5px 0 0">${esc(t.notiz)}</p>` : ""}
+              ${t.stand === "spaeter" ? `<p class="klein" style="margin:5px 0 0">Du kommst später.</p>` : t.stand === "kommt" ? `<p class="klein" style="margin:5px 0 0">Du kommst.</p>` : t.stand === "gastgeber" ? `<p class="klein" style="margin:5px 0 0">Dein Treff.</p>` : ""}
+              <div style="margin-top:9px;display:flex;flex-wrap:wrap;gap:6px">
+                ${!dabei ? `<button type="button" class="chip" data-tk-kommt="${esc(t.id)}" style="min-height:44px;margin:0">Ich komme</button>` : ""}
+                ${dabei ? `<button type="button" class="chip" data-tk-auf="${esc(t.id)}" aria-expanded="${offenId === t.id}" style="min-height:44px;margin:0">Wer kommt</button>` : ""}
+                ${t.stand === "kommt" ? `<button type="button" class="chip" data-tk-spaeter="${esc(t.id)}" style="min-height:44px;margin:0">Ich komme später</button>` : ""}
+                ${t.stand === "kommt" || t.stand === "spaeter" ? `<button type="button" class="chip" data-tk-absage="${esc(t.id)}" style="min-height:44px;margin:0">Ich sage ab</button>` : ""}
+                ${t.stand === "gastgeber" ? `<button type="button" class="chip" data-tk-loeschen="${esc(t.id)}" style="min-height:44px;margin:0">Löschen</button>` : ""}
+              </div>
+              ${offenId === t.id && detail ? detailHtml(t) : ""}
+            </article>`;
+          }
+        }
+        if (fehler) h += `<p class="fehler" role="alert" data-tk-fehler style="margin:8px 0 0">${esc(fehler)}</p>`;
+        platz.innerHTML = h + `</section>`;
+        if (!stand && ladefehler) ruhigNochmal(platz, () => { ladefehler = false; zeichnen(); laden(); });
+        platz.querySelectorAll("img[data-tk-foto]").forEach((img) => {
+          api.fotoLaden(img.dataset.tkFoto).then((d) => { img.src = d; img.hidden = false; }, () => { /* ohne Foto bleibt der Name */ });
+        });
+      };
+      const detailHtml = () => {
+        const wer = detail.kommen.map((k) => `<div data-tk-hund="${esc(k.konto)}" style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--edge)">
+            ${k.foto ? `<img data-tk-foto="${esc(k.foto)}" alt="Foto von ${esc(k.hund)}" hidden style="width:48px;height:48px;border-radius:50%;object-fit:cover">` : ""}
+            <div style="flex:1;min-width:0"><b>${esc(k.hund)}</b>${k.rolle === "gastgeber" ? ` <span class="klein">hat eingeladen</span>` : k.rolle === "spaeter" ? ` <span class="klein">kommt später</span>` : ""}
+              <p class="klein" style="margin:2px 0 0">${esc(hundZeile(k))}</p></div>
+            ${k.ich ? "" : `<button type="button" class="chip" data-tk-person-melden="${esc(k.konto)}" style="min-height:44px;margin:0">Melden</button>
+              <button type="button" class="chip" data-tk-person-blockieren="${esc(k.konto)}" style="min-height:44px;margin:0">Blockieren</button>`}</div>`).join("");
+        const nachr = detail.nachrichten.map((n) => `<div data-tk-nachricht="${esc(n.id)}" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0">
+            <p style="margin:0;flex:1;min-width:0;overflow-wrap:anywhere">${n.art === "text" ? `<b>${esc(n.ich ? "Du" : n.hund || "Jemand")}:</b> ` : ""}${esc(nachrichtText(n))}</p>
+            ${n.ich ? "" : `<button type="button" class="chip" data-tk-nachricht-melden="${esc(n.id)}" style="min-height:44px;margin:0">Melden</button>`}</div>`).join("");
+        return `<div data-tk-wer style="margin-top:10px"><p class="caps" style="margin:0 0 4px">Wer kommt</p>${wer || `<p class="klein" style="margin:0">Noch niemand außer dir.</p>`}</div>
+          <div data-tk-nachrichten style="margin-top:10px"><p class="caps" style="margin:0 0 4px">Nachrichten</p>${nachr || `<p class="klein" style="margin:0">Noch keine Nachricht.</p>`}
+            <div class="feld" style="margin:8px 0 0"><label for="tk-text">Kurze Nachricht</label><input id="tk-text" data-tk-text maxlength="${B.TREFF_TEXT_MAX}" placeholder="z. B. Wir sind etwas später da"></div>
+            <button type="button" class="btn btn-ghost" data-tk-senden style="width:100%;margin-top:6px">Senden</button>
+            <p class="klein" style="margin:6px 0 0">Höchstens ${B.TREFF_TEXT_MAX} Zeichen. Nachrichten lassen sich melden.</p></div>`;
+      };
+      async function laden() {
+        try { stand = await api.treffLesen(); ladefehler = false; }
+        catch (e) { if (!stand) ladefehler = true; else fehler = fehlerText(e); }
+        if (offenId && stand && stand.tabelle && !stand.liste.some((t) => t.id === offenId && t.stand)) { offenId = null; detail = null; }
+        if (offenId) await detailLaden(offenId);
+        zeichnen();
+      }
+      async function detailLaden(id) {
+        try { detail = { kommen: await api.treffTeilnehmende(id), nachrichten: await api.treffNachrichten(id) }; }
+        catch (e) { detail = null; offenId = null; fehler = fehlerText(e); }
+      }
+      const tun = async (f, satz) => {
+        if (laeuft) return;
+        laeuft = true; fehler = "";
+        try { await f(); if (satz) hinweis(satz); } catch (e) { fehler = fehlerText(e); }
+        laeuft = false;
+        await laden();
+      };
+      platz.addEventListener("click", async (ev) => {
+        const b = ev.target.closest("button"); if (!b || b.disabled || laeuft) return;
+        const d = b.dataset;
+        if ("tkAnlegen" in d) return anlegenDialog(() => laden());
+        if (d.tkKommt) return tun(() => api.treffZusage(d.tkKommt, "kommt"), "Du kommst. Jetzt siehst du, wer noch kommt.");
+        if (d.tkSpaeter) return tun(() => api.treffZusage(d.tkSpaeter, "spaeter"), "Die anderen sehen, dass du später kommst.");
+        if (d.tkAbsage) return tun(async () => { await api.treffZusage(d.tkAbsage, "abgesagt"); if (offenId === d.tkAbsage) { offenId = null; detail = null; } }, "Abgesagt. Die anderen sehen, dass du nicht kommst.");
+        if (d.tkLoeschen) {
+          if (typeof confirm === "function" && !confirm("Diesen Treff löschen? Zusagen und Nachrichten gehen mit.")) return;
+          return tun(() => api.treffLoeschen(d.tkLoeschen), "Treff gelöscht.");
+        }
+        if (d.tkAuf) {
+          if (offenId === d.tkAuf) { offenId = null; detail = null; zeichnen(); return; }
+          offenId = d.tkAuf; await detailLaden(offenId); zeichnen(); return;
+        }
+        if ("tkSenden" in d) {
+          const feld = platz.querySelector("[data-tk-text]"), text = feld ? feld.value : "";
+          return tun(() => api.treffSchreiben(offenId, text), "Gesendet.");
+        }
+        const person = detail && detail.kommen.find((k) => k.konto === (d.tkPersonMelden || d.tkPersonBlockieren));
+        if (person && d.tkPersonMelden) return meldenDialog({ id: person.konto, name: person.hund }, () => laden());
+        if (person && d.tkPersonBlockieren) return blockierenDialog({ id: person.konto, name: person.hund }, () => laden());
+        const n = detail && detail.nachrichten.find((x) => x.id === d.tkNachrichtMelden);
+        if (n) return nachrichtMelden(n, () => laden());
+      });
+      zeichnen(); laden();
+    }
+    return { aktiv, einsetzen, HINWEIS, FEHLT };
+  })();
+
   // Anmeldung in einem anderen Tab (Link aus der Mail): dieser Tab lädt neu und ist dann angemeldet.
   window.addEventListener("storage", (e) => { if (e.key === B.SITZUNG_KEY && e.newValue && !api.angemeldet()) location.reload(); });
   // Nach dem Neuladen: weiter, wo der Code weitergemacht hätte (heute nur das Hundeformular).
@@ -2246,7 +2633,7 @@
       if (w === "hundeprofil" && typeof hundeformularNachAnmeldung === "function") setTimeout(() => { try { hundeformularNachAnmeldung(); } catch (e) { /* Knopf im Profil bleibt */ } }, 0);
     }
   } catch (e) { /* ohne Speicher tippt man noch einmal */ }
-  window.ROODLE_KONTO = { uhr: UHR, karte, anmeldenDialog, profilInsKonto, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hunde: HUNDE, orte: ORTE, runden: RUNDEN, gassi: GASSI };
+  window.ROODLE_KONTO = { uhr: UHR, karte, anmeldenDialog, profilInsKonto, meldenDialog, blockierenDialog, loeschenDialog, GRUENDE, api, nachbarn: NB, vormerkung: VORM, hunde: HUNDE, orte: ORTE, runden: RUNDEN, gassi: GASSI, treffs: TREFFS };
 
   // app.js startet ohne echte Wartezeit: sein erster Render kann stehen, bevor diese Datei läuft. Steht das Profil schon
   // ohne Konto-Karte da, wird es einmal neu gezeichnet, damit die Karte erscheint.
